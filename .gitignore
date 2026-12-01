@@ -236,5 +236,15 @@ Launch_2PChat_GUI.log
 /tools/temp-ui.xml
 /.playwright-mcp/
 
-# 2PChat AI Engineering Pack
-.agents/mcp/.venv/
+# Tools of developers and assistants
+.agents/
+.claude/
+AGENTS.md
+.idea/
+.vscode/
+.DS_Store
+
+# Test and release outputs
+*.test
+*.test.exe
+/release/

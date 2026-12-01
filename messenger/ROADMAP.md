@@ -17,7 +17,7 @@ Reviewed against repository sources on 2026-09-05. This is a capability inventor
 - Restore or replace the missing `webui/` frontend before advertising a complete browser client. Backend and launcher code remain.
 - Reconcile release CI with the Go version in `core-go/go.mod` and implement the test gates proposed by [ADR 003](../2pchatGO/android/docs/ADR_003_TESTING_AND_CI_REPRODUCIBILITY.md).
 - Validate external Tor/Yggdrasil/NAT paths and group invitation discovery on real devices; local tests do not establish reachability on all networks.
-- Group media retention, batch ingestion and large-network behavior require separate design/measurements; see the [group port audit](../docs/GROUP_PORT_AUDIT_2026-09-05.md).
+- Group media retention, batch ingestion and large-network behavior require separate design/measurements.
 - MLS, true multi-device accounts, topics/threads and broadcast channels are not delivered by the current group protocol.
 - Serial/radio transports (Meshtastic/LoRa/Bluetooth), I2P and hardware-backed desktop key storage remain separate potential extensions.
 

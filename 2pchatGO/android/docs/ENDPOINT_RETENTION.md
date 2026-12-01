@@ -105,5 +105,4 @@ failure backoff, signed expiry, normalization and additive SQLite migration.
 A targeted instrumentation test passed on Pixel 7 / Android 16: it loads the
 rebuilt JNI library and exercises SQLCipher import, persistence, friend reserve
 retention, success refresh and stale-failure rejection. Live Tor/Yggdrasil and
-third-party tracker end-to-end behavior were not tested. See
-`endpoint-verification.json` for executed checks and limitations.
+third-party tracker end-to-end behavior were not tested.

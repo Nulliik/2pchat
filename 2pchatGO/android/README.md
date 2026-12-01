@@ -42,7 +42,7 @@ python -m pip install -r messenger/requirements.txt
 python -m pytest
 ```
 
-Android instrumentation requires a device/emulator. The isolated group QA setup and E2E commands are documented in the [group port audit](../../docs/GROUP_PORT_AUDIT_2026-09-05.md).
+Android instrumentation requires a device/emulator.
 
 ## CI scope
 
@@ -54,7 +54,6 @@ Android instrumentation requires a device/emulator. The isolated group QA setup 
 - [ADR 001: Primary Android tree](docs/ADR_001_PRIMARY_ANDROID_TREE.md)
 - [ADR 002: JNI contract](docs/ADR_002_JNI_BRIDGE_SAFETY_CONTRACT.md)
 - [ADR 003: Testing and CI](docs/ADR_003_TESTING_AND_CI_REPRODUCIBILITY.md)
-- [Historical audit](FULL_PROJECT_AUDIT_REPORT.md)
 - [Engineering rules](RULES.md), [security policy](SECURITY.md)
 
 ## Diagnostic reports for GitHub
