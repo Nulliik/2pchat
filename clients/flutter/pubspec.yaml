@@ -1,0 +1,33 @@
+name: twopchat_preview
+description: The 2PChat client for Windows and Android.
+publish_to: none
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.14.0
+  flutter: '>=3.50.0'
+
+dependencies:
+  ffi: ^2.2.0
+  file_picker: 13.4.1
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  intl: any
+  material_ui: ^1.8.0
+  path: ^1.9.1
+  path_provider: ^2.1.5
+  qr_flutter: ^4.1.0
+  sqflite_common_ffi: ^2.4.7
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+  integration_test:
+    sdk: flutter
+
+flutter:
+  generate: true
+  uses-material-design: true

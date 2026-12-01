@@ -1,0 +1,143 @@
+import java.security.MessageDigest
+import java.util.Properties
+
+plugins {
+    id("com.android.application")
+    // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
+    id("dev.flutter.flutter-gradle-plugin")
+}
+
+val legacyAndroid = rootProject.file("../../../2pchatGO/android")
+val goCore = legacyAndroid.resolve("core-go")
+val previewLibraries = layout.buildDirectory.dir("generated/previewJniLibs")
+val previewMesh = layout.buildDirectory.dir("generated/previewMesh")
+val syncPreviewMesh by tasks.registering(Sync::class) {
+    from(legacyAndroid.resolve("app/src/main/java/com/example/twopchat/yggdrasil")) {
+        include("YggdrasilUserSpaceStack.kt", "MeshTransport.kt", "UdpRelaySessions.kt")
+    }
+    into(previewMesh)
+}
+
+// The bridge transport executable of the Kotlin client, pinned by hash.
+val bridgeTransport by configurations.creating
+val bridgeLibraries = layout.buildDirectory.dir("generated/bridgeJniLibs")
+val unpackBridgeTransport by tasks.registering(Sync::class) {
+    from(bridgeTransport.elements.map { files -> files.map { zipTree(it) } }) { include("**/*.so") }
+    into(bridgeLibraries)
+    doFirst {
+        val digest = MessageDigest.getInstance("SHA-256").digest(bridgeTransport.singleFile.readBytes())
+        check(digest.joinToString("") { "%02x".format(it) } ==
+            "2d70a38393ee6f1760a65a33dd971210efa06b5a355ebea829196b61fd9fd11a") { "Lyrebird artifact checksum mismatch" }
+    }
+}
+
+android {
+    namespace = "org.twopchat.twopchat_preview"
+    compileSdk = 37 // Required by the bundled tor-android AAR.
+    ndkVersion = flutter.ndkVersion
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    defaultConfig {
+        applicationId = "org.twopchat.twopchat_preview"
+        // You can update the following values to match your application needs.
+        // For more information, see: https://flutter.dev/to/review-gradle-config.
+        minSdk = flutter.minSdkVersion
+        targetSdk = flutter.targetSdkVersion
+        // Uses the version code from pubspec.yaml. When using split APKs, 1000 * ABI_VERSION
+        // is added automatically by Flutter. (https://developer.android.com/studio/build/configure-apk-splits#configure-APK-versions)
+        // You can force using the value of versionCode by specifying the `-P force-version-code-ignoring-abi=true`
+        // flag during build.
+        versionCode = flutter.versionCode
+        versionName = flutter.versionName
+    }
+
+    sourceSets.getByName("main").jniLibs.srcDir(previewLibraries.get().asFile)
+    sourceSets.getByName("main").jniLibs.srcDir(bridgeLibraries.get().asFile)
+    packaging.jniLibs.keepDebugSymbols.add("**/liblyrebird.so")
+    sourceSets.getByName("main").java.srcDir(previewMesh.get().asFile)
+    packaging.jniLibs.useLegacyPackaging = true // Android launches bundled libtor.so as an executable.
+
+    // Not in the repository; see README.md.
+    val signing = rootProject.file("key.properties")
+    if (signing.isFile) {
+        val values = Properties().apply { signing.inputStream().use(::load) }
+        signingConfigs.create("release") {
+            storeFile = rootProject.file(values.getProperty("storeFile"))
+            storePassword = values.getProperty("storePassword")
+            keyAlias = values.getProperty("keyAlias")
+            keyPassword = values.getProperty("keyPassword")
+        }
+    }
+
+    buildTypes {
+        release {
+            // Without a key the APK stays unsigned: one signed for debugging could
+            // never be updated by the real one.
+            signingConfig = signingConfigs.findByName("release")
+        }
+    }
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
+    }
+}
+
+flutter {
+    source = "../.."
+}
+
+val previewNdk = androidComponents.sdkComponents.ndkDirectory
+val buildPreviewCore by tasks.registering {
+    inputs.files(goCore.resolve("go.mod"), goCore.resolve("go.sum"))
+    inputs.dir(goCore.resolve("pkg"))
+    inputs.dir(goCore.resolve("cmd/2pchat-flutter"))
+    inputs.file(previewNdk.map { it.file("source.properties") })
+    outputs.dir(previewLibraries)
+    doLast {
+        val hostOS = System.getProperty("os.name").lowercase()
+        val hostTag = when {
+            hostOS.startsWith("windows") -> "windows-x86_64"
+            hostOS.startsWith("mac") -> "darwin-x86_64"
+            else -> "linux-x86_64"
+        }
+        val binary = if (hostTag.startsWith("windows")) "clang.exe" else "clang"
+        val clang = previewNdk.get().asFile.resolve("toolchains/llvm/prebuilt/$hostTag/bin/$binary")
+        check(clang.isFile) { "Android NDK compiler missing: $clang" }
+        val targets = listOf(
+            Triple("x86_64", "amd64", "x86_64-linux-android24"),
+            Triple("arm64-v8a", "arm64", "aarch64-linux-android24"),
+            Triple("armeabi-v7a", "arm", "armv7a-linux-androideabi24"),
+        )
+        for ((abi, arch, triple) in targets) {
+            val output = previewLibraries.get().asFile.resolve("$abi/lib2pchat_preview.so")
+            output.parentFile.mkdirs()
+            val process = ProcessBuilder(
+                "go", "build", "-trimpath", "-buildmode=c-shared",
+                "-ldflags=-s -w -extldflags=-Wl,-z,max-page-size=16384",
+                "-o", output.absolutePath, "./cmd/2pchat-flutter",
+            ).directory(goCore).inheritIO()
+            process.environment().putAll(mapOf(
+                "GOOS" to "android", "GOARCH" to arch, "CGO_ENABLED" to "1",
+                "CC" to "\"${clang.absolutePath.replace('\\', '/')}\" --target=$triple",
+            ))
+            if (arch == "arm") process.environment()["GOARM"] = "7"
+            check(process.start().waitFor() == 0) { "Go preview core failed for $abi" }
+            output.resolveSibling("lib2pchat_preview.h").delete()
+        }
+    }
+}
+
+tasks.named("preBuild") { dependsOn(buildPreviewCore, syncPreviewMesh, unpackBridgeTransport) }
+
+dependencies {
+    implementation(files(legacyAndroid.resolve("app/libs/yggdrasil.aar")))
+    implementation("info.guardianproject:tor-android:0.4.9.11")
+    testImplementation("junit:junit:4.13.2")
+    bridgeTransport("org.briarproject:lyrebird-android:0.6.2")
+}

@@ -1,0 +1,104 @@
+import 'dart:math';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:twopchat_preview/chat/composer_style.dart';
+import 'package:twopchat_preview/chat/message_bubble.dart';
+import 'package:twopchat_preview/theme/twopchat_theme.dart';
+
+void main() {
+  test('fixed accents are distinct and AMOLED applies only to dark mode', () {
+    final accents = TwopchatAccent.values;
+    for (final brightness in Brightness.values) {
+      expect({
+        for (final accent in accents)
+          twopchatTheme(brightness, accent: accent).colorScheme.primary,
+      }, hasLength(accents.length));
+    }
+    for (final accent in accents) {
+      final light = twopchatTheme(Brightness.light, accent: accent);
+      final amoled = twopchatTheme(
+        Brightness.light,
+        accent: accent,
+        amoled: true,
+      );
+      expect(amoled.colorScheme, light.colorScheme);
+      expect(amoled.scaffoldBackgroundColor, light.scaffoldBackgroundColor);
+    }
+  });
+
+  final variants = [
+    for (final accent in TwopchatAccent.values) ...[
+      (accent, Brightness.light, false),
+      (accent, Brightness.dark, false),
+      (accent, Brightness.dark, true),
+    ],
+  ];
+  for (final (accent, brightness, amoled) in variants) {
+    final mode = amoled ? 'AMOLED' : brightness.name;
+    testWidgets('${accent.name} chat fits a narrow window in $mode', (
+      tester,
+    ) async {
+      await tester.binding.setSurfaceSize(const Size(320, 600));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final theme = twopchatTheme(brightness, accent: accent, amoled: amoled);
+      expect(theme.scaffoldBackgroundColor == Colors.black, amoled);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: theme,
+          home: Builder(
+            builder: (context) => MediaQuery(
+              data: MediaQuery.of(context)
+                  .copyWith(textScaler: TextScaler.linear(1.6)),
+              child: Scaffold(
+                body: Column(
+                  children: [
+                    const MessageBubble(
+                      text: 'A longer message that wraps on a narrow screen.',
+                      quote: 'An earlier message',
+                      status: 'Delivered',
+                      outgoing: true,
+                    ),
+                    const MessageBubble(
+                      text: 'Attachment',
+                      body: Text('Attachment preview'),
+                      outgoing: true,
+                    ),
+                    const Spacer(),
+                    TextField(
+                      decoration: composerDecoration(context, 'Message'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      expect(tester.takeException(), isNull);
+
+      final gradient = tester
+          .widgetList<Container>(
+            find.descendant(
+              of: find.byType(MessageBubble),
+              matching: find.byType(Container),
+            ),
+          )
+          .map((widget) => widget.decoration)
+          .whereType<BoxDecoration>()
+          .map((decoration) => decoration.gradient)
+          .whereType<LinearGradient>()
+          .single;
+      final text = theme.colorScheme.onPrimary.computeLuminance();
+      for (final background in gradient.colors) {
+        final fill = background.computeLuminance();
+        expect(
+          (max(text, fill) + 0.05) / (min(text, fill) + 0.05),
+          greaterThanOrEqualTo(4.5),
+        );
+      }
+      await tester.enterText(find.byType(TextField), 'Reply');
+      expect(find.text('Reply'), findsOneWidget);
+    });
+  }
+}

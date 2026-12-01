@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="background_channel">Background connection</string>
+    <string name="background_title">2PChat is connected</string>
+    <string name="background_text">Receiving messages from your contacts. You can turn this off in the app.</string>
+</resources>

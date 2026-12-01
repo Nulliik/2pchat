@@ -1,0 +1,175 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../engine/engine_service.dart';
+import '../groups/group_models.dart';
+import '../groups/group_page.dart';
+import '../l10n/app_localizations.dart';
+import '../media/media_files.dart';
+import '../peer/peer_message_store.dart';
+import '../stickers/sticker_packs.dart';
+import 'messenger_hub.dart';
+import 'profile_dialog.dart';
+
+const messageReactions = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
+
+/// What a message is called where it is not shown itself.
+String messagePreview(AppLocalizations strings, PeerMessage message) {
+  if (message.notice) {
+    return switch ((message.text, message.outgoing)) {
+      (noticeWallpaperSet, true) => strings.noticeWallpaperSetByMe,
+      (noticeWallpaperSet, false) => strings.noticeWallpaperSet,
+      (noticeWallpaperRemoved, true) => strings.noticeWallpaperRemovedByMe,
+      (noticeWallpaperRemoved, false) => strings.noticeWallpaperRemoved,
+      (noticeVerifyRequest, true) => strings.noticeVerifyRequestByMe,
+      (noticeVerifyRequest, false) => strings.noticeVerifyRequest,
+      (noticeVerifyYes, true) => strings.noticeVerifyYesByMe,
+      (noticeVerifyYes, false) => strings.noticeVerifyYes,
+      (noticeVerifyNo, true) => strings.noticeVerifyNoByMe,
+      (noticeVerifyNo, false) => strings.noticeVerifyNo,
+      _ => '',
+    };
+  }
+  final file = message.file;
+  if (file == null) return message.text;
+  if (isSticker(file.name, file.size)) {
+    return file.label.isEmpty ? strings.sticker : '${file.label} ${strings.sticker}';
+  }
+  if (isStickerPack(file.name)) return strings.stickerPack;
+  if (isVoice(file.name, file.size)) return '🎤 ${strings.voice}';
+  if (file.album != null && file.label.isEmpty) return strings.album;
+  return message.text;
+}
+
+enum MessageAction { reply, copy, save, forward, pin, edit, delete, deleteForAll }
+
+/// The chosen action, or the chosen emoji.
+typedef MessageChoice = ({MessageAction? action, String? emoji});
+
+Future<MessageChoice?> showMessageActions(
+  BuildContext context,
+  PeerMessage message, {
+  required bool mayForward,
+}) => showModalBottomSheet<MessageChoice>(
+  context: context,
+  isScrollControlled: true,
+  builder: (context) {
+    final strings = AppLocalizations.of(context);
+    Widget item(MessageAction action, IconData icon, String label) => ListTile(
+      key: ValueKey('message-${action.name}'),
+      leading: Icon(icon),
+      title: Text(label),
+      onTap: () => Navigator.pop(context, (action: action, emoji: null)),
+    );
+    return SafeArea(
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsets.all(12),
+              child: Wrap(
+                spacing: 4,
+                children: [
+                  for (final emoji in messageReactions)
+                    IconButton(
+                      tooltip: emoji,
+                      onPressed: () =>
+                          Navigator.pop(context, (action: null, emoji: emoji)),
+                      icon: Text(emoji, style: const TextStyle(fontSize: 24)),
+                    ),
+                ],
+              ),
+            ),
+            item(MessageAction.reply, Icons.reply_rounded, strings.messageReply),
+            if (mayForward &&
+                (message.file == null ||
+                    message.file?.state == FileState.ready))
+              item(
+                MessageAction.forward,
+                Icons.forward_rounded,
+                strings.messageForward,
+              ),
+            if (message.file?.state == FileState.ready)
+              item(
+                MessageAction.save,
+                Icons.download_rounded,
+                strings.attachmentSave,
+              ),
+            item(MessageAction.pin, Icons.push_pin_outlined, strings.messagePin),
+            if (message.file == null || message.file!.label.isNotEmpty)
+              item(MessageAction.copy, Icons.copy_rounded, strings.messageCopy),
+            if (message.outgoing &&
+                message.delivered &&
+                message.file == null)
+              item(MessageAction.edit, Icons.edit_rounded, strings.messageEdit),
+            item(
+              MessageAction.delete,
+              Icons.delete_outline_rounded,
+              strings.messageDelete,
+            ),
+            if (message.outgoing)
+              item(
+                MessageAction.deleteForAll,
+                Icons.delete_forever_outlined,
+                strings.messageDeleteForAll,
+              ),
+          ],
+        ),
+      ),
+    );
+  },
+);
+
+/// Asks to which contact or group a message goes, a group as
+/// [GroupFileRef.peerOf] names it.
+Future<String?> chooseRecipient(
+  BuildContext context,
+  MessengerHub hub, {
+  required bool file,
+}) {
+  final contacts = [
+    for (final thread in hub.threads)
+      if (thread.saved) thread,
+  ];
+  final groups = [
+    for (final row in hub.groups.rows)
+      if (row.state == GroupState.active && (file ? row.canMedia : row.canPost))
+        row,
+  ];
+  return showDialog<String>(
+    context: context,
+    builder: (context) => SimpleDialog(
+      title: Text(AppLocalizations.of(context).messageForward),
+      children: [
+        for (final contact in contacts)
+          SimpleDialogOption(
+            key: ValueKey('forward-${contact.peer}'),
+            onPressed: () => Navigator.pop(context, contact.peer),
+            child: Row(
+              children: [
+                ProfileAvatar(
+                  name: contact.title,
+                  avatar: contact.profile.avatar,
+                ),
+                const SizedBox(width: 12),
+                Expanded(child: Text(contact.title)),
+              ],
+            ),
+          ),
+        for (final group in groups)
+          SimpleDialogOption(
+            key: ValueKey('forward-${group.id}'),
+            onPressed: () =>
+                Navigator.pop(context, GroupFileRef.peerOf(group.id)),
+            child: Row(
+              children: [
+                GroupAvatar(groups: hub.groups, row: group),
+                const SizedBox(width: 12),
+                Expanded(child: Text(group.title)),
+              ],
+            ),
+          ),
+      ],
+    ),
+  );
+}

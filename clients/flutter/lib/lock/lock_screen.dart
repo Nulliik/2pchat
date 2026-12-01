@@ -1,0 +1,471 @@
+import 'dart:async';
+
+import 'package:material_ui/material_ui.dart';
+
+import '../l10n/app_localizations.dart';
+import 'app_lock.dart';
+
+/// Hides [child] while the lock is closed. It stays alive: messages arrive and
+/// the screen is where it was.
+class LockGate extends StatelessWidget {
+  const LockGate({super.key, required this.lock, required this.child});
+
+  final AppLock lock;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: lock,
+    builder: (context, _) => Listener(
+      behavior: HitTestBehavior.translucent,
+      onPointerDown: (_) => lock.touch(),
+      onPointerSignal: (_) => lock.touch(),
+      onPointerHover: (_) => lock.touch(),
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          Offstage(
+            offstage: lock.closed,
+            child: ExcludeFocus(
+              excluding: lock.closed,
+              child: TickerMode(enabled: !lock.closed, child: child),
+            ),
+          ),
+          if (lock.closed)
+            lock.loaded
+                // Outside the navigator, so text fields need an overlay.
+                ? Overlay.wrap(child: LockScreen(lock: lock))
+                : const Material(),
+        ],
+      ),
+    ),
+  );
+}
+
+class LockScreen extends StatefulWidget {
+  const LockScreen({super.key, required this.lock});
+
+  final AppLock lock;
+
+  @override
+  State<LockScreen> createState() => _LockScreenState();
+}
+
+class _LockScreenState extends State<LockScreen> {
+  final _code = TextEditingController();
+  final _focus = FocusNode();
+  Timer? _tick;
+  bool _busy = false;
+  bool _wrong = false;
+
+  @override
+  void initState() {
+    super.initState();
+    // Shows how long to wait.
+    _tick = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted) setState(() {});
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _focus.requestFocus();
+    });
+  }
+
+  @override
+  void dispose() {
+    _tick?.cancel();
+    _code.dispose();
+    _focus.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    final code = _code.text;
+    if (_busy || code.isEmpty || widget.lock.wait > Duration.zero) return;
+    setState(() {
+      _busy = true;
+      _wrong = false;
+    });
+    UnlockResult? result;
+    try {
+      result = await widget.lock.unlock(code);
+    } catch (_) {
+      // Shown as a wrong code: nothing about it is known.
+    }
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _wrong = result != UnlockResult.opened;
+    });
+    _code.clear();
+    _focus.requestFocus();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    final wait = widget.lock.wait;
+    return Scaffold(
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(24),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 360),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Icon(
+                    Icons.lock_outline_rounded,
+                    size: 48,
+                    color: theme.colorScheme.primary,
+                  ),
+                  const SizedBox(height: 16),
+                  Text(
+                    strings.lockTitle,
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.headlineSmall,
+                  ),
+                  const SizedBox(height: 24),
+                  CodeField(
+                    key: const ValueKey('lock-code'),
+                    controller: _code,
+                    focus: _focus,
+                    label: strings.lockCode,
+                    error: wait > Duration.zero
+                        ? '${strings.lockWait} ${_clock(wait)}'
+                        : _wrong
+                        ? strings.lockWrong
+                        : null,
+                    onSubmitted: _submit,
+                  ),
+                  const SizedBox(height: 16),
+                  FilledButton(
+                    key: const ValueKey('lock-open'),
+                    onPressed: _busy || wait > Duration.zero ? null : _submit,
+                    child: _busy
+                        ? const SizedBox.square(
+                            dimension: 20,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : Text(strings.lockOpen),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  static String _clock(Duration time) {
+    final seconds = time.inSeconds + 1;
+    return '${seconds ~/ 60}:${(seconds % 60).toString().padLeft(2, '0')}';
+  }
+}
+
+/// A field for a code. The keyboard must not learn it.
+class CodeField extends StatelessWidget {
+  const CodeField({
+    super.key,
+    required this.controller,
+    required this.label,
+    required this.onSubmitted,
+    this.focus,
+    this.error,
+  });
+
+  final TextEditingController controller;
+  final String label;
+  final FocusNode? focus;
+  final String? error;
+  final VoidCallback onSubmitted;
+
+  @override
+  Widget build(BuildContext context) => TextField(
+    controller: controller,
+    focusNode: focus,
+    obscureText: true,
+    autocorrect: false,
+    enableSuggestions: false,
+    enableIMEPersonalizedLearning: false,
+    maxLength: AppLock.maxCode,
+    decoration: InputDecoration(
+      labelText: label,
+      errorText: error,
+      errorMaxLines: 3,
+      counterText: '',
+    ),
+    onSubmitted: (_) => onSubmitted(),
+  );
+}
+
+/// Asks for the code, then opens the settings of the lock.
+Future<void> openLockSettings(BuildContext context, AppLock lock) async {
+  if (lock.enabled && !await _confirm(context, lock)) return;
+  if (!context.mounted) return;
+  if (!lock.enabled) {
+    final code = await _newCode(context, AppLocalizations.of(context).lockCodeNew);
+    if (code == null) return;
+    await lock.setCode(code);
+    if (!context.mounted) return;
+  }
+  await showDialog<void>(
+    context: context,
+    builder: (_) => _LockSettings(lock: lock),
+  );
+}
+
+Future<bool> _confirm(BuildContext context, AppLock lock) async {
+  final done = await showDialog<bool>(
+    context: context,
+    builder: (_) => _CodeDialog(
+      title: AppLocalizations.of(context).lockCodeCurrent,
+      check: (code) async => await lock.confirm(code)
+          ? null
+          : context.mounted
+          ? AppLocalizations.of(context).lockWrong
+          : '',
+    ),
+  );
+  return done ?? false;
+}
+
+/// Asks for a new code twice; null if cancelled.
+Future<String?> _newCode(BuildContext context, String title) async {
+  String? accepted;
+  final done = await showDialog<bool>(
+    context: context,
+    builder: (_) => _CodeDialog(
+      title: title,
+      twice: true,
+      check: (code) async {
+        accepted = code;
+        return null;
+      },
+    ),
+  );
+  return done ?? false ? accepted : null;
+}
+
+class _CodeDialog extends StatefulWidget {
+  const _CodeDialog({
+    required this.title,
+    required this.check,
+    this.twice = false,
+  });
+
+  final String title;
+  final bool twice;
+
+  /// Returns what is wrong with the code, or null.
+  final Future<String?> Function(String code) check;
+
+  @override
+  State<_CodeDialog> createState() => _CodeDialogState();
+}
+
+class _CodeDialogState extends State<_CodeDialog> {
+  final _code = TextEditingController();
+  final _again = TextEditingController();
+  String? _error;
+  bool _busy = false;
+
+  @override
+  void dispose() {
+    _code.dispose();
+    _again.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (_busy) return;
+    final strings = AppLocalizations.of(context);
+    final code = _code.text;
+    if (widget.twice) {
+      final error = code.length < AppLock.minCode
+          ? strings.lockCodeShort
+          : code != _again.text
+          ? strings.lockCodeDiffers
+          : null;
+      if (error != null) {
+        setState(() => _error = error);
+        return;
+      }
+    }
+    setState(() => _busy = true);
+    String? error;
+    try {
+      error = await widget.check(code);
+    } catch (_) {
+      error = strings.lockWrong;
+    }
+    if (!mounted) return;
+    if (error == null) {
+      Navigator.pop(context, true);
+      return;
+    }
+    _code.clear();
+    setState(() {
+      _busy = false;
+      _error = error;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = AppLocalizations.of(context);
+    return AlertDialog(
+      title: Text(widget.title),
+      scrollable: true,
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          CodeField(
+            key: const ValueKey('code'),
+            controller: _code,
+            label: strings.lockCode,
+            error: _error,
+            onSubmitted: widget.twice ? () {} : _submit,
+          ),
+          if (widget.twice) ...[
+            const SizedBox(height: 12),
+            CodeField(
+              key: const ValueKey('code-again'),
+              controller: _again,
+              label: strings.lockCodeAgain,
+              onSubmitted: _submit,
+            ),
+          ],
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(strings.cancel),
+        ),
+        FilledButton(
+          key: const ValueKey('code-ok'),
+          onPressed: _busy ? null : _submit,
+          child: Text(MaterialLocalizations.of(context).okButtonLabel),
+        ),
+      ],
+    );
+  }
+}
+
+class _LockSettings extends StatelessWidget {
+  const _LockSettings({required this.lock});
+
+  final AppLock lock;
+
+  Future<void> _change(BuildContext context) async {
+    final strings = AppLocalizations.of(context);
+    final hadErase = lock.hasEraseCode;
+    final code = await _newCode(context, strings.lockCodeNew);
+    if (code == null) return;
+    await lock.setCode(code);
+    if (!hadErase || !context.mounted) return;
+    // It was bound to the previous code.
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(strings.lockEraseGone)));
+  }
+
+  Future<void> _eraseCode(BuildContext context) async {
+    final strings = AppLocalizations.of(context);
+    if (lock.hasEraseCode) {
+      await lock.setEraseCode(null);
+      return;
+    }
+    await showDialog<bool>(
+      context: context,
+      builder: (_) => _CodeDialog(
+        title: strings.lockErase,
+        twice: true,
+        check: (code) async =>
+            await lock.setEraseCode(code) ? null : strings.lockEraseSame,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = AppLocalizations.of(context);
+    return ListenableBuilder(
+      listenable: lock,
+      builder: (context, _) => AlertDialog(
+        title: Text(strings.lockSettings),
+        scrollable: true,
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(strings.lockHint),
+            const SizedBox(height: 12),
+            DropdownMenu<int>(
+              key: const ValueKey('lock-delay'),
+              initialSelection: lock.minutes,
+              requestFocusOnTap: false,
+              expandedInsets: EdgeInsets.zero,
+              label: Text(strings.lockDelay),
+              dropdownMenuEntries: [
+                for (final minutes in AppLock.delays)
+                  DropdownMenuEntry(
+                    value: minutes,
+                    label: minutes == 0
+                        ? strings.lockDelayNone
+                        : strings.lockDelayMinutes(minutes),
+                  ),
+              ],
+              onSelected: (value) {
+                if (value != null) unawaited(lock.setMinutes(value));
+              },
+            ),
+            const SizedBox(height: 8),
+            ListTile(
+              key: const ValueKey('lock-change'),
+              contentPadding: EdgeInsets.zero,
+              title: Text(strings.lockChange),
+              onTap: () => _change(context),
+            ),
+            SwitchListTile(
+              key: const ValueKey('lock-erase'),
+              contentPadding: EdgeInsets.zero,
+              value: lock.hasEraseCode,
+              title: Text(strings.lockErase),
+              subtitle: Text(strings.lockEraseHint),
+              onChanged: (_) => _eraseCode(context),
+            ),
+            ListTile(
+              key: const ValueKey('lock-now'),
+              contentPadding: EdgeInsets.zero,
+              title: Text(strings.lockNow),
+              onTap: () {
+                Navigator.pop(context);
+                lock.lock();
+              },
+            ),
+            ListTile(
+              key: const ValueKey('lock-off'),
+              contentPadding: EdgeInsets.zero,
+              textColor: Theme.of(context).colorScheme.error,
+              title: Text(strings.lockOff),
+              onTap: () {
+                Navigator.pop(context);
+                unawaited(lock.disable());
+              },
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text(MaterialLocalizations.of(context).closeButtonLabel),
+          ),
+        ],
+      ),
+    );
+  }
+}

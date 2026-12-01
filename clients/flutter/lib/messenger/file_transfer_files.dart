@@ -1,0 +1,147 @@
+import 'dart:io';
+
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/services.dart';
+import 'package:path/path.dart' as path;
+import 'package:path_provider/path_provider.dart';
+
+import '../peer/native_peer_api.dart';
+
+const maxFileBytes = 100 * 1024 * 1024;
+const _android = MethodChannel('2pchat/preview_attachment_files');
+
+/// A file to send. [discard] removes it if it is a private copy.
+class ChosenFile {
+  const ChosenFile(this.path, this.name, {required this.temporary});
+
+  final String path;
+  final String name;
+  final bool temporary;
+
+  Future<void> discard() async {
+    if (temporary) await _remove(File(path));
+  }
+}
+
+Future<ChosenFile?> chooseFile() async {
+  if (Platform.isAndroid) {
+    try {
+      final file = await _android.invokeMapMethod<String, Object?>(
+        'chooseFile',
+      );
+      if (file == null) return null;
+      return ChosenFile(
+        file['path'] as String,
+        file['name'] as String,
+        temporary: true,
+      );
+    } on PlatformException catch (error) {
+      throw PeerFailure(error.code);
+    }
+  }
+  final file = await FilePicker.pickFile();
+  if (file == null) return null;
+  final size = await file.length();
+  final source = file.path;
+  if (size == null || size < 1 || size > maxFileBytes || source == null) {
+    throw const PeerFailure('attachmentSize');
+  }
+  return ChosenFile(source, file.name, temporary: false);
+}
+
+/// Several files to send; empty if cancelled.
+Future<List<ChosenFile>> chooseFiles() async {
+  if (Platform.isAndroid) {
+    try {
+      final files = await _android.invokeListMethod<Object?>('chooseFiles');
+      return [
+        for (final file in (files ?? const []).cast<Map<Object?, Object?>>())
+          ChosenFile(
+            file['path'] as String,
+            file['name'] as String,
+            temporary: true,
+          ),
+      ];
+    } on PlatformException catch (error) {
+      throw PeerFailure(error.code);
+    }
+  }
+  final chosen = <ChosenFile>[];
+  for (final file in (await FilePicker.pickFiles()).take(30)) {
+    final size = await file.length();
+    final source = file.path;
+    if (size == null || size < 1 || size > maxFileBytes || source == null) {
+      throw const PeerFailure('attachmentSize');
+    }
+    chosen.add(ChosenFile(source, file.name, temporary: false));
+  }
+  return chosen;
+}
+
+/// Exports a stored file through [export] and saves it where the user chooses.
+/// The clear copy exists only while the dialog is open.
+Future<void> saveStoredFile(
+  String name,
+  Future<void> Function(String path) export,
+) async {
+  final cache = await getTemporaryDirectory();
+  final folder = await cache.createTemp('2pchat-export-');
+  final clear = File(path.join(folder.path, 'file'));
+  try {
+    await export(clear.path);
+    if (Platform.isAndroid) {
+      await _android.invokeMethod<bool>('saveFile', {
+        'path': clear.path,
+        'name': name,
+      });
+      return;
+    }
+    // The dialog needs content: the checked file replaces this placeholder.
+    final target = await FilePicker.saveFile(
+      fileName: name,
+      bytes: Uint8List(1),
+    );
+    if (target != null) await clear.copy(target.toFilePath());
+  } on PlatformException catch (error) {
+    throw PeerFailure(error.code);
+  } finally {
+    await _remove(clear);
+    try {
+      await folder.delete(recursive: true);
+    } on FileSystemException {
+      // The system clears its temporary folder.
+    }
+  }
+}
+
+/// Removes clear copies that a crash left behind. Recent ones may belong to
+/// another running profile.
+Future<void> removeOldCopies() async {
+  try {
+    final cache = await getTemporaryDirectory();
+    final limit = DateTime.now().subtract(const Duration(hours: 1));
+    final copies = [
+      await for (final entry in cache.list())
+        if (path.basename(entry.path).startsWith('2pchat-export-')) entry,
+    ];
+    final outgoing = Directory(path.join(cache.path, 'outgoing'));
+    if (Platform.isAndroid && await outgoing.exists()) {
+      copies.addAll(await outgoing.list().toList());
+    }
+    for (final copy in copies) {
+      if ((await copy.stat()).modified.isBefore(limit)) {
+        await copy.delete(recursive: true);
+      }
+    }
+  } catch (_) {
+    // Tried again at the next start.
+  }
+}
+
+Future<void> _remove(File file) async {
+  try {
+    if (await file.exists()) await file.delete();
+  } on FileSystemException {
+    // The system clears its temporary folder.
+  }
+}

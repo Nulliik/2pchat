@@ -1,0 +1,171 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../l10n/app_localizations.dart';
+import '../peer/peer_notifications.dart';
+import 'background_mode.dart';
+
+/// Application settings: message notifications and, where [background] is not
+/// null, receiving messages without an open window.
+class SettingsDialog extends StatefulWidget {
+  const SettingsDialog({
+    super.key,
+    required this.notifications,
+    required this.background,
+    this.onProfile,
+    this.onErase,
+    this.onLock,
+    this.onNetwork,
+  });
+
+  /// Null when messages are not available.
+  final PeerNotifications? notifications;
+  final bool? background;
+  final VoidCallback? onProfile;
+
+  /// Opens the settings of the network.
+  final VoidCallback? onNetwork;
+
+  /// Opens the settings of the application lock.
+  final VoidCallback? onLock;
+
+  /// Called after the user confirmed to erase the profile.
+  final VoidCallback? onErase;
+
+  @override
+  State<SettingsDialog> createState() => _SettingsDialogState();
+}
+
+class _SettingsDialogState extends State<SettingsDialog> {
+  late bool? _background = widget.background;
+  bool _busy = false;
+  bool _unavailable = false;
+
+  Future<void> _setNotifications(
+    PeerNotifications notifications,
+    bool value,
+  ) async {
+    setState(() => _busy = true);
+    var changed = false;
+    try {
+      changed = await notifications.setEnabled(value);
+    } catch (_) {
+      // The preference keeps its previous value.
+    }
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _unavailable = !changed;
+    });
+  }
+
+  Future<void> _setBackground(bool value) async {
+    await BackgroundMode.setEnabled(value);
+    if (mounted) setState(() => _background = value);
+  }
+
+  Future<void> _erase(VoidCallback erase) async {
+    final strings = AppLocalizations.of(context);
+    final colors = Theme.of(context).colorScheme;
+    final sure = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(strings.eraseProfile),
+        content: Text(strings.eraseProfileHint),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: Text(strings.cancel),
+          ),
+          FilledButton(
+            key: const ValueKey('erase-confirm'),
+            style: FilledButton.styleFrom(
+              backgroundColor: colors.error,
+              foregroundColor: colors.onError,
+            ),
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(strings.eraseProfileConfirm),
+          ),
+        ],
+      ),
+    );
+    if (sure != true || !mounted) return;
+    Navigator.pop(context);
+    erase();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = AppLocalizations.of(context);
+    final background = _background;
+    return AlertDialog(
+      title: Text(strings.settings),
+      scrollable: true,
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (widget.onProfile case final open?)
+            ListTile(
+              key: const ValueKey('settings-profile'),
+              contentPadding: EdgeInsets.zero,
+              title: Text(strings.profileTitle),
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: open,
+            ),
+          if (widget.notifications case final notifications?)
+            SwitchListTile(
+              key: const ValueKey('settings-notifications'),
+              contentPadding: EdgeInsets.zero,
+              value: notifications.enabled,
+              title: Text(strings.notifications),
+              subtitle: _unavailable
+                  ? Text(strings.notificationUnavailable)
+                  : null,
+              onChanged: _busy
+                  ? null
+                  : (value) => _setNotifications(notifications, value),
+            ),
+          if (background != null)
+            SwitchListTile(
+              key: const ValueKey('settings-background'),
+              contentPadding: EdgeInsets.zero,
+              value: background,
+              title: Text(strings.backgroundMode),
+              subtitle: Text(strings.backgroundModeHint),
+              onChanged: _setBackground,
+            ),
+          if (widget.onNetwork case final open?)
+            ListTile(
+              key: const ValueKey('settings-network'),
+              contentPadding: EdgeInsets.zero,
+              title: Text(strings.network),
+              subtitle: Text(strings.networkSummary),
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: open,
+            ),
+          if (widget.onLock case final open?)
+            ListTile(
+              key: const ValueKey('settings-lock'),
+              contentPadding: EdgeInsets.zero,
+              title: Text(strings.lockSettings),
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: open,
+            ),
+          if (widget.onErase case final erase?)
+            ListTile(
+              key: const ValueKey('settings-erase'),
+              contentPadding: EdgeInsets.zero,
+              textColor: Theme.of(context).colorScheme.error,
+              title: Text(strings.eraseProfile),
+              onTap: () => _erase(erase),
+            ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(MaterialLocalizations.of(context).closeButtonLabel),
+        ),
+      ],
+    );
+  }
+}

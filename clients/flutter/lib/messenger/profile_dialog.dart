@@ -1,0 +1,176 @@
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:material_ui/material_ui.dart';
+
+import '../l10n/app_localizations.dart';
+import '../profile/user_profile.dart';
+import 'file_transfer_files.dart';
+import 'messenger_hub.dart';
+
+/// A contact's or this user's picture, or initials without one.
+class ProfileAvatar extends StatelessWidget {
+  const ProfileAvatar({
+    super.key,
+    required this.name,
+    this.avatar,
+    this.radius = 20,
+  });
+
+  final String name;
+  final Uint8List? avatar;
+  final double radius;
+
+  @override
+  Widget build(BuildContext context) {
+    // The name is next to the picture; reading its first letter adds nothing.
+    final initials = ExcludeSemantics(
+      child: Text(
+        name.trim().isEmpty ? '?' : name.trim().characters.first.toUpperCase(),
+      ),
+    );
+    final image = avatar;
+    if (image == null) return CircleAvatar(radius: radius, child: initials);
+    final pixels = (radius * 2 * MediaQuery.devicePixelRatioOf(context)).ceil();
+    return CircleAvatar(
+      radius: radius,
+      child: ClipOval(
+        // Decoded at the shown size, whatever size the sender claims.
+        child: Image.memory(
+          image,
+          width: radius * 2,
+          height: radius * 2,
+          cacheWidth: pixels,
+          fit: BoxFit.cover,
+          gaplessPlayback: true,
+          errorBuilder: (_, _, _) => initials,
+        ),
+      ),
+    );
+  }
+}
+
+/// Edits what contacts see. Nothing is shared until something is filled in.
+class ProfileDialog extends StatefulWidget {
+  const ProfileDialog({super.key, required this.hub});
+
+  final MessengerHub hub;
+
+  @override
+  State<ProfileDialog> createState() => _ProfileDialogState();
+}
+
+class _ProfileDialogState extends State<ProfileDialog> {
+  late UserProfile _profile = widget.hub.ownProfile;
+  late final _name = TextEditingController(text: _profile.name);
+  late final _about = TextEditingController(text: _profile.about);
+  bool _busy = false;
+  bool _failed = false;
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _about.dispose();
+    super.dispose();
+  }
+
+  Future<void> _run(Future<void> Function() action) async {
+    setState(() {
+      _busy = true;
+      _failed = false;
+    });
+    try {
+      await action();
+    } catch (_) {
+      if (mounted) setState(() => _failed = true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _pick() async {
+    final file = await chooseFile();
+    if (file == null) return;
+    try {
+      final avatar = await shrinkAvatar(await File(file.path).readAsBytes());
+      if (avatar == null) throw const FormatException('image');
+      if (mounted) {
+        setState(() => _profile = _profile.copyWith(avatar: () => avatar));
+      }
+    } finally {
+      await file.discard();
+    }
+  }
+
+  Future<void> _save() async {
+    await widget.hub.saveOwnProfile(
+      _profile.copyWith(name: _name.text.trim(), about: _about.text.trim()),
+    );
+    if (mounted) Navigator.pop(context);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = AppLocalizations.of(context);
+    return AlertDialog(
+      title: Text(strings.profileTitle),
+      scrollable: true,
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(strings.profileHint),
+          const SizedBox(height: 16),
+          ProfileAvatar(name: _name.text, avatar: _profile.avatar, radius: 40),
+          Wrap(
+            alignment: WrapAlignment.center,
+            children: [
+              TextButton(
+                onPressed: _busy ? null : () => _run(_pick),
+                child: Text(strings.profilePicture),
+              ),
+              if (_profile.avatar != null)
+                TextButton(
+                  onPressed: _busy
+                      ? null
+                      : () => setState(
+                          () => _profile = _profile.copyWith(avatar: () => null),
+                        ),
+                  child: Text(strings.profilePictureRemove),
+                ),
+            ],
+          ),
+          TextField(
+            key: const ValueKey('profile-name'),
+            controller: _name,
+            maxLength: 48,
+            onChanged: (_) => setState(() {}),
+            decoration: InputDecoration(labelText: strings.contactName),
+          ),
+          TextField(
+            key: const ValueKey('profile-about'),
+            controller: _about,
+            maxLength: 300,
+            minLines: 2,
+            maxLines: 4,
+            decoration: InputDecoration(labelText: strings.profileAbout),
+          ),
+          if (_failed)
+            Text(
+              strings.profileError,
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(strings.cancel),
+        ),
+        FilledButton(
+          onPressed: _busy ? null : () => _run(_save),
+          child: Text(strings.profileSave),
+        ),
+      ],
+    );
+  }
+}

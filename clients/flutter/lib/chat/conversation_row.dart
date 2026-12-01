@@ -1,0 +1,114 @@
+import 'package:material_ui/material_ui.dart';
+
+class ConversationRow extends StatelessWidget {
+  const ConversationRow({
+    super.key,
+    required this.title,
+    required this.preview,
+    required this.avatar,
+    required this.onTap,
+    this.activity,
+    this.unread = 0,
+    this.muted = false,
+    this.selected = false,
+    this.typing = false,
+    this.pinned = false,
+    this.mention = false,
+    this.onActions,
+  });
+
+  final String title;
+  final String preview;
+  final Widget avatar;
+  final VoidCallback onTap;
+  final DateTime? activity;
+  final int unread;
+  final bool muted;
+  final bool selected;
+  final bool typing;
+  final bool pinned;
+
+  /// Something unread is about this user.
+  final bool mention;
+  final void Function(BuildContext, Offset?)? onActions;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final time = activity?.toLocal();
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 4),
+      child: GestureDetector(
+        onSecondaryTapUp: onActions == null
+            ? null
+            : (event) => onActions!(context, event.globalPosition),
+        child: ListTile(
+          contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+          ),
+          selected: selected,
+          selectedTileColor: colors.primaryContainer,
+          leading: avatar,
+          title: Row(
+            children: [
+              Flexible(
+                child: Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
+              ),
+              if (pinned) ...[
+                const SizedBox(width: 4),
+                Icon(Icons.push_pin_rounded, size: 14, color: colors.primary),
+              ],
+            ],
+          ),
+          subtitle: Text(
+            preview.replaceAll('\n', ' '),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: typing ? TextStyle(color: colors.primary) : null,
+          ),
+          trailing: time == null && unread == 0 && !muted
+              ? null
+              : Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    if (time != null)
+                      Text(
+                        _activityLabel(context, time),
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ),
+                    if (unread > 0)
+                      Badge(label: Text(mention ? '@ $unread' : '$unread'))
+                    else if (muted)
+                      const Icon(Icons.notifications_off_outlined, size: 18),
+                  ],
+                ),
+          onTap: onTap,
+          onLongPress: onActions == null
+              ? null
+              : () => onActions!(context, null),
+        ),
+      ),
+    );
+  }
+
+  String _activityLabel(BuildContext context, DateTime time) {
+    final locale = MaterialLocalizations.of(context);
+    if (!DateUtils.isSameDay(time, DateTime.now())) {
+      return locale.formatShortDate(time);
+    }
+    return locale.formatTimeOfDay(
+      TimeOfDay.fromDateTime(time),
+      alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
+    );
+  }
+}

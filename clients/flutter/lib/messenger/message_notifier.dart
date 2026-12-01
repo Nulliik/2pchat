@@ -1,0 +1,59 @@
+import 'dart:async';
+
+import 'package:flutter/widgets.dart';
+
+import '../l10n/app_localizations.dart';
+import '../peer/peer_notifications.dart';
+import 'messenger_hub.dart';
+
+/// Notifies about stored messages while the application is not in front, and
+/// retries contacts when it returns. It lives as long as the hub: Android can
+/// restart the process without a window, where no widget is ever built.
+class MessageNotifier {
+  MessageNotifier._(this._hub, this.settings) {
+    _hub.onIncoming = _onIncoming;
+    _hub.groups.onIncoming = (_) => _notify();
+    _lifecycle = AppLifecycleListener(onStateChange: _onState);
+  }
+
+  static Future<MessageNotifier> start(MessengerHub hub) async {
+    final settings = PeerNotifications(hub.profile);
+    await settings.load();
+    return MessageNotifier._(hub, settings);
+  }
+
+  final MessengerHub _hub;
+  final PeerNotifications settings;
+  late final AppLifecycleListener _lifecycle;
+  bool _foreground = inForeground(WidgetsBinding.instance.lifecycleState);
+
+  void _onState(AppLifecycleState state) {
+    final foreground = inForeground(state);
+    if (foreground && !_foreground) unawaited(_hub.nudge());
+    _foreground = foreground;
+  }
+
+  void _onIncoming(String peer) {
+    if (!_hub.isMuted(peer)) _notify();
+  }
+
+  void _notify() {
+    if (inForeground(WidgetsBinding.instance.lifecycleState)) return;
+    final locale = basicLocaleListResolution(
+      WidgetsBinding.instance.platformDispatcher.locales,
+      AppLocalizations.supportedLocales,
+    );
+    unawaited(settings.show(lookupAppLocalizations(locale).notificationBody));
+  }
+
+  void close() {
+    _hub.onIncoming = null;
+    _hub.groups.onIncoming = null;
+    _lifecycle.dispose();
+  }
+}
+
+/// A process without a window starts as detached, so it counts as background.
+/// Null means the platform has not reported a state for its window yet.
+bool inForeground(AppLifecycleState? state) =>
+    state == null || state == AppLifecycleState.resumed;

@@ -1,0 +1,1790 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:path/path.dart' as path;
+
+import '../engine/engine_service.dart';
+import '../groups/group_models.dart';
+import '../groups/groups.dart';
+import '../peer/native_peer_api.dart';
+import '../peer/peer_attachment.dart';
+import '../peer/peer_message_store.dart';
+import '../peer/peer_routes.dart';
+import '../peer/windows/windows_routes.dart';
+import '../media/media_files.dart';
+import '../media/voice.dart';
+import '../network/local_addresses.dart';
+import '../network/network_settings.dart';
+import '../network/traffic.dart';
+import '../pictures/album_page.dart';
+import '../profile/contact_book.dart';
+import '../profile/peer_invite.dart';
+import '../profile/picture_limits.dart';
+import '../profile/preview_profile.dart';
+import '../profile/user_profile.dart';
+import '../stickers/builtin_stickers.dart';
+import '../stickers/sticker_packs.dart';
+import '../wallpaper/chat_wallpapers.dart';
+import 'hub_files.dart';
+import 'route_keys.dart';
+import 'tor_bridges.dart';
+
+/// One conversation row: a saved contact, a peer with history, or both.
+@immutable
+class HubThread {
+  const HubThread({
+    required this.peer,
+    required this.title,
+    required this.presence,
+    required this.typing,
+    required this.saved,
+    this.lastSeen,
+    this.lastActivity,
+    this.unread = 0,
+    this.last,
+    this.muted = false,
+    this.verified = false,
+    this.profile = const UserProfile(),
+  });
+
+  final String peer;
+  final String title;
+  final PeerPresence presence;
+  final bool typing;
+  final bool saved;
+  final DateTime? lastSeen;
+  final DateTime? lastActivity;
+  final int unread;
+  final PeerMessage? last;
+  final bool muted;
+
+  /// The user compared the fingerprint.
+  final bool verified;
+
+  /// What the contact shows about itself; [title] is this user's name for it.
+  final UserProfile profile;
+}
+
+/// Owns the engine, the message history and the address book for the whole
+/// application. Screens read state from it and never manage connections.
+///
+/// Delivery: a message is stored first, sent while the peer is online, and
+/// marked delivered only by the peer's receipt, which the peer sends after it
+/// stored the message. Unreceipted messages are resent on reconnect and every
+/// [_resendInterval]; the receiver deduplicates by ID.
+class MessengerHub extends ChangeNotifier {
+  MessengerHub._(this.profile, this.engine, this.store, this._contacts);
+
+  static const _window = 16;
+  static const _resendInterval = Duration(seconds: 5);
+  // The Kotlin client does not confirm deletions.
+  static const _maxControlTries = 3;
+
+  final PreviewProfile profile;
+  final EngineService engine;
+  final PeerMessageStore store;
+  final ContactBook _contacts;
+  final _changes = StreamController<String>.broadcast();
+  final _pumping = <String>{};
+  final _wasOnline = <String>{};
+  List<ContactRecord> _records = const [];
+  List<PeerThread> _history = const [];
+  final _files = <String, HubFiles>{};
+  StreamSubscription<void>? _events;
+  Timer? _resend;
+  Set<String>? _addresses;
+  List<String>? _published;
+  late final _keys = RouteKeys(profile, engine.routeKey);
+  late final groups = Groups(this);
+
+  /// Applied when Tor starts.
+  late final bridges = TorBridgeStore(profile);
+  int? _directPort;
+  bool _closed = false;
+  final _routes = <PeerRoute, _OverlayRoute>{};
+  Timer? _routeWatch;
+  static const _android = MethodChannel('2pchat/engine');
+
+  /// Called after an incoming message was stored for the first time.
+  void Function(String peer)? onIncoming;
+
+  /// Emits a peer whenever its stored conversation changed.
+  Stream<String> get conversationChanged => _changes.stream;
+
+  String get fingerprint => engine.fingerprint;
+  int? get directPort => _directPort;
+
+  static Future<MessengerHub> open(PreviewProfile profile) async {
+    final directory = await profile.directory();
+    final engine = await EngineService.open(directory.path);
+    PeerMessageStore? store;
+    try {
+      store = await PeerMessageStore.open(profile);
+      await store.bindIdentity(engine.fingerprint);
+      final hub = MessengerHub._(profile, engine, store, ContactBook(profile));
+      await hub._start();
+      return hub;
+    } catch (_) {
+      await store?.close();
+      await engine.close();
+      rethrow;
+    }
+  }
+
+  Future<void> _start() async {
+    engine.addListener(_onEngineChange);
+    await groups.open();
+    // In order: an edit must find the message that arrived before it.
+    _events = engine.messages.asyncMap(_onEvent).listen(null);
+    _resend = Timer.periodic(_resendInterval, (_) {
+      _pumpAll();
+      unawaited(_watchNetwork());
+      unawaited(traffic.refresh().catchError((Object _) {}));
+    });
+    await reloadContacts();
+    await _choices.load();
+    await wallpapers.load([for (final r in _records) r.fingerprint]);
+    wallpapers
+      ..onShared = _wallpaperNotice
+      ..addListener(_pumpAll);
+    await stickers.load();
+    await network.load(before: await _previousMeshPeer());
+    await traffic.load();
+    for (final MapEntry(key: peer, value: ask) in _choices.asked.entries) {
+      await engine
+          .setForwarding(peer, restricted: ask)
+          .catchError((Object _) {});
+    }
+    final own = await _shown.load(null);
+    _ownProfile = await _lightProfile(own);
+    if (_ownProfile != own) await _shown.save(null, _ownProfile);
+    // Also an empty one: the engine then knows that there is nothing to show.
+    await engine.setProfile(_ownProfile).catchError((Object _) {});
+    for (final record in _records) {
+      final shown = await _shown.load(record.fingerprint);
+      if (!shown.isEmpty) _profiles[record.fingerprint] = shown;
+    }
+    try {
+      // Before anything connects.
+      await engine.setRoutes(network.mode.routes);
+      await engine.setProxy(network.proxy);
+      if (network.mode.allows(PeerRoute.direct)) {
+        _directPort = await engine.startRoute(PeerRoute.direct);
+      }
+    } on EngineFailure {
+      // Direct stays unavailable; overlay routes and history still work.
+    }
+    _routeWatch = Timer.periodic(
+      const Duration(seconds: 1),
+      (_) => unawaited(_watchRoutes()),
+    );
+    for (final route in await _savedRoutes()) {
+      if (!network.mode.allows(route)) {
+        _paused.add(route);
+        continue;
+      }
+      unawaited(startRoute(route).catchError((Object _) {}));
+    }
+    unawaited(_watchNetwork());
+    notifyListeners();
+  }
+
+  /// Status of an overlay route started by [startRoute]; null when stopped.
+  RouteStatus? routeStatus(PeerRoute route) => route == PeerRoute.direct
+      ? routeState(
+          ready: _directPort != null,
+          endpoint: _directPort == null ? null : '127.0.0.1:$_directPort',
+        ).status
+      : _routes[route]?.status;
+
+  /// Starts Yggdrasil or Tor for the engine and remembers the choice. The
+  /// engine listens first; the platform process forwards inbound streams to
+  /// that port, and dials start once the process reports its local proxy.
+  Future<void> startRoute(PeerRoute route) async {
+    if (route == PeerRoute.direct || _routes.containsKey(route) || _closed) {
+      return;
+    }
+    if (!network.mode.allows(route)) throw const EngineFailure('route');
+    final meshPeer = route == PeerRoute.yggdrasil
+        ? network.meshPeers.join(',')
+        : '';
+    final overlay = _OverlayRoute(meshPeer);
+    final proxy = network.proxy;
+    _routes[route] = overlay;
+    notifyListeners();
+    try {
+      final key = await _keys.load(route);
+      final bridgeLines = route == PeerRoute.tor
+          ? torBridgeLines(await bridges.load())
+          : const <String>[];
+      final port = await engine.startRoute(route);
+      // Without the permission it works as before.
+      overlay.vpn =
+          route == PeerRoute.yggdrasil &&
+          Platform.isAndroid &&
+          network.vpn &&
+          await _android.invokeMethod<bool>('vpnReady') == true;
+      if (Platform.isWindows) {
+        final handle = await openWindowsRoute(
+          route,
+          port,
+          meshPeer,
+          profile,
+          superviseTor: (pid) => engine.superviseRoute(route, pid),
+          key: key,
+          bridges: bridgeLines,
+          proxy: proxy,
+        );
+        // Stopped while the process was starting.
+        if (_routes[route] != overlay) {
+          await handle.close();
+          return;
+        }
+        overlay.handle = handle;
+      } else {
+        await _android.invokeMethod<Object?>('routeOpen', {
+          'route': route.name,
+          'port': port,
+          'meshPeer': meshPeer,
+          'key': key.key,
+          'bridges': bridgeLines,
+          'proxy': proxy,
+          'vpn': overlay.vpn,
+        });
+        if (_routes[route] != overlay) {
+          await _android.invokeMethod<void>('routeClose', {'route': route.name});
+          return;
+        }
+      }
+      overlay.opened = true;
+      await _saveRoutes();
+      await _watchRoutes();
+    } catch (error) {
+      overlay.status = routeState(
+        failed: true,
+        bootstrapIssue: switch (error) {
+          PeerFailure(:final code) => code,
+          _ => null,
+        },
+      ).status;
+      notifyListeners();
+      rethrow;
+    }
+  }
+
+  Future<void> stopRoute(PeerRoute route) async {
+    final overlay = _routes.remove(route);
+    notifyListeners();
+    if (overlay == null) return;
+    try {
+      await overlay.handle?.close();
+      if (Platform.isAndroid) {
+        await _android.invokeMethod<void>('routeClose', {'route': route.name});
+      }
+    } finally {
+      await engine.stopRoute(route).catchError((Object _) {});
+      await _saveRoutes();
+    }
+  }
+
+  /// Replaces the key of a running overlay route and with it the address.
+  /// Connected contacts learn the new one; others cannot dial this device
+  /// until it connects to them.
+  Future<void> renewAddress(PeerRoute route) async {
+    final overlay = _routes[route];
+    if (overlay == null) return;
+    await stopRoute(route);
+    await _keys.forget(route);
+    await startRoute(route);
+  }
+
+  /// Routes that run again when the mode allows them.
+  final _paused = <PeerRoute>{};
+  Future<void> _modeChange = Future.value();
+
+  /// Uses only the routes of [mode] from now on. Connections over others end.
+  Future<void> setNetworkMode(NetworkMode mode) =>
+      _modeChange = _modeChange.catchError((Object _) {}).then((_) async {
+        await network.setMode(mode);
+        await engine.setRoutes(mode.routes);
+        if (!mode.allows(PeerRoute.direct)) {
+          _directPort = null;
+        } else {
+          _directPort ??= await engine.startRoute(PeerRoute.direct);
+        }
+        for (final route in _routes.keys.toList()) {
+          if (mode.allows(route)) continue;
+          _paused.add(route);
+          await stopRoute(route);
+        }
+        for (final route in _paused.where(mode.allows).toList()) {
+          _paused.remove(route);
+          unawaited(startRoute(route).catchError((Object _) {}));
+        }
+        await _publishAddresses();
+        notifyListeners();
+      });
+
+  /// The one route the user allows for [peer], or null for any.
+  PeerRoute? contactOnly(String peer) =>
+      _records.where((r) => r.fingerprint == peer).map(_only).firstOrNull;
+
+  /// What an unknown name means must not be more than it says.
+  static PeerRoute? _only(ContactRecord record) => record.only.isEmpty
+      ? null
+      : _route(record.only) ?? PeerRoute.tor;
+
+  Future<void> setContactOnly(String peer, PeerRoute? only) async {
+    await _contacts.saveOnly(peer, only?.name ?? '');
+    await reloadContacts();
+  }
+
+  /// The route [peer] is limited to while it does not run, or null.
+  PeerRoute? missingRoute(String peer) {
+    final only = contactOnly(peer);
+    return only == null || (routeStatus(only)?.ready ?? false) ? null : only;
+  }
+
+  /// Whether the user wants the internet address to stay untold now.
+  bool get hidesAddress =>
+      !network.mode.allows(PeerRoute.direct) ||
+      switch (network.addressPolicy) {
+        AddressPolicy.always => false,
+        AddressPolicy.auto => routeStatus(PeerRoute.yggdrasil)?.ready ?? false,
+        AddressPolicy.never => true,
+      };
+
+  Future<void> setAddressPolicy(AddressPolicy policy) async {
+    await network.setAddressPolicy(policy);
+    await _publishAddresses();
+  }
+
+  /// Whether Yggdrasil runs as a network of the system now.
+  bool get vpnRunning => _routes[PeerRoute.yggdrasil]?.vpn ?? false;
+
+  /// False if the user did not let this application be a VPN.
+  Future<bool> setVpn(bool used) async {
+    if (used && await _android.invokeMethod<bool>('vpnAsk') != true) {
+      return false;
+    }
+    await network.setVpn(used);
+    await applyMeshPeers();
+    return true;
+  }
+
+  /// False if [address] is not a proxy. Connections that the choice concerns
+  /// start again.
+  Future<bool> setProxy(String address, {required bool on}) async {
+    final before = network.proxy;
+    if (!await network.setProxy(address, on: on)) return false;
+    if (network.proxy == before) return true;
+    await engine.setProxy(network.proxy);
+    await applyMeshPeers();
+    return true;
+  }
+
+  /// Forgets what the user chose about the network.
+  Future<void> resetNetwork() async {
+    final restart = network.proxy.isNotEmpty || network.vpn;
+    await network.reset();
+    if (restart) {
+      await engine.setProxy('');
+      await applyMeshPeers();
+    }
+    await _publishAddresses();
+  }
+
+  /// Gives the engine this device's current addresses, overlay ones first.
+  Future<void> _publishAddresses() async {
+    final port = _directPort;
+    final hidden = hidesAddress;
+    if (_closed) return;
+    final local = [
+      for (final overlay in _routes.values)
+        if (overlay.status.ready) ?overlay.status.endpoint,
+      if (port != null && !hidden) ...[
+        if (_mapping.endpoint.isNotEmpty) _mapping.endpoint,
+        for (final address in _addresses ?? const <String>{})
+          joinAddress(address, port),
+      ],
+    ];
+    await _applyDirect(hidden: hidden);
+    if (_closed || listEquals(local, _published)) return;
+    _published = local;
+    try {
+      await engine.setLocalEndpoints(local);
+    } on EngineFailure {
+      _published = null;
+    }
+  }
+
+  PortMapping _mapping = (state: PortMappingState.off, endpoint: '');
+  bool? _mapped;
+  bool? _upgrades;
+
+  /// What became of asking the router to forward the port.
+  PortMappingState get portMapping => _mapping.state;
+
+  Future<void> setPortMapping(bool used) async {
+    await network.setPortMapping(used);
+    await _publishAddresses();
+  }
+
+  /// A router is asked, and a direct path taken, only if the address may be
+  /// known.
+  Future<void> _applyDirect({required bool hidden}) async {
+    try {
+      final mapped =
+          network.portMapping && !hidden && network.proxy.isEmpty;
+      if (mapped != _mapped) {
+        _mapped = mapped;
+        await engine.setPortMapping(mapped);
+      }
+      if (_upgrades == hidden || _upgrades == null) {
+        _upgrades = !hidden;
+        await engine.setUpgrades(!hidden);
+      }
+    } on EngineFailure {
+      _mapped = _upgrades = null;
+    }
+  }
+
+  Future<void> _watchMapping() async {
+    if (_mapped != true && _mapping.state == PortMappingState.off) return;
+    final PortMapping mapping;
+    try {
+      mapping = await engine.portMapping();
+    } on EngineFailure {
+      return;
+    }
+    if (mapping == _mapping) return;
+    _mapping = mapping;
+    notifyListeners();
+  }
+
+  Future<void> _watchRoutes() async {
+    for (final MapEntry(key: route, value: overlay) in _routes.entries.toList()) {
+      // What is not started yet has no state.
+      if (!overlay.opened) continue;
+      final RouteState state;
+      try {
+        state = await _routeState(route, overlay);
+      } catch (_) {
+        continue;
+      }
+      final status = state.status;
+      if (overlay.vpn && status.bootstrapIssue == 'vpnRevoked') {
+        // Another VPN runs now. Yggdrasil goes on beside it.
+        await network.setVpn(false);
+        await applyMeshPeers();
+        continue;
+      }
+      if (status != overlay.status) {
+        overlay.status = status;
+        notifyListeners();
+      }
+      overlay.udpRelay = state.udpRelay;
+      if (status.ready && state.proxy.isNotEmpty && overlay.proxy != state.proxy) {
+        overlay.proxy = state.proxy;
+        await engine.startRoute(route, proxy: state.proxy);
+      }
+    }
+    await _publishAddresses();
+  }
+
+  Future<RouteState> _routeState(PeerRoute route, _OverlayRoute overlay) async {
+    if (Platform.isWindows) {
+      return overlay.handle?.state ?? routeState();
+    }
+    final reply = await _android.invokeMapMethod<String, Object?>(
+      'routeStatus',
+      {'route': route.name},
+    );
+    final status = reply ?? const {};
+    return routeState(
+      ready: status['ready'] == true,
+      failed: status['failed'] == true,
+      endpoint: status['endpoint'] as String?,
+      meshPort: status['meshPort'] as int?,
+      progress: status['progress'] as int?,
+      bootstrapIssue: status['bootstrapIssue'] as String?,
+      links: status['links'] as int?,
+      proxy: status['proxy'] as String? ?? '',
+      udpRelay: status['udpRelay'] as String? ?? '',
+    );
+  }
+
+  Future<File> _routesFile() async =>
+      File(path.join((await profile.directory()).path, 'engine-routes.json'));
+
+  /// The node that an earlier version saved with a running Yggdrasil.
+  Future<String?> _previousMeshPeer() async {
+    try {
+      return meshPeerBefore(await (await _routesFile()).readAsString());
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Null unless an earlier version wrote [routes]: this one names no node.
+  @visibleForTesting
+  static String? meshPeerBefore(String routes) {
+    final mesh = (jsonDecode(routes) as Map)[PeerRoute.yggdrasil.name] as Map?;
+    return mesh?['meshPeer'] as String?;
+  }
+
+  Future<List<PeerRoute>> _savedRoutes() async {
+    try {
+      final data = jsonDecode(await (await _routesFile()).readAsString());
+      return [
+        for (final key in (data as Map).keys)
+          if (_route(key as String) case final route?
+              when route != PeerRoute.direct)
+            route,
+      ];
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  Future<void> _saveRoutes() async {
+    final file = await _routesFile();
+    final tmp = File('${file.path}.tmp');
+    await tmp.writeAsString(
+      jsonEncode({
+        // Which nodes it uses is sealed with the network settings.
+        for (final route in {..._routes.keys, ..._paused})
+          route.name: const <String, Object?>{},
+      }),
+      flush: true,
+    );
+    await tmp.rename(file.path);
+  }
+
+  Future<void> _reload = Future.value();
+
+  /// Re-reads the address book and hands it to the engine. In order: an older
+  /// list must not take back what the user chose meanwhile.
+  Future<void> reloadContacts() =>
+      _reload = _reload.catchError((Object _) {}).then((_) => _readContacts());
+
+  Future<void> _readContacts() async {
+    _records = await _contacts.records();
+    _history = await store.threads();
+    await engine.setContacts([
+      for (final record in _records)
+        if (_route(record.route) case final route?)
+          (
+            fingerprint: record.fingerprint,
+            route: route,
+            endpoints: record.endpoints,
+            only: _only(record),
+          ),
+    ]);
+    notifyListeners();
+  }
+
+  List<HubThread> get threads {
+    final names = {for (final r in _records) r.fingerprint: r.name};
+    final activity = {for (final h in _history) h.peer: h};
+    final order = [
+      for (final h in _history) h.peer,
+      for (final r in _records)
+        if (!activity.containsKey(r.fingerprint)) r.fingerprint,
+    ];
+    return [
+      for (final peer in order)
+        if (isPeerFingerprint(peer))
+          HubThread(
+            peer: peer,
+            title: names[peer] ?? '${peer.substring(0, 12)}…',
+            presence: engine.peer(peer)?.presence ?? PeerPresence.offline,
+            typing: engine.peer(peer)?.typing ?? false,
+            saved: names.containsKey(peer),
+            lastSeen: engine.peer(peer)?.lastSeen,
+            lastActivity: activity[peer]?.time,
+            unread: activity[peer]?.unread ?? 0,
+            last: activity[peer]?.last,
+            muted: isMuted(peer),
+            verified: isVerified(peer),
+            profile: _profiles[peer] ?? const UserProfile(),
+          ),
+    ];
+  }
+
+  HubThread? thread(String peer) =>
+      threads.where((thread) => thread.peer == peer).firstOrNull;
+
+  Future<PeerPage> page(String peer, {int? before}) =>
+      store.page(peer, before: before);
+
+  /// Stores [text] for [peer] and sends it as soon as the peer is online.
+  Future<PeerMessage> send(String peer, String text, {PeerReply? reply}) async {
+    final message = await store.enqueue(peer, text, reply: reply);
+    await _changed(peer);
+    return message;
+  }
+
+  /// Changes this device's delivered message here and on the peer.
+  Future<void> edit(String peer, String id, String text) async {
+    if (await store.edit(peer, id, text, outgoing: true)) await _changed(peer);
+  }
+
+  Future<void> deleteMessage(
+    String peer,
+    PeerMessage message, {
+    bool forPeer = false,
+  }) async {
+    if (await store.delete(
+      peer,
+      message.id,
+      outgoing: message.outgoing,
+      forPeer: forPeer,
+    )) {
+      if (message.file case final file?) {
+        await _removeFile(peer, file, outgoing: message.outgoing);
+      }
+      await _changed(peer);
+    }
+  }
+
+  Future<void> react(String peer, PeerMessage message, String emoji) async {
+    if (await store.react(
+      peer,
+      message.id,
+      emoji,
+      mine: true,
+      outgoing: message.outgoing,
+    )) {
+      await _changed(peer);
+    }
+  }
+
+  /// Sends a copy of a message to another contact or to a group. The copy does
+  /// not say where it came from.
+  Future<void> forward(String from, PeerMessage message, String to) async {
+    if (!mayForward(from)) return;
+    final file = message.file;
+    if (GroupFileRef.groupOf(to) case final group?) {
+      if (file == null) return groups.sendText(group, message.text);
+      return groups.sendFiles(group, [
+        {'meta': file.meta, 'peer': from, 'outgoing': message.outgoing},
+      ], caption: isSticker(file.name, file.size) ? '' : file.label);
+    }
+    if (file == null) {
+      await send(to, message.text);
+      return;
+    }
+    await _enqueueFile(
+      to,
+      (id) => engine.forwardFile(
+        from,
+        file.meta,
+        file.name,
+        id,
+        outgoing: message.outgoing,
+      ),
+    );
+  }
+
+  /// The same for a message of a group.
+  Future<void> forwardPost(String from, GroupPost post, String to) async {
+    if (GroupFileRef.groupOf(to) case final group?) {
+      if (post.files.isEmpty) return groups.sendText(group, post.text);
+      return groups.sendFiles(group, [
+        for (final index in Iterable<int>.generate(post.files.length))
+          GroupFileRef(from, post.id, index).args,
+      ], caption: post.text);
+    }
+    if (post.files.isEmpty) {
+      await send(to, post.text);
+      return;
+    }
+    if (post.files.any((file) => file.size < 1 || file.size > maxFile)) {
+      throw const PeerFailure('attachmentSize');
+    }
+    final album = PeerMessageStore.newId();
+    final count = post.files.length;
+    final together =
+        count > 1 &&
+        post.files.every(
+          (file) =>
+              isVideoName(file.name) ||
+              _pictures.contains(path.extension(file.name).toLowerCase()),
+        );
+    for (var index = 0; index < count; index++) {
+      await _enqueueFile(
+        to,
+        (id) => engine.forwardGroupFile(
+          GroupFileRef(from, post.id, index),
+          id,
+          caption: index == 0 ? post.text : '',
+          album: together ? (id: album, index: index, count: count) : null,
+        ),
+        id: together ? '${album}_$index' : null,
+      );
+    }
+  }
+
+  static const maxFile = 100 * 1024 * 1024;
+
+  late final wallpapers = ChatWallpapers(profile, engine);
+  late final stickers = StickerPacks(profile, engine);
+  late final voice = VoicePlayback(engine);
+  late final posters = VideoPosters(engine);
+  late final network = NetworkSettings(profile);
+  late final traffic = TrafficUsage(profile, engine);
+
+  static String newMessageId() => PeerMessageStore.newId();
+
+  /// Sends a recording that is sealed already.
+  Future<void> sendVoice(String peer, VoiceDraft draft) async {
+    if (GroupFileRef.groupOf(peer) case final group?) {
+      return groups.sendStored(group, draft.meta);
+    }
+    await _enqueueFile(peer, (_) async => draft.meta, id: draft.id);
+  }
+
+  Future<void> discardVoice(String peer, VoiceDraft draft) =>
+      engine.deleteFile(
+        GroupFileRef.groupOf(peer) == null ? peer : fingerprint,
+        draft.meta,
+        outgoing: true,
+      );
+
+  /// Whether a running Yggdrasil uses other nodes than those chosen now.
+  bool get meshPeersChanged {
+    final running = _routes[PeerRoute.yggdrasil];
+    return running != null && running.meshPeer != network.meshPeers.join(',');
+  }
+
+  /// Restarts Yggdrasil with the chosen nodes. The address stays.
+  Future<void> applyMeshPeers() async {
+    if (!_routes.containsKey(PeerRoute.yggdrasil)) return;
+    await stopRoute(PeerRoute.yggdrasil);
+    await startRoute(PeerRoute.yggdrasil);
+  }
+
+  Future<String> createStickerPack(String title) =>
+      stickers.create(title, ownProfile.name.isEmpty ? '2PChat' : ownProfile.name);
+
+  Future<void> sendSticker(
+    String peer,
+    StickerPack pack,
+    PackSticker sticker,
+  ) => _enqueueFile(peer, (id) => stickers.prepare(pack, sticker, peer, id));
+
+  Future<void> sendBuiltinSticker(String peer, BuiltinSticker sticker) =>
+      _enqueueFile(peer, (id) => stickers.prepareBuiltin(sticker, id));
+
+  /// Sends what the user drew, as a photo.
+  Future<void> sendPicture(
+    String peer,
+    Uint8List png,
+    String name, {
+    String caption = '',
+  }) async {
+    final photo = await engine.encodePicture(png, PictureFormat.photo);
+    await _enqueueFile(
+      peer,
+      (id) => engine.prepareData(photo, name, id, caption: caption),
+    );
+  }
+
+  /// The picture of a sticker message, or null if it is not one.
+  Future<Uint8List?> sticker(String peer, PeerMessage message) async {
+    try {
+      return await engine.readSticker(
+        peer,
+        message.file!.meta,
+        outgoing: message.outgoing,
+      );
+    } on EngineFailure {
+      return null;
+    }
+  }
+
+  Future<void> _wallpaperNotice(
+    String peer, {
+    required bool outgoing,
+    required bool removed,
+  }) => _notice(
+    peer,
+    removed ? noticeWallpaperRemoved : noticeWallpaperSet,
+    outgoing: outgoing,
+  );
+
+  /// Sends a pack to a contact that asked for it.
+  Future<void> _answerPack(String peer, String id) async {
+    final pack = stickers.sharedPack(peer, id);
+    if (pack == null) return;
+    await _enqueueFile(peer, (id) => stickers.export(pack, id));
+  }
+
+  late final _choices = _ContactChoices(profile);
+  bool isMuted(String peer) => _choices.muted.contains(peer);
+
+  Future<void> setMuted(String peer, bool muted) async {
+    muted ? _choices.muted.add(peer) : _choices.muted.remove(peer);
+    notifyListeners();
+    await _choices.save();
+  }
+
+  /// Whether the user compared the fingerprint of [peer]. Only the user sets
+  /// it; a contact cannot make itself verified.
+  bool isVerified(String peer) => _choices.verified.contains(peer);
+
+  Future<void> setVerified(String peer, bool verified) async {
+    verified ? _choices.verified.add(peer) : _choices.verified.remove(peer);
+    notifyListeners();
+    await _choices.save();
+  }
+
+  /// Asks an online contact to compare fingerprints.
+  Future<void> askVerification(String peer) async {
+    await engine.sendVerification(peer, VerificationState.request);
+    await _notice(peer, noticeVerifyRequest, outgoing: true);
+  }
+
+  /// Tells a contact whether its fingerprint is right. The own decision stays
+  /// also if the contact is not reached.
+  Future<void> answerVerification(String peer, {required bool right}) async {
+    await setVerified(peer, right);
+    await engine.sendVerification(
+      peer,
+      right ? VerificationState.yes : VerificationState.no,
+    );
+    await _notice(
+      peer,
+      right ? noticeVerifyYes : noticeVerifyNo,
+      outgoing: true,
+    );
+  }
+
+  Future<void> _notice(String peer, String text, {required bool outgoing}) async {
+    await store.addNotice(peer, text, outgoing: outgoing);
+    await _changed(peer);
+  }
+
+  /// Whether this user asked [peer] not to forward.
+  bool asksNotToForward(String peer) => _choices.asked[peer] ?? false;
+
+  /// Either side's request applies to the whole conversation.
+  bool mayForward(String peer) =>
+      !asksNotToForward(peer) && !_choices.restricted.contains(peer);
+
+  Future<void> askNotToForward(String peer, bool ask) async {
+    _choices.asked[peer] = ask;
+    notifyListeners();
+    await _choices.save();
+    await engine.setForwarding(peer, restricted: ask);
+  }
+
+  Future<void> pin(String peer, PeerMessage? message) async {
+    await store.pin(peer, message);
+    await _changed(peer);
+  }
+
+  Future<PeerMessage?> pinned(String peer) async =>
+      (await store.pinned(peer)).message;
+
+  /// A small picture of a complete file message, or null.
+  Future<Uint8List?> picture(String peer, PeerMessage message) async {
+    final file = message.file;
+    if (file == null || !isPicture(file)) return null;
+    try {
+      final bytes = await engine.readFile(
+        peer,
+        file.meta,
+        outgoing: message.outgoing,
+      );
+      return await pictureFits(bytes) ? bytes : null;
+    } on EngineFailure {
+      return null;
+    }
+  }
+
+  static const _pictures = ['.jpg', '.jpeg', '.png', '.gif', '.webp', '.bmp'];
+
+  /// Whether a file is shown as a picture. The name only decides whether to
+  /// try; the decoder decides what it is.
+  static bool isPicture(PeerFile file) =>
+      file.size <= 8 * 1024 * 1024 &&
+      file.state != FileState.offered &&
+      file.state != FileState.receiving &&
+      file.state != FileState.ended &&
+      !isSticker(file.name, file.size) &&
+      _pictures.contains(path.extension(file.name).toLowerCase());
+
+  /// The user saw the conversation; the peer gets read receipts.
+  Future<void> markRead(String peer) async {
+    if (await store.readAll(peer)) {
+      _history = await store.threads();
+      notifyListeners();
+      unawaited(_pump(peer));
+    }
+  }
+
+  Future<void> renameContact(String peer, String name) async {
+    await _contacts.saveRecord(peer, name);
+    await reloadContacts();
+  }
+
+  /// Forgets a contact: it is disconnected and can no longer connect. The
+  /// conversation stays until [clearHistory].
+  Future<void> removeContact(String peer) async {
+    await _contacts.remove(peer);
+    _profiles.remove(peer);
+    _choices
+      ..muted.remove(peer)
+      ..verified.remove(peer)
+      ..asked.remove(peer)
+      ..restricted.remove(peer);
+    await _choices.save();
+    await _shown.save(peer, const UserProfile());
+    await wallpapers.forget(peer);
+    await stickers.forget(peer);
+    await reloadContacts();
+  }
+
+  Future<void> _removeFile(
+    String peer,
+    PeerFile file, {
+    required bool outgoing,
+  }) async {
+    final pending = switch (file.state) {
+      FileState.waiting || FileState.offered || FileState.receiving => true,
+      FileState.ready || FileState.ended => false,
+    };
+    try {
+      await (pending
+          ? engine.cancelFile(peer, file.meta, outgoing: outgoing)
+          : engine.deleteFile(peer, file.meta, outgoing: outgoing));
+    } on EngineFailure {
+      // An offline peer is told when it offers or asks again.
+    }
+  }
+
+  Future<void> clearHistory(String peer) async {
+    for (final message in await store.files(peer)) {
+      await _removeFile(peer, message.file!, outgoing: message.outgoing);
+    }
+    await store.clear(peer);
+    await _changed(peer);
+  }
+
+  HubFiles files(String peer) => _files.putIfAbsent(
+    peer,
+    () => HubFiles(engine, peer, () => _fileErrors.add(peer)),
+  );
+
+  /// Encrypts [source] into the store and offers it to [peer]. The caller may
+  /// remove [source] afterwards.
+  Future<void> sendFile(
+    String peer,
+    String source,
+    String name, {
+    String caption = '',
+  }) => _enqueueFile(
+    peer,
+    (id) => engine.prepareFile(source, name, id, caption: caption),
+  );
+
+  /// Sends a file made in the engine's memory, and lets go of it.
+  Future<void> sendDraft(
+    String peer,
+    int draft,
+    String name, {
+    String caption = '',
+  }) async {
+    try {
+      await _enqueueFile(
+        peer,
+        (id) => engine.prepareDraft(draft, name, id, caption: caption),
+      );
+    } finally {
+      await engine.closeMedia(draft);
+    }
+  }
+
+  /// Sends files that belong together.
+  Future<void> sendAlbum(String peer, AlbumDraft draft) async {
+    final album = PeerMessageStore.newId();
+    final count = draft.items.length;
+    for (final (index, item) in draft.items.indexed) {
+      final caption = index == 0 ? draft.caption : '';
+      final place = count < 2
+          ? null
+          : (id: album, index: index, count: count);
+      // Both clients name the parts of an album like this.
+      final id = count < 2 ? album : '${album}_$index';
+      final png = item.png;
+      if (png == null) {
+        await _enqueueFile(
+          peer,
+          (id) => engine.prepareFile(
+            item.file.path,
+            item.file.name,
+            id,
+            caption: caption,
+            album: place,
+          ),
+          id: id,
+        );
+        continue;
+      }
+      final photo = await engine.encodePicture(png, PictureFormat.photo);
+      await _enqueueFile(
+        peer,
+        (id) => engine.prepareData(
+          photo,
+          '${path.basenameWithoutExtension(item.file.name)}.jpg',
+          id,
+          caption: caption,
+          album: place,
+        ),
+        id: id,
+      );
+    }
+  }
+
+  Future<void> _enqueueFile(
+    String peer,
+    Future<String> Function(String id) prepare, {
+    String? id,
+  }) async {
+    id ??= PeerMessageStore.newId();
+    final meta = await prepare(id);
+    try {
+      await store.enqueueFile(peer, id, meta);
+    } catch (_) {
+      await engine.deleteFile(peer, meta, outgoing: true);
+      rethrow;
+    }
+    await _changed(peer);
+  }
+
+  Future<void> acceptFile(String peer, PeerMessage message) async {
+    final file = message.file;
+    if (file == null) return;
+    try {
+      await engine.acceptFile(peer, file.meta);
+    } on EngineFailure catch (failure) {
+      // Asked for when one of the others is complete.
+      if (failure.code != 'busy') rethrow;
+    }
+    await store.setFileState(
+      peer,
+      message.id,
+      FileState.receiving,
+      outgoing: false,
+      from: [FileState.offered],
+    );
+    await _changed(peer);
+  }
+
+  /// Declines an offered file or stops a transfer.
+  Future<void> cancelFile(String peer, PeerMessage message) async {
+    final file = message.file;
+    if (file == null) return;
+    try {
+      await engine.cancelFile(peer, file.meta, outgoing: message.outgoing);
+    } on EngineFailure catch (failure) {
+      // The peer learns it from the answer to its next offer.
+      if (failure.code != 'offline') rethrow;
+    }
+    await store.setFileState(
+      peer,
+      message.id,
+      FileState.ended,
+      outgoing: message.outgoing,
+      from: [FileState.waiting, FileState.offered, FileState.receiving],
+    );
+    _progress.remove((peer, message.id));
+    await _changed(peer);
+  }
+
+  Future<void> exportFile(
+    String peer,
+    PeerMessage message,
+    String destination,
+  ) => engine.exportFile(
+    peer,
+    message.file!.meta,
+    destination,
+    outgoing: message.outgoing,
+  );
+
+  /// Transferred share of a running file, or null.
+  double? fileProgress(String peer, String id) => _progress[(peer, id)];
+  final _progress = <(String, String), double>{};
+
+  late final _shown = UserProfileStore(profile);
+  final _profiles = <String, UserProfile>{};
+  UserProfile _ownProfile = const UserProfile();
+
+  UserProfile get ownProfile => _ownProfile;
+
+  /// What [peer] shows about itself.
+  UserProfile shownProfile(String peer) =>
+      _profiles[peer] ?? const UserProfile();
+
+  /// With a picture of a few kilobytes: it goes to every contact.
+  Future<UserProfile> _lightProfile(UserProfile profile) async {
+    final avatar = profile.avatar;
+    if (avatar == null || avatar.isEmpty || avatar[0] != 0x89) return profile;
+    try {
+      final photo = await engine.encodePicture(avatar, PictureFormat.photo);
+      return photo.length < avatar.length
+          ? profile.copyWith(avatar: () => photo)
+          : profile;
+    } on EngineFailure {
+      return profile;
+    }
+  }
+
+  Future<void> saveOwnProfile(UserProfile chosen) async {
+    final profile = await _lightProfile(chosen);
+    await engine.setProfile(profile);
+    await _shown.save(null, profile);
+    _ownProfile = profile;
+    notifyListeners();
+  }
+
+  /// Emits a peer whose file transfer failed.
+  Stream<String> get fileErrors => _fileErrors.stream;
+  final _fileErrors = StreamController<String>.broadcast();
+
+  Future<void> _changed(String peer) async {
+    if (_closed) return;
+    _history = await store.threads();
+    _changes.add(peer);
+    notifyListeners();
+    unawaited(_pump(peer));
+  }
+
+  Future<void> setTyping(String peer, bool typing) async {
+    try {
+      await engine.setTyping(peer, typing);
+    } on EngineFailure {
+      // Typing is best effort while the peer is offline.
+    }
+  }
+
+  /// The loopback UDP relay of a running Yggdrasil route, for UDP trackers.
+  String udpRelay(PeerRoute route) => _routes[route]?.udpRelay ?? '';
+
+  /// Starts a rendezvous search for a saved contact on its overlay route.
+  Future<void> findContact(String peer, String board) async {
+    final route = contactRoute(peer);
+    final local = route == null ? null : routeStatus(route)?.endpoint;
+    if (route == null || local == null) {
+      throw const EngineFailure('route');
+    }
+    await engine.findContact(peer, route, board: board, local: local);
+  }
+
+  Future<void> stopFindContact(String peer) => engine.stopFindContact(peer);
+
+  /// The overlay route of a saved contact, or null for Direct or unknown.
+  PeerRoute? contactRoute(String peer) {
+    final record = _records.where((r) => r.fingerprint == peer).firstOrNull;
+    if (record == null) return null;
+    final route = _only(record) ?? _route(record.route);
+    return route == PeerRoute.direct ? null : route;
+  }
+
+  /// Allows a fingerprint the user verified and dials it over [route].
+  Future<void> pair(PeerRoute route, String peer, String endpoint) async {
+    await engine.allowPairing(peer);
+    await engine.connect(peer, route, endpoint);
+  }
+
+  Future<void> saveContact(
+    String peer,
+    String name, {
+    PeerRoute? route,
+    List<String> endpoints = const [],
+  }) async {
+    final known = engine.peer(peer);
+    await _contacts.saveRecord(
+      peer,
+      name,
+      route: (route ?? known?.route)?.name,
+      endpoints: [
+        ...endpoints,
+        ...?known?.endpoints,
+      ],
+    );
+    await reloadContacts();
+  }
+
+  /// Retries every disconnected contact, for example after resuming.
+  Future<void> nudge() async {
+    try {
+      await engine.nudge();
+    } on EngineFailure {
+      // The engine reports its own state through presence.
+    }
+  }
+
+  /// Retries contacts at once when the local addresses change, instead of
+  /// waiting out a delay that grew while the network was gone.
+  Future<void> _watchNetwork() async {
+    final Set<String> addresses;
+    try {
+      addresses = (await localAddresses()).toSet();
+    } catch (_) {
+      return;
+    }
+    final changed = networkAppeared(_addresses, addresses);
+    _addresses = addresses;
+    if (changed && !_closed) await nudge();
+    await _watchMapping();
+    await _publishAddresses();
+  }
+
+  void _onEngineChange() {
+    if (_closed) return;
+    final online = {
+      for (final entry in engine.peers.entries)
+        if (entry.value.presence == PeerPresence.online) entry.key,
+    };
+    for (final peer in _wasOnline.difference(online)) {
+      if (_files[peer] case final files?) {
+        files.update(files.incoming, files.outgoing, online: false);
+      }
+    }
+    for (final peer in online.difference(_wasOnline)) {
+      unawaited(_pump(peer));
+      unawaited(_continueFiles(peer));
+      // It is sent once, and this device may have lost it.
+      if (shownProfile(peer).isEmpty &&
+          _records.any((record) => record.fingerprint == peer)) {
+        unawaited(engine.requestProfile(peer).catchError((Object _) {}));
+      }
+    }
+    _wasOnline
+      ..clear()
+      ..addAll(online);
+    notifyListeners();
+  }
+
+  Future<void> _onEvent(EngineEvent event) async {
+    if (_closed) return;
+    try {
+      switch (event) {
+        case IncomingMessage(
+          :final peer,
+          :final id?,
+          :final text,
+          :final replyTo,
+          :final replyText,
+        ):
+          PeerMessage? stored;
+          try {
+            stored = await store.receive(
+              peer,
+              id,
+              text,
+              reply: replyTo == null ? null : (id: replyTo, text: replyText),
+            );
+          } on PeerFailure catch (failure) {
+            // A different body under a known ID is never acknowledged.
+            if (failure.code == 'conflictingMessage') return;
+            rethrow;
+          }
+          // Acknowledge after the commit, also for a repeated copy whose
+          // earlier receipt was lost.
+          unawaited(engine.sendReceipt(peer, id).catchError((Object _) {}));
+          if (stored != null) {
+            _history = await store.threads();
+            _changes.add(peer);
+            notifyListeners();
+            onIncoming?.call(peer);
+          }
+        case IncomingMessage():
+          // Legacy chat without an ID cannot be deduplicated or receipted.
+          break;
+        case IncomingReceipt(:final peer, :final id):
+          if (await store.markDelivered(peer, id)) _changes.add(peer);
+          unawaited(_pump(peer));
+        case IncomingPin():
+          if (await store.peerPinned(
+            event.peer,
+            event.id,
+            outgoing: !event.theirs,
+            version: event.version,
+          )) {
+            await _changed(event.peer);
+          }
+          if (event.control.isNotEmpty) {
+            unawaited(
+              engine
+                  .sendControl(
+                    event.peer,
+                    ControlKind.pinAck,
+                    control: event.control,
+                  )
+                  .catchError((Object _) {}),
+            );
+          }
+        case IncomingControl():
+          await _onControl(event);
+        case FileEvent():
+          await _onFile(event);
+        case ForwardingChanged(:final peer, :final restricted):
+          if (!_records.any((record) => record.fingerprint == peer)) return;
+          restricted
+              ? _choices.restricted.add(peer)
+              : _choices.restricted.remove(peer);
+          notifyListeners();
+          await _choices.save();
+        case VerificationReceived(:final peer, :final state):
+          if (!_records.any((record) => record.fingerprint == peer)) return;
+          await _notice(
+            peer,
+            switch (state) {
+              VerificationState.request => noticeVerifyRequest,
+              VerificationState.yes => noticeVerifyYes,
+              VerificationState.no => noticeVerifyNo,
+            },
+            outgoing: false,
+          );
+          if (state == VerificationState.request) onIncoming?.call(peer);
+        case WallpaperChanged(:final peer, :final meta, :final dim, :final blur):
+          if (!_records.any((record) => record.fingerprint == peer)) return;
+          await wallpapers.receive(peer, meta: meta, dim: dim, blur: blur);
+        case GroupEvent():
+          break; // see Groups
+        case StickerPackAsked(:final peer, :final pack):
+          if (!_records.any((record) => record.fingerprint == peer)) return;
+          await _answerPack(peer, pack);
+        case ProfileChanged(:final peer, profile: final shown):
+          if (!_records.any((record) => record.fingerprint == peer)) return;
+          final avatar = shown.avatar;
+          final safe =
+              avatar == null ||
+                  await pictureFits(avatar, maxPixels: 16 * 1000 * 1000)
+              ? shown
+              : shown.copyWith(avatar: () => null);
+          _profiles[peer] = safe;
+          notifyListeners();
+          await _shown.save(peer, safe);
+        case FilesChanged(:final peer, :final incoming, :final outgoing):
+          if (_files.containsKey(peer) || incoming != null || outgoing != null) {
+            files(peer).update(
+              incoming,
+              outgoing,
+              online: engine.peer(peer)?.presence == PeerPresence.online,
+            );
+            if (incoming?.phase == AttachmentPhase.offered) {
+              onIncoming?.call(peer);
+            }
+            notifyListeners();
+          }
+        case EndpointsChanged(:final peer, :final route, :final endpoints):
+          // A peer that is not a contact yet is saved by [saveContact].
+          if (_records.any((record) => record.fingerprint == peer)) {
+            await _contacts.saveEndpoints(peer, route.name, endpoints);
+            _records = await _contacts.records();
+          }
+      }
+    } catch (_) {
+      // A failed write leaves the message unacknowledged; the sender repeats it.
+    }
+  }
+
+  /// Asks for the rest of accepted files. A sender that gave up refuses.
+  Future<void> _continueFiles(String peer) async {
+    try {
+      for (final message in await store.receivingFiles(peer)) {
+        await engine.acceptFile(peer, message.file!.meta);
+      }
+    } catch (_) {
+      // Repeated with the next session.
+    }
+  }
+
+  Future<void> _onFile(FileEvent event) async {
+    final FileEvent(:peer, :id) = event;
+    switch (event.kind) {
+      case FileEventKind.offer:
+        final sticker = isUnaskedOffer(event.meta);
+        final (:message, :fresh) = await store.receiveFile(
+          peer,
+          id,
+          event.meta,
+          event.consent && !sticker ? FileState.offered : FileState.receiving,
+        );
+        if (fresh) {
+          // Small, and not decoded by this application itself.
+          if (event.consent && sticker) {
+            unawaited(
+              engine.acceptFile(peer, event.meta).catchError((Object _) {}),
+            );
+          }
+          await _changed(peer);
+          onIncoming?.call(peer);
+          return;
+        }
+        switch (message?.file?.state) {
+          case FileState.receiving:
+            if (event.consent) {
+              unawaited(
+                engine.acceptFile(peer, event.meta).catchError((Object _) {}),
+              );
+            }
+          case FileState.ready:
+            unawaited(engine.sendReceipt(peer, id).catchError((Object _) {}));
+          case null || FileState.ended:
+            // Declined, deleted, or not the file it claims to be.
+            unawaited(
+              engine
+                  .cancelFile(peer, event.meta, outgoing: false)
+                  .catchError((Object _) {}),
+            );
+          case FileState.offered || FileState.waiting:
+            break;
+        }
+      case FileEventKind.progress:
+        if (event.total > 0) {
+          _progress[(peer, id)] = event.done / event.total;
+          notifyListeners();
+        }
+      case FileEventKind.done:
+        _progress.remove((peer, id));
+        if (event.incoming == true) {
+          await store.setFileState(
+            peer,
+            id,
+            FileState.ready,
+            outgoing: false,
+            from: [FileState.offered, FileState.receiving],
+          );
+          unawaited(engine.sendReceipt(peer, id).catchError((Object _) {}));
+          unawaited(_continueFiles(peer));
+        } else {
+          await store.markDelivered(peer, id);
+        }
+        await _changed(peer);
+      case FileEventKind.wanted:
+        final message = await store.message(peer, id, outgoing: true);
+        if (message?.file?.state == FileState.waiting) {
+          unawaited(_pump(peer));
+        } else {
+          unawaited(engine.refuseFile(peer, id).catchError((Object _) {}));
+        }
+      case FileEventKind.ended:
+        _progress.remove((peer, id));
+        for (final outgoing in [false, true]) {
+          if (event.incoming == outgoing) continue;
+          final message = await store.message(peer, id, outgoing: outgoing);
+          final moved = await store.setFileState(
+            peer,
+            id,
+            FileState.ended,
+            outgoing: outgoing,
+            from: [FileState.waiting, FileState.offered, FileState.receiving],
+          );
+          if (moved && message?.file != null) {
+            await engine
+                .deleteFile(peer, message!.file!.meta, outgoing: outgoing)
+                .catchError((Object _) {});
+          }
+        }
+        await _changed(peer);
+        unawaited(_continueFiles(peer));
+    }
+  }
+
+  Future<void> _onControl(IncomingControl event) async {
+    final IncomingControl(:peer, :id, :text, :control) = event;
+    var changed = false;
+    switch (event.kind) {
+      case ControlKind.ack:
+        await store.removeControl(peer, control);
+        return;
+      case ControlKind.read:
+        if (await store.markRead(peer, id)) _changes.add(peer);
+        return;
+      // Only the author changes a message: these look for incoming ones.
+      case ControlKind.edit:
+        changed = await store.edit(peer, id, text, outgoing: false);
+      case ControlKind.delete:
+        final message = await store.message(peer, id, outgoing: false);
+        changed = await store.delete(peer, id, outgoing: false);
+        if (changed && message?.file != null) {
+          await _removeFile(peer, message!.file!, outgoing: false);
+        }
+      case ControlKind.reaction:
+        changed = await store.react(peer, id, text, mine: false);
+      case ControlKind.pin || ControlKind.unpin || ControlKind.pinAck:
+        return;
+    }
+    if (control.isNotEmpty) {
+      unawaited(
+        engine
+            .sendControl(peer, ControlKind.ack, control: control)
+            .catchError((Object _) {}),
+      );
+    }
+    if (changed) await _changed(peer);
+  }
+
+  Future<void> _pumpControls(String peer) async {
+    for (final control in await store.controls(peer)) {
+      if (_closed) return;
+      if (control.kind == 'pin') {
+        if (!await _sendPin(peer, control)) return;
+        continue;
+      }
+      final kind = ControlKind.values.asNameMap()[control.kind];
+      var text = '';
+      if (kind == ControlKind.edit) {
+        text =
+            (await store.message(
+              peer,
+              control.messageId,
+              outgoing: control.outgoing,
+            ))?.text ??
+            '';
+      } else if (kind == ControlKind.reaction) {
+        text = control.id.substring('reaction:${control.messageId}:'.length);
+      }
+      if (kind == null || kind == ControlKind.edit && text.isEmpty) {
+        await store.removeControl(peer, control.id);
+        continue;
+      }
+      try {
+        final confirmed = kind == ControlKind.edit || kind == ControlKind.delete;
+        await engine.sendControl(
+          peer,
+          kind,
+          id: control.messageId,
+          text: text,
+          control: kind == ControlKind.reaction ? '' : control.id,
+        );
+        if (!confirmed || control.tries + 1 >= _maxControlTries) {
+          await store.removeControl(peer, control.id);
+        } else {
+          await store.controlSent(peer, control.id);
+        }
+      } on EngineFailure catch (failure) {
+        if (failure.code != 'text') return;
+        // Never sendable, for example an ID the peer's client cannot read.
+        await store.removeControl(peer, control.id);
+      }
+    }
+  }
+
+  /// Sends the current pin; false when the peer is offline.
+  Future<bool> _sendPin(String peer, PeerControl control) async {
+    final (:message, :version) = await store.pinned(peer);
+    try {
+      await engine.sendControl(
+        peer,
+        message == null ? ControlKind.unpin : ControlKind.pin,
+        id: message?.id ?? '',
+        text: message?.text ?? '',
+        control: control.id,
+        version: version,
+        own: message?.outgoing ?? false,
+      );
+    } on EngineFailure catch (failure) {
+      if (failure.code != 'text') return false;
+      await store.removeControl(peer, control.id);
+      return true;
+    }
+    if (control.tries + 1 >= _maxControlTries) {
+      await store.removeControl(peer, control.id);
+    } else {
+      await store.controlSent(peer, control.id);
+    }
+    return true;
+  }
+
+  void _pumpAll() {
+    for (final entry in engine.peers.entries) {
+      if (entry.value.presence == PeerPresence.online) {
+        unawaited(_pump(entry.key));
+      }
+    }
+  }
+
+  /// Sends up to [_window] undelivered messages to an online peer, oldest
+  /// first, without waiting for receipts between them.
+  Future<void> _pump(String peer) async {
+    if (_closed ||
+        engine.peer(peer)?.presence != PeerPresence.online ||
+        !_pumping.add(peer)) {
+      return;
+    }
+    try {
+      for (final message in await store.pending(peer, limit: _window)) {
+        if (_closed) return;
+        try {
+          await engine.sendMessage(
+            peer,
+            message.id,
+            message.text,
+            replyTo: message.reply?.id,
+            replyText: message.reply?.text,
+          );
+        } on EngineFailure {
+          return; // Offline again; the next reconnect resumes.
+        }
+      }
+      for (final message in await store.pendingFiles(peer)) {
+        if (_closed) return;
+        try {
+          await engine.sendFile(peer, message.file!.meta);
+        } on EngineFailure catch (failure) {
+          if (failure.code != 'file') return;
+        }
+      }
+      await _pumpControls(peer);
+      await wallpapers.pump(peer);
+    } catch (_) {
+      // History errors leave the queue intact for the next attempt.
+    } finally {
+      _pumping.remove(peer);
+    }
+  }
+
+  static PeerRoute? _route(String name) =>
+      PeerRoute.values.where((route) => route.name == name).firstOrNull;
+
+  Future<void> close() async {
+    if (_closed) return;
+    _closed = true;
+    _resend?.cancel();
+    _routeWatch?.cancel();
+    for (final MapEntry(key: route, value: overlay) in _routes.entries) {
+      try {
+        await overlay.handle?.close();
+        if (Platform.isAndroid) {
+          await _android.invokeMethod<void>('routeClose', {'route': route.name});
+        }
+      } catch (_) {
+        // The engine closes its listeners below in any case.
+      }
+    }
+    _routes.clear();
+    await voice.stop();
+    await traffic.close();
+    groups.close();
+    await _events?.cancel();
+    engine.removeListener(_onEngineChange);
+    wallpapers.removeListener(_pumpAll);
+    try {
+      await engine.close();
+    } finally {
+      for (final files in _files.values) {
+        files.reset();
+      }
+      await store.close();
+      await _changes.close();
+      await _fileErrors.close();
+    }
+  }
+
+  @override
+  void dispose() {
+    unawaited(close());
+    super.dispose();
+  }
+}
+
+/// Texts of notices; they are shown in the language of the application.
+const noticeWallpaperSet = 'wallpaper-set';
+const noticeWallpaperRemoved = 'wallpaper-removed';
+const noticeVerifyRequest = 'verify-request';
+const noticeVerifyYes = 'verify-yes';
+const noticeVerifyNo = 'verify-no';
+
+/// Whether an offered file needs no consent: a sticker or a voice message,
+/// which are small and stand for a message.
+bool isUnaskedOffer(String meta) {
+  final value = jsonDecode(meta) as Map;
+  final name = value['file_name'] as String? ?? '';
+  final size = (value['file_size'] as num).toInt();
+  return isSticker(name, size) || isVoice(name, size);
+}
+
+/// Whether [now] has an address that [before] lacked. Losing an address or
+/// the first observation is not a reason to dial.
+bool networkAppeared(Set<String>? before, Set<String> now) =>
+    before != null && now.difference(before).isNotEmpty;
+
+/// What the user and contacts chose per contact, in the clear like the book.
+class _ContactChoices {
+  _ContactChoices(this._profile);
+
+  final PreviewProfile _profile;
+
+  /// Contacts whose messages do not notify.
+  final muted = <String>{};
+
+  /// Whether this user asked a contact not to forward. A lifted request stays
+  /// recorded, so that a contact that was offline still learns of it.
+  final asked = <String, bool>{};
+
+  /// Contacts whose fingerprint the user compared.
+  final verified = <String>{};
+
+  /// Contacts that ask not to forward.
+  final restricted = <String>{};
+  Future<void> _saving = Future.value();
+
+  Future<File> _file() async => File(
+    path.join((await _profile.directory()).path, 'contact-choices.json'),
+  );
+
+  Future<void> load() async {
+    try {
+      final value = jsonDecode(await (await _file()).readAsString()) as Map;
+      List<String> list(String key) => (value[key] as List? ?? const [])
+          .cast<String>()
+          .where(isPeerFingerprint)
+          .toList();
+      muted.addAll(list('muted'));
+      restricted.addAll(list('restricted'));
+      verified.addAll(list('verified'));
+      asked.addAll((value['asked'] as Map).cast<String, bool>());
+    } catch (_) {
+      // Nothing chosen.
+    }
+  }
+
+  /// Saves in order of calls.
+  Future<void> save() =>
+      _saving = _saving.catchError((Object _) {}).then((_) async {
+        final text = jsonEncode({
+          'muted': [...muted],
+          'restricted': [...restricted],
+          'verified': [...verified],
+          'asked': asked,
+        });
+        final file = await _file();
+        final tmp = File('${file.path}.tmp');
+        await tmp.writeAsString(text, flush: true);
+        await tmp.rename(file.path);
+      });
+}
+
+/// An overlay route owned by the hub.
+class _OverlayRoute {
+  _OverlayRoute(this.meshPeer);
+
+  final String meshPeer;
+  RouteHandle? handle; // Windows process
+  bool opened = false;
+  bool vpn = false; // a network of the whole system
+  RouteStatus status = routeState().status;
+  String proxy = '';
+  String udpRelay = '';
+}
