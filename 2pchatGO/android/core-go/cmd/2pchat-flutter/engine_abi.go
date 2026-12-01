@@ -417,6 +417,8 @@ func engineDispatch(req engineRequest) engineResponse {
 		return engineResponse{Profile: &profile}
 	case "nudge":
 		e.Nudge()
+	case "updateReady":
+		return engineResponse{More: update.Key() != nil}
 	case "updateCheck":
 		found, err := e.CheckUpdate(req.Text, req.Kind, req.Tor)
 		if err != nil {

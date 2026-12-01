@@ -55,6 +55,9 @@ class UpdateService extends ChangeNotifier {
   DateTime _checked = DateTime.fromMillisecondsSinceEpoch(0);
   bool _closed = false;
 
+  /// False in a build that could not tell a genuine version from another one.
+  bool supported = false;
+
   /// Looks once a day without being asked.
   bool automatic = true;
   UpdateStage stage = UpdateStage.idle;
@@ -99,6 +102,12 @@ class UpdateService extends ChangeNotifier {
 
   /// Begins to look from time to time.
   Future<void> start() async {
+    try {
+      supported = platform != null && await hub.engine.updateReady;
+    } on EngineFailure {
+      return; // It closes.
+    }
+    if (!supported) return;
     await load();
     if (_closed) return;
     // Routes need a moment, and a new version is no hurry.
@@ -130,7 +139,7 @@ class UpdateService extends ChangeNotifier {
 
   Future<void> check({bool asked = true}) async {
     final platform = UpdateService.platform;
-    if (stage != UpdateStage.idle || platform == null) return;
+    if (stage != UpdateStage.idle || platform == null || !supported) return;
     stage = UpdateStage.checking;
     problem = null;
     upToDate = false;

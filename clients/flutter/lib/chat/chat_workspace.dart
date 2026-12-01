@@ -169,7 +169,9 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
         onNetwork: widget.hub == null
             ? null
             : () => NetworkPage.open(context, widget.hub!),
-        updates: widget.hub?.updates,
+        updates: widget.hub?.updates.supported ?? false
+            ? widget.hub!.updates
+            : null,
         onLock: widget.lock == null
             ? null
             : () => openLockSettings(context, widget.lock!),

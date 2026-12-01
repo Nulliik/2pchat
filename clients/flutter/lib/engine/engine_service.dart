@@ -333,6 +333,10 @@ class EngineService extends ChangeNotifier {
     return _commands.call({'command': command, 'token': _token, ...args});
   }
 
+  /// Whether this build knows the key that signs versions.
+  Future<bool> get updateReady async =>
+      (await _call('updateReady'))['more'] == true;
+
   /// A verified version after [current], or null. With [tor] only Tor is used.
   Future<AppUpdate?> checkUpdate(
     String current,
