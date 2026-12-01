@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import '../network/traffic.dart';
 import '../peer/peer_attachment.dart';
 import '../peer/peer_routes.dart';
+import '../update/update_service.dart';
 import '../profile/user_profile.dart';
 import 'engine_native.dart';
 
@@ -331,6 +332,34 @@ class EngineService extends ChangeNotifier {
     if (_closed) throw const EngineFailure('closed');
     return _commands.call({'command': command, 'token': _token, ...args});
   }
+
+  /// A verified version after [current], or null. With [tor] only Tor is used.
+  Future<AppUpdate?> checkUpdate(
+    String current,
+    String platform, {
+    required bool tor,
+  }) async {
+    final reply = await _call('updateCheck', {
+      'text': current,
+      'kind': platform,
+      'tor': tor,
+    });
+    final update = reply['update'] as Map?;
+    return update == null ? null : AppUpdate(update.cast<String, Object?>());
+  }
+
+  /// Fetches the version that was found and returns the path of its package.
+  Future<String> downloadUpdate(String folder, {required bool tor}) async =>
+      (await _call('updateDownload', {'path': folder, 'tor': tor}))['meta']
+          as String;
+
+  Future<int> updateProgress() async =>
+      ((await _call('updateProgress'))['size'] as num? ?? 0).toInt();
+
+  Future<void> cancelUpdate() => _call('updateCancel');
+
+  Future<void> unpackUpdate(String package, String folder) =>
+      _call('updateUnpack', {'path': package, 'meta': folder});
 
   /// Runs a command of groups.
   Future<Map<String, Object?>> group(

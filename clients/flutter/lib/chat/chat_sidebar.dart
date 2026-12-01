@@ -12,6 +12,7 @@ import '../messenger/messenger_hub.dart';
 import '../messenger/presence_text.dart';
 import '../messenger/profile_dialog.dart';
 import '../peer/peer_routes.dart';
+import '../update/update_service.dart';
 import 'chat_store.dart';
 import 'chat_thread.dart';
 import 'chat_view_model.dart';
@@ -38,6 +39,8 @@ class ConversationList extends StatefulWidget {
     this.onInvite,
     this.onNewGroup,
     this.onSettings,
+    this.updates,
+    this.onUpdate,
   });
 
   final ChatViewModel model;
@@ -56,6 +59,8 @@ class ConversationList extends StatefulWidget {
   final ValueChanged<GroupInvite>? onInvite;
   final VoidCallback? onNewGroup;
   final VoidCallback? onSettings;
+  final UpdateService? updates;
+  final VoidCallback? onUpdate;
 
   @override
   State<ConversationList> createState() => _ConversationListState();
@@ -397,7 +402,21 @@ class _ConversationListState extends State<ConversationList> {
                 onChanged: (value) =>
                     setState(() => _query = value.trim().toLowerCase()),
               ),
-            ] else if (widget.onFind != null &&
+            ],
+            if (widget.updates case final updates?)
+              ListenableBuilder(
+                listenable: updates,
+                builder: (context, _) => updates.found == null
+                    ? const SizedBox.shrink()
+                    : ListTile(
+                        key: const ValueKey('update-found'),
+                        leading: const Icon(Icons.system_update_alt_rounded),
+                        title: Text(strings.updateFound(updates.found!.version)),
+                        onTap: widget.onUpdate,
+                      ),
+              ),
+            if (!_searching &&
+                widget.onFind != null &&
                 availablePeerRoutes.isNotEmpty) ...[
               const SizedBox(height: 16),
               OutlinedButton.icon(

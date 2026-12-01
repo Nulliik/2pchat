@@ -27,6 +27,7 @@ import '../profile/preview_profile.dart';
 import '../profile/user_profile.dart';
 import '../stickers/builtin_stickers.dart';
 import '../stickers/sticker_packs.dart';
+import '../update/update_service.dart';
 import '../wallpaper/chat_wallpapers.dart';
 import 'hub_files.dart';
 import 'route_keys.dart';
@@ -736,6 +737,7 @@ class MessengerHub extends ChangeNotifier {
   late final voice = VoicePlayback(engine);
   late final posters = VideoPosters(engine);
   late final network = NetworkSettings(profile);
+  late final updates = UpdateService(this);
   late final traffic = TrafficUsage(profile, engine);
 
   static String newMessageId() => PeerMessageStore.newId();
@@ -1661,6 +1663,7 @@ class MessengerHub extends ChangeNotifier {
   Future<void> close() async {
     if (_closed) return;
     _closed = true;
+    updates.close();
     _resend?.cancel();
     _routeWatch?.cancel();
     for (final MapEntry(key: route, value: overlay) in _routes.entries) {

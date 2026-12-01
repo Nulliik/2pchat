@@ -2,6 +2,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../l10n/app_localizations.dart';
 import '../peer/peer_notifications.dart';
+import '../update/update_page.dart';
+import '../update/update_service.dart';
 import 'background_mode.dart';
 
 /// Application settings: message notifications and, where [background] is not
@@ -15,6 +17,7 @@ class SettingsDialog extends StatefulWidget {
     this.onErase,
     this.onLock,
     this.onNetwork,
+    this.updates,
   });
 
   /// Null when messages are not available.
@@ -24,6 +27,9 @@ class SettingsDialog extends StatefulWidget {
 
   /// Opens the settings of the network.
   final VoidCallback? onNetwork;
+
+  /// Null when the application cannot look for new versions.
+  final UpdateService? updates;
 
   /// Opens the settings of the application lock.
   final VoidCallback? onLock;
@@ -149,6 +155,19 @@ class _SettingsDialogState extends State<SettingsDialog> {
               title: Text(strings.lockSettings),
               trailing: const Icon(Icons.chevron_right_rounded),
               onTap: open,
+            ),
+          if (widget.updates case final updates?)
+            ListTile(
+              key: const ValueKey('settings-updates'),
+              contentPadding: EdgeInsets.zero,
+              title: Text(strings.updates),
+              subtitle: Text(
+                updates.found == null
+                    ? strings.updateVersion(appVersion)
+                    : strings.updateFound(updates.found!.version),
+              ),
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: () => UpdatePage.open(context, updates),
             ),
           if (widget.onErase case final erase?)
             ListTile(

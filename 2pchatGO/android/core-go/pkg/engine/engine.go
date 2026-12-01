@@ -122,6 +122,7 @@ type Engine struct {
 	members    map[string]bool              // see members.go
 	signing    map[string]ed25519.PublicKey // of contacts; see identity.go
 	signingKey []byte                       // seals them on the disk; nil without groups
+	updates    updates
 	// torGroups are members of groups whose frames go over Tor only. Their sessions
 	// stay there.
 	torGroups map[string]bool

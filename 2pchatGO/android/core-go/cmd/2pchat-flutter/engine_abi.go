@@ -17,6 +17,7 @@ import (
 	"twopchat/core/pkg/engine"
 	"twopchat/core/pkg/group"
 	"twopchat/core/pkg/preview"
+	"twopchat/core/pkg/update"
 )
 
 // One engine per process and profile. The token changes on every open so a
@@ -90,6 +91,7 @@ type engineRequest struct {
 	Info       group.Info                `json:"info"`
 	People     []engine.GroupPerson      `json:"people"`
 	Do         engine.GroupCommand       `json:"do"`
+	Tor        bool                      `json:"tor"`
 }
 
 type engineResponse struct {
@@ -118,6 +120,7 @@ type engineResponse struct {
 	Group       *engine.GroupDetails     `json:"group,omitempty"`
 	Posts       []engine.GroupPost       `json:"posts,omitempty"`
 	Changes     []engine.GroupChange     `json:"changes,omitempty"`
+	Update      *update.Release          `json:"update,omitempty"`
 }
 
 func errorCode(err error) string {
@@ -126,7 +129,8 @@ func errorCode(err error) string {
 	}
 	for _, known := range []error{engine.ErrClosed, engine.ErrRoute, engine.ErrPeer, engine.ErrOffline,
 		engine.ErrSend, engine.ErrSearch, engine.ErrFile, preview.ErrText, preview.ErrProfile, preview.ErrTracker,
-		preview.ErrTrackerWait, preview.ErrAttachment, preview.ErrDHT, preview.ErrDHTWait, preview.ErrBusy} {
+		preview.ErrTrackerWait, preview.ErrAttachment, preview.ErrDHT, preview.ErrDHTWait, preview.ErrBusy,
+		update.ErrSignature, update.ErrUpdate} {
 		if errors.Is(err, known) {
 			return known.Error()
 		}
@@ -413,6 +417,24 @@ func engineDispatch(req engineRequest) engineResponse {
 		return engineResponse{Profile: &profile}
 	case "nudge":
 		e.Nudge()
+	case "updateCheck":
+		found, err := e.CheckUpdate(req.Text, req.Kind, req.Tor)
+		if err != nil {
+			return engineResponse{Error: errorCode(err)}
+		}
+		return engineResponse{Update: found}
+	case "updateDownload":
+		path, err := e.DownloadUpdate(req.Path, req.Tor)
+		if err != nil {
+			return engineResponse{Error: errorCode(err)}
+		}
+		return engineResponse{Meta: path}
+	case "updateProgress":
+		return engineResponse{Size: e.UpdateProgress()}
+	case "updateCancel":
+		e.CancelUpdate()
+	case "updateUnpack":
+		err = e.UnpackUpdate(req.Path, req.Meta)
 	case "findTrackers":
 		result, err := e.FindTrackers(req.Route, req.Trackers, req.Name, req.Code, req.Endpoint, req.UDPRelay, req.SearchID)
 		if err != nil {

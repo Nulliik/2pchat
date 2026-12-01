@@ -67,6 +67,21 @@ class PreviewApplication : Application() {
                         }
                     }
                 }
+                "installUpdate" -> {
+                    val path = call.argument<String>("path") ?: ""
+                    worker.execute {
+                        val reply = runCatching { AppUpdate.install(this, path) }
+                        MainThread.post {
+                            reply.fold(
+                                onSuccess = { result.success(it) },
+                                onFailure = {
+                                    Log.w(TAG, "update failed: ${it.javaClass.simpleName}")
+                                    result.error("update", "Could not install the update", null)
+                                },
+                            )
+                        }
+                    }
+                }
                 "erase" -> {
                     // Removes files, preferences and Keystore entries, then ends the process.
                     val manager = getSystemService(android.app.ActivityManager::class.java)

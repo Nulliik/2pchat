@@ -16,12 +16,14 @@ import 'messenger/messenger_hub.dart';
 import 'profile/erase_profile.dart';
 import 'profile/preview_profile.dart';
 import 'theme/twopchat_theme.dart';
+import 'update/update_service.dart';
 
 void main(List<String> args) {
   final option = args.where((arg) => arg.startsWith('--profile=')).firstOrNull;
   final profile = PreviewProfile(
     name: Platform.isWindows ? option?.substring('--profile='.length) : null,
   );
+  startArguments = args;
   WidgetsFlutterBinding.ensureInitialized();
   unawaited(removeOldCopies());
   runApp(
@@ -134,6 +136,7 @@ class _OpenWorkspaceState extends State<_OpenWorkspace> {
     try {
       final hub = await MessengerHub.open(profile);
       final notifier = await MessageNotifier.start(hub);
+      unawaited(hub.updates.start());
       return (store: store, hub: hub, notifier: notifier, hubFailed: false);
     } catch (_) {
       return (store: store, hub: null, notifier: null, hubFailed: true);

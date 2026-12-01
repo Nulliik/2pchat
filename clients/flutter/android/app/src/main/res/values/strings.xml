@@ -3,4 +3,5 @@
     <string name="background_channel">Background connection</string>
     <string name="background_title">2PChat is connected</string>
     <string name="background_text">Receiving messages from your contacts. You can turn this off in the app.</string>
+    <string name="update_failed">The system did not install the update.</string>
 </resources>

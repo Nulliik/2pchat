@@ -9,6 +9,8 @@ import 'package:twopchat_preview/messenger/messenger_hub.dart';
 import 'package:twopchat_preview/messenger/settings_dialog.dart';
 import 'package:twopchat_preview/peer/peer_notifications.dart';
 import 'package:twopchat_preview/profile/preview_profile.dart';
+import 'package:twopchat_preview/update/update_page.dart';
+import 'package:twopchat_preview/update/update_service.dart';
 
 void main() {
   const channel = MethodChannel('2pchat/preview_notifications');
@@ -51,6 +53,30 @@ void main() {
       expect(reopened.enabled, granted);
     });
   }
+
+  test('the version is that of the package', () {
+    final line = File('pubspec.yaml')
+        .readAsLinesSync()
+        .firstWhere((line) => line.startsWith('version:'));
+    expect(line.split(':').last.trim().split('+').first, appVersion);
+  });
+
+  test('an update is read, and every problem has its words', () {
+    final update = AppUpdate({
+      'version': '0.2.0',
+      'page': 'https://github.com/x',
+      'file': {'size': 5},
+    });
+    expect((update.version, update.notes, update.size), ('0.2.0', '', 5));
+    for (final locale in AppLocalizations.supportedLocales) {
+      final strings = lookupAppLocalizations(locale);
+      final texts = {
+        for (final problem in UpdateProblem.values)
+          UpdatePage.problemText(strings, problem),
+      };
+      expect(texts, hasLength(UpdateProblem.values.length));
+    }
+  });
 
   test('a process without a window is in the background', () {
     expect(inForeground(AppLifecycleState.detached), isFalse);

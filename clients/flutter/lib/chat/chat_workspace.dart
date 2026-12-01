@@ -19,6 +19,7 @@ import '../messenger/settings_dialog.dart';
 import '../peer/peer_message_store.dart';
 import '../peer/peer_notifications.dart';
 import '../profile/preview_profile.dart';
+import '../update/update_page.dart';
 import 'chat_sidebar.dart';
 import 'chat_store.dart';
 import 'chat_thread.dart';
@@ -168,6 +169,7 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
         onNetwork: widget.hub == null
             ? null
             : () => NetworkPage.open(context, widget.hub!),
+        updates: widget.hub?.updates,
         onLock: widget.lock == null
             ? null
             : () => openLockSettings(context, widget.lock!),
@@ -252,6 +254,10 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
               activeGroup: group,
               onOpenGroup: _openGroup,
               onInvite: _groupInvite,
+              updates: hub?.updates,
+              onUpdate: hub == null
+                  ? null
+                  : () => UpdatePage.open(context, hub.updates),
               onNewGroup: groups?.on ?? false ? _newGroup : null,
               onOpen: _open,
               onFind: hub == null ? null : _pair,
