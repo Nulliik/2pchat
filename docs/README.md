@@ -9,7 +9,6 @@
 ## Руководства и протоколы
 
 - [README.md](../README.md)
-- [2PCHAT_TECHNICAL_SPECIFICATION.md](../2PCHAT_TECHNICAL_SPECIFICATION.md)
 - [clients/flutter/README.md](../clients/flutter/README.md)
 - [messenger/README.md](../messenger/README.md)
 - [messenger/ROADMAP.md](../messenger/ROADMAP.md)
@@ -27,10 +26,6 @@
 - [2pchatGO/android/docs/ADR_001_PRIMARY_ANDROID_TREE.md](../2pchatGO/android/docs/ADR_001_PRIMARY_ANDROID_TREE.md)
 - [2pchatGO/android/docs/ADR_002_JNI_BRIDGE_SAFETY_CONTRACT.md](../2pchatGO/android/docs/ADR_002_JNI_BRIDGE_SAFETY_CONTRACT.md)
 - [2pchatGO/android/docs/ADR_003_TESTING_AND_CI_REPRODUCIBILITY.md](../2pchatGO/android/docs/ADR_003_TESTING_AND_CI_REPRODUCIBILITY.md)
-
-## Планы
-
-- [plans/README.md](../plans/README.md) — живой список технического долга Android
 
 ## Совместимые точки входа
 

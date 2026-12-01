@@ -297,50 +297,6 @@ private keys, session keys, or passwords.
 In all cases the QR/text payload is just an identity binding helper; leaking it
 does not expose secrets or allow message decryption.
 
-
-## Desktop release builds (Windows/macOS)
-
-This repository now includes a concrete PyInstaller setup for the Kivy GUI:
-
-- Spec file: `messenger_kivy.spec`
-- Local build scripts:
-  - Windows: `scripts/build_windows.ps1`
-  - macOS: `scripts/build_macos.sh`
-- CI workflow: `.github/workflows/kivy-release.yml`
-
-### Local build (Windows)
-
-```powershell
-./scripts/build_windows.ps1
-```
-
-### Local build (macOS)
-
-```bash
-./scripts/build_macos.sh
-```
-
-The CI workflow runs on tag pushes like `desktop-v1.0.0` (or manual dispatch), builds
-for both Windows and macOS, and uploads release artifacts.
-
-### Install macOS release artifact (simplest path)
-
-1. Download the **`2PChat-macos.zip`** artifact from the workflow run/release.
-2. In Finder, double-click the zip to extract **`2PChat.app`**.
-3. Drag **`2PChat.app`** into **Applications**.
-4. First launch:
-   - Right-click **2PChat.app** in Applications and choose **Open**.
-   - Click **Open** again in the prompt (only needed once).
-
-If macOS still blocks launch, run:
-
-```bash
-xattr -dr com.apple.quarantine /Applications/2PChat.app
-open /Applications/2PChat.app
-```
-
-This keeps installation to one zip download plus drag-and-drop.
-
 ## Security scope
 
 Signed Ed25519 handshakes, session metadata and Double Ratchet are implemented; they are no longer future roadmap items. See [PROTOCOL.md](../docs/PROTOCOL.md) for exact versions and legacy compatibility, and [SECURITY.md](../SECURITY.md) for reporting.

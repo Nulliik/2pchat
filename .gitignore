@@ -225,7 +225,6 @@ identity_signing.key
 trust.json
 outbox.json
 .2pchat_gui.pid
-Launch_2PChat_GUI.log
 
 # Android build outputs and machine-local configuration
 *.apk
@@ -233,7 +232,6 @@ Launch_2PChat_GUI.log
 
 # Local inspection artifacts
 /__tmp_*
-/tools/temp-ui.xml
 /.playwright-mcp/
 
 # Tools of developers and assistants
