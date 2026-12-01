@@ -309,7 +309,13 @@ class YggdrasilProxyService : Service() {
         }
 
         try {
-            val stack = YggdrasilUserSpaceStack(GomobileMeshTransport(ygg), socksPort = 9053, localTargetPort = 50001)
+            val stack = YggdrasilUserSpaceStack(
+                GomobileMeshTransport(ygg),
+                socksPort = 9053,
+                localTargetPort = 50001,
+                tracePackets = com.example.twopchat.BuildConfig.DEBUG,
+                lifecycleLog = { com.example.twopchat.AppLog.append(applicationContext, it) },
+            )
             userStack = stack
             stack.start()
         } catch (e: Throwable) {

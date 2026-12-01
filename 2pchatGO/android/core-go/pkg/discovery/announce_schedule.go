@@ -177,6 +177,12 @@ func trackerIntervals(result *AnnounceResult) (time.Duration, time.Duration) {
 	return max(interval, minimum), minimum
 }
 
+// RetryAfter is the earliest interval the discovery scheduler allows.
+func (r *AnnounceResult) RetryAfter() time.Duration {
+	_, minimum := trackerIntervals(r)
+	return minimum
+}
+
 func announceFailureDelay(failures int) time.Duration {
 	base := min(30*time.Second*time.Duration(1<<min(max(failures-1, 0), 7)), time.Hour)
 	return base + time.Duration(rand.Int64N(int64(base/10)+1))

@@ -84,10 +84,13 @@ internal class YggdrasilUserSpaceStack(
     private val retransmitBaseRtoMs: Long = INITIAL_RTO_MS,
     private val retransmitMaxRtoMs: Long = MAX_RTO_MS,
     private val streamStallTimeoutMs: Long = MAX_STALLED_STREAM_MS,
+    private val tracePackets: Boolean = false,
+    private val udpRelayPort: Int = socksPort + 1,
+    private val lifecycleLog: (String) -> Unit = {},
 ) {
     private val running = AtomicBoolean(false)
     private var socksServer: ServerSocket? = null
-    private var udpRelaySocket: DatagramSocket? = null
+    @Volatile private var udpRelaySocket: DatagramSocket? = null
     private var workerThreads = mutableListOf<Thread>()
 
     // Serializes "check running -> bind listeners" in start() with the
@@ -100,6 +103,7 @@ internal class YggdrasilUserSpaceStack(
     // retryable because it does not set this flag.
     private val stopRequested = AtomicBoolean(false)
     internal val isRunning: Boolean get() = running.get()
+    internal val boundUdpPort: Int? get() = udpRelaySocket?.localPort?.takeIf { it > 0 }
     // A gomobile write may wait for its receive side to drain. Never perform
     // that write (or wait for queue capacity) on the mesh reader: sending an
     // ACK there deadlocks the whole node under sustained traffic. One writer
@@ -155,11 +159,9 @@ internal class YggdrasilUserSpaceStack(
     private val pendingHandshakes = ConcurrentHashMap<String, java.util.concurrent.CompletableFuture<Boolean>>()
     private val pendingInboundSessions = ConcurrentHashMap.newKeySet<String>()
     private val portCounter = AtomicInteger(40000)
-    private data class UdpRelaySession(val client: InetSocketAddress)
-    private val udpSessions = ConcurrentHashMap<Int, UdpRelaySession>()
     // BEP-15 tracker connect IDs are tied to the UDP source endpoint. Keep a
     // stable mesh-side port for every native client socket across its requests.
-    private val udpClientPorts = ConcurrentHashMap<String, Int>()
+    private val udpSessions = UdpRelaySessions()
 
     private fun waitForLocalAddress(timeoutMs: Long): ByteArray {
         val deadline = System.currentTimeMillis() + timeoutMs
@@ -235,9 +237,9 @@ internal class YggdrasilUserSpaceStack(
                 }
 
                 try {
-                    udpRelaySocket = DatagramSocket(InetSocketAddress("127.0.0.1", socksPort + 1))
+                    udpRelaySocket = DatagramSocket(InetSocketAddress("127.0.0.1", udpRelayPort))
                     workerThreads.add(thread(name = "Ygg-UDP-Relay") { udpRelayLoop() })
-                    SafeLog.i(TAG, "Yggdrasil UDP relay bound on 127.0.0.1:${socksPort + 1}")
+                    SafeLog.i(TAG, "Yggdrasil UDP relay bound on 127.0.0.1:$boundUdpPort")
                 } catch (e: Throwable) {
                     SafeLog.e(TAG, "Failed to bind Yggdrasil UDP relay", e)
                 }
@@ -259,9 +261,8 @@ internal class YggdrasilUserSpaceStack(
             return
         }
         runCatching {
-            com.example.twopchat.AppLog.append(
-                GlobalApplication.getContext(),
-                "[YGGDRASIL] [YggUserStack] SOCKS5 server listening on 127.0.0.1:$socksPort, UDP relay on 127.0.0.1:${socksPort + 1}\n"
+            lifecycleLog(
+                "[YGGDRASIL] [YggUserStack] SOCKS5 server listening on 127.0.0.1:$socksPort, UDP relay port $boundUdpPort\n"
             )
         }
     }
@@ -275,13 +276,8 @@ internal class YggdrasilUserSpaceStack(
         }
         if (!needsTeardown) return
 
+        runCatching { lifecycleLog("[YGGDRASIL] [YggUserStack] Stopping user-space stack\n") }
         synchronized(lifecycleLock) {
-            runCatching {
-                com.example.twopchat.AppLog.append(
-                    GlobalApplication.getContext(),
-                    "[YGGDRASIL] [YggUserStack] Stopping user-space stack\n"
-                )
-            }
             runCatching { socksServer?.close() }
             runCatching { udpRelaySocket?.close() }
             activeSessions.values.forEach { sess ->
@@ -292,7 +288,6 @@ internal class YggdrasilUserSpaceStack(
             pendingHandshakes.clear()
             pendingInboundSessions.clear()
             udpSessions.clear()
-            udpClientPorts.clear()
             outboundPackets.clear()
 
             workerThreads.forEach { it.interrupt() }
@@ -527,23 +522,23 @@ internal class YggdrasilUserSpaceStack(
     /** Receives YUDP framing from the native Go tracker client. */
     private fun udpRelayLoop() {
         val socket = udpRelaySocket ?: return
-        val buf = ByteArray(4096)
+        val buf = ByteArray(UDP_RELAY_HEADER + MAX_UDP_PAYLOAD + 1)
         while (running.get()) {
             try {
                 val packet = DatagramPacket(buf, buf.size)
                 socket.receive(packet)
                 val data = packet.data
-                if (packet.length < 23 || String(data, 0, 4) != "YUDP") continue
+                if (packet.length !in (UDP_RELAY_HEADER + 1)..(UDP_RELAY_HEADER + MAX_UDP_PAYLOAD) ||
+                    String(data, 0, 4, Charsets.US_ASCII) != "YUDP" ||
+                    !packet.address.isLoopbackAddress) continue
                 val dstIp = data.copyOfRange(4, 20)
                 if (!isYggdrasilAddress(dstIp)) continue
-                val dstPort = ((data[20].toInt() and 0xFF) shl 8) or (data[21].toInt() and 0xFF)
+                val dstPort = udpWord(data, 20)
+                if (dstPort == 0) continue
                 val client = InetSocketAddress(packet.address, packet.port)
-                val clientKey = "${packet.address.hostAddress}:${packet.port}"
-                val localPort = udpClientPorts.computeIfAbsent(clientKey) {
-                    portCounter.getAndIncrement().also { if (it > 60000) portCounter.set(40000) }
-                }
-                udpSessions[localPort] = UdpRelaySession(client)
-                sendUdpPacket(localIp, dstIp, localPort, dstPort, data.copyOfRange(22, packet.length))
+                val target = InetSocketAddress(InetAddress.getByAddress(dstIp), dstPort)
+                val localPort = udpSessions.open(client, target) ?: continue
+                sendUdpPacket(localIp, dstIp, localPort, dstPort, data.copyOfRange(UDP_RELAY_HEADER, packet.length))
             } catch (_: Throwable) { if (!running.get()) break }
         }
     }
@@ -585,7 +580,7 @@ internal class YggdrasilUserSpaceStack(
 
         // Check if this is a reply to our outbound SOCKS connection
         val outSession = activeSessions[sessionKeyOutbound]
-        if (com.example.twopchat.BuildConfig.DEBUG) {
+        if (tracePackets) {
             SafeLog.d(TAG, "TCP RX ports=$srcPort->$dstPort seq=$seq ack=$ack flags=$flags bytes=$payloadLen expected=${outSession?.seqRecv?.get()} flight=${outSession?.unacknowledged?.size}")
         }
         if (outSession != null) {
@@ -691,14 +686,21 @@ internal class YggdrasilUserSpaceStack(
     }
 
     private fun handleInboundUdp(pkt: ByteArray, len: Int) {
-        val payloadLength = ((pkt[4].toInt() and 0xFF) shl 8) or (pkt[5].toInt() and 0xFF)
-        val end = 40 + payloadLength
-        if (payloadLength < 8 || end > len) return
-        val dstPort = ((pkt[42].toInt() and 0xFF) shl 8) or (pkt[43].toInt() and 0xFF)
-        val session = udpSessions[dstPort] ?: return
+        val udpLength = udpWord(pkt, 4)
+        val end = 40 + udpLength
+        if (udpLength !in 9..(MAX_UDP_PAYLOAD + 8) || end > len || udpWord(pkt, 44) != udpLength || udpWord(pkt, 46) == 0) return
+        val srcIp = pkt.copyOfRange(8, 24)
+        val dstIp = pkt.copyOfRange(24, 40)
+        if (!dstIp.contentEquals(localIp) || !isYggdrasilAddress(srcIp)) return
+        val source = InetSocketAddress(InetAddress.getByAddress(srcIp), udpWord(pkt, 40))
+        val client = udpSessions.clientFor(udpWord(pkt, 42), source) ?: return
+        if (computeTransportChecksum(pkt, 40, udpLength, srcIp, dstIp, 17) != 0) return
         val payload = pkt.copyOfRange(48, end)
-        runCatching { udpRelaySocket?.send(DatagramPacket(payload, payload.size, session.client.address, session.client.port)) }
+        runCatching { udpRelaySocket?.send(DatagramPacket(payload, payload.size, client)) }
     }
+
+    private fun udpWord(data: ByteArray, offset: Int): Int =
+        ((data[offset].toInt() and 0xFF) shl 8) or (data[offset + 1].toInt() and 0xFF)
 
     private fun handleInboundMeshConnection(srcIp: ByteArray, srcPort: Int, dstPort: Int, initialSeq: Long) {
         val sessionKey = "${bytesToHex(srcIp)}:$srcPort:$dstPort"
@@ -799,7 +801,7 @@ internal class YggdrasilUserSpaceStack(
         payload: ByteArray? = null
     ) {
         val payloadLen = payload?.size ?: 0
-        if (com.example.twopchat.BuildConfig.DEBUG) {
+        if (tracePackets) {
             SafeLog.d(TAG, "TCP TX ports=$srcPort->$dstPort seq=$seq ack=$ack flags=$flags bytes=$payloadLen")
         }
         val tcpLen = 20 + payloadLen
@@ -969,7 +971,8 @@ internal class YggdrasilUserSpaceStack(
             put(srcIp); put(dstIp); putShort(srcPort.toShort()); putShort(dstPort.toShort())
             putShort(udpLen.toShort()); putShort(0); put(payload)
         }.array()
-        val csum = computeTransportChecksum(raw, 40, udpLen, srcIp, dstIp, 17)
+        val checksum = computeTransportChecksum(raw, 40, udpLen, srcIp, dstIp, 17)
+        val csum = if (checksum == 0) 0xFFFF else checksum
         raw[46] = ((csum ushr 8) and 0xFF).toByte(); raw[47] = (csum and 0xFF).toByte()
         enqueueMeshPacket(raw)
     }
@@ -1034,6 +1037,8 @@ internal class YggdrasilUserSpaceStack(
         address.size == 16 && (address[0].toInt() and 0xFF) in 0x02..0x03
 
     companion object {
+        private const val UDP_RELAY_HEADER = 22
+        private const val MAX_UDP_PAYLOAD = 1232 // 1280-byte IPv6 MTU minus IPv6 and UDP headers.
         /** Atomically reserves the sequence number occupied by an outbound SYN. */
         internal fun consumeSynSequence(sequence: AtomicLong): Long = sequence.getAndIncrement()
 

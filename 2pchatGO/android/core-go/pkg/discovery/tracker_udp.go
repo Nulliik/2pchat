@@ -125,6 +125,9 @@ func (c *UDPTrackerClient) Announce(
 	if err != nil {
 		return nil, fmt.Errorf("failed to resolve UDP tracker %s: %w", hostPort, err)
 	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 
 	relay := c.yggRelay
 	if !isYggdrasilTrackerHost(u.Hostname()) {
@@ -142,6 +145,8 @@ func (c *UDPTrackerClient) Announce(
 		return nil, fmt.Errorf("failed to dial UDP tracker %s: %w", hostPort, err)
 	}
 	defer conn.Close()
+	stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
+	defer stop()
 
 	_ = conn.SetDeadline(time.Now().Add(c.timeout))
 

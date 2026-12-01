@@ -110,11 +110,9 @@ func TestFileTransferManagerCancellation(t *testing.T) {
 
 	mgr := NewFileTransferManager(nil)
 
-	go func() {
-		time.Sleep(5 * time.Millisecond)
-		mgr.CancelTransfer("cancel_msg_id")
-	}()
-
+	// Cancel from inside the first frame: the transfer has registered its
+	// cancel token by then. A timer raced that registration on slow runners.
+	var cancelOnce sync.Once
 	err := mgr.SendFileStream(
 		context.Background(),
 		"peer_fp_123",
@@ -124,7 +122,7 @@ func TestFileTransferManagerCancellation(t *testing.T) {
 		"",
 		"",
 		func(payload []byte) error {
-			time.Sleep(10 * time.Millisecond)
+			cancelOnce.Do(func() { mgr.CancelTransfer("cancel_msg_id") })
 			return nil
 		},
 	)

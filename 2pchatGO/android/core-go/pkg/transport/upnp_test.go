@@ -2,6 +2,7 @@ package transport
 
 import (
 	"context"
+	"net"
 	"strings"
 	"testing"
 )
@@ -58,5 +59,28 @@ func TestUPnPTorBlockedGuard(t *testing.T) {
 	err := mapper.DiscoverAndMapPort(context.Background(), 50001)
 	if err != ErrUPnPTorBlocked {
 		t.Errorf("Expected ErrUPnPTorBlocked when Tor enabled, got %v", err)
+	}
+}
+
+func TestUPnPDeviceNamesOnlyItself(t *testing.T) {
+	router := net.ParseIP("192.168.7.1")
+	for text, want := range map[string]bool{
+		"http://192.168.7.1:5000/desc.xml":  true,
+		"http://192.168.7.2:5000/desc.xml":  false,
+		"http://127.0.0.1:8080/admin":       false,
+		"https://192.168.7.1/desc.xml":      false,
+		"http://router.example/desc.xml":    false,
+		"http://user@192.168.7.1/desc.xml":  false,
+		"file:///etc/passwd":                false,
+		"http://[::ffff:192.168.7.1]/desc":  true,
+		"http://192.168.7.1.evil.example/x": false,
+		"":                                  false,
+	} {
+		if got := deviceURL(text, router); got != want {
+			t.Errorf("%q: %v", text, got)
+		}
+	}
+	if deviceURL("http://8.8.8.8/desc.xml", net.ParseIP("8.8.8.8")) {
+		t.Error("a router outside the local network")
 	}
 }

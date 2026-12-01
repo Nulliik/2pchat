@@ -113,7 +113,7 @@ func (u *UPnPMapper) DiscoverAndMapPort(ctx context.Context, port int) error {
 		return err
 	}
 
-	localIP, err := getOutboundLocalIP()
+	localIP, err := getOutboundLocalIP(controlURL)
 	if err != nil {
 		return err
 	}
@@ -134,8 +134,9 @@ func (u *UPnPMapper) DiscoverAndMapPort(ctx context.Context, port int) error {
 	}
 	defer resp.Body.Close()
 
-	if resp.StatusCode >= 400 {
-		return fmt.Errorf("SOAP AddPortMapping failed with status %d", resp.StatusCode)
+	answer, _ := io.ReadAll(io.LimitReader(resp.Body, maxUPnPBody))
+	if resp.StatusCode >= 400 || !ParsePortMappingResponse(answer) {
+		return fmt.Errorf("%w: status %d", ErrUPnPMappingFailed, resp.StatusCode)
 	}
 
 	u.controlURL = controlURL
@@ -179,7 +180,7 @@ func (u *UPnPMapper) queryExternalIP(ctx context.Context) string {
 	}
 	defer resp.Body.Close()
 
-	body, _ := io.ReadAll(resp.Body)
+	body, _ := io.ReadAll(io.LimitReader(resp.Body, maxUPnPBody))
 	// Parse <NewExternalIPAddress>x.x.x.x</NewExternalIPAddress>
 	startTag := "<NewExternalIPAddress>"
 	endTag := "</NewExternalIPAddress>"
@@ -286,7 +287,7 @@ func discoverSSDPLocation(ctx context.Context) (string, error) {
 		default:
 		}
 
-		n, _, err := conn.ReadFromUDP(buf)
+		n, from, err := conn.ReadFromUDP(buf)
 		if err != nil {
 			return "", ErrUPnPNoGateway
 		}
@@ -297,10 +298,26 @@ func discoverSSDPLocation(ctx context.Context) (string, error) {
 			lower := strings.ToLower(l)
 			if strings.HasPrefix(lower, "location:") {
 				loc := strings.TrimSpace(l[9:])
-				return loc, nil
+				if deviceURL(loc, from.IP) {
+					return loc, nil
+				}
 			}
 		}
 	}
+}
+
+// maxUPnPBody bounds what a device on the local network may answer.
+const maxUPnPBody = 256 << 10
+
+// deviceURL reports whether a device names itself. Anything on the local network
+// answers a search, and must not make this one request other addresses.
+func deviceURL(text string, device net.IP) bool {
+	u, err := url.Parse(text)
+	if err != nil || u.Scheme != "http" || u.User != nil || len(text) > 512 {
+		return false
+	}
+	ip := net.ParseIP(u.Hostname())
+	return ip != nil && ip.Equal(device) && (ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsLoopback())
 }
 
 func parseRootDeviceXML(ctx context.Context, locationURL string) (controlURL, serviceType string, err error) {
@@ -316,7 +333,7 @@ func parseRootDeviceXML(ctx context.Context, locationURL string) (controlURL, se
 	}
 	defer resp.Body.Close()
 
-	body, err := io.ReadAll(resp.Body)
+	body, err := io.ReadAll(io.LimitReader(resp.Body, maxUPnPBody))
 	if err != nil {
 		return "", "", err
 	}
@@ -344,9 +361,19 @@ func parseRootDeviceXML(ctx context.Context, locationURL string) (controlURL, se
 			ceIdx := strings.Index(sub, "</controlURL>")
 			if cIdx != -1 && ceIdx != -1 && ceIdx > cIdx+12 {
 				relURL := sub[cIdx+12 : ceIdx]
-				parsedLoc, _ := url.Parse(locationURL)
-				parsedCtrl, _ := url.Parse(relURL)
-				return parsedLoc.ResolveReference(parsedCtrl).String(), target, nil
+				parsedLoc, err := url.Parse(locationURL)
+				if err != nil {
+					return "", "", err
+				}
+				parsedCtrl, err := url.Parse(relURL)
+				if err != nil {
+					return "", "", err
+				}
+				control := parsedLoc.ResolveReference(parsedCtrl)
+				if control.Hostname() != parsedLoc.Hostname() {
+					return "", "", errors.New("the device names another one")
+				}
+				return control.String(), target, nil
 			}
 		}
 	}
@@ -401,10 +428,16 @@ func (u *UPnPMapper) tryNATPMP(port int) error {
 	return ErrUPnPNoGateway
 }
 
-func getOutboundLocalIP() (string, error) {
-	conn, err := net.Dial("udp", "8.8.8.8:80")
+// getOutboundLocalIP returns the address that this device has on the network of
+// the router; with a VPN the default route is another one. Nothing is sent.
+func getOutboundLocalIP(controlURL string) (string, error) {
+	u, err := url.Parse(controlURL)
 	if err != nil {
-		return "127.0.0.1", nil
+		return "", err
+	}
+	conn, err := net.Dial("udp", net.JoinHostPort(u.Hostname(), "9"))
+	if err != nil {
+		return "", err
 	}
 	defer conn.Close()
 	localAddr := conn.LocalAddr().(*net.UDPAddr)
