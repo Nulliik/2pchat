@@ -362,19 +362,3 @@ marker. JSON/CBOR `file_chunk` messages and Base64 chunk payloads are rejected.
   - max retries: 3
   - backoff factor: 1.5
 
-## Golden Vectors
-
-Reference vectors live in:
-
-- `messenger/tests/fixtures/protocol_vectors.json`
-
-These vectors include:
-
-- deterministic identity and fingerprint values
-- exact legacy and current handshake payloads
-- JSON and CBOR encodings of a chat message
-- a deterministic legacy packet fixture
-- a deterministic first Double Ratchet packet fixture
-
-External clients should target version 3 first, and only add version 2 as a
-legacy compatibility mode if needed.

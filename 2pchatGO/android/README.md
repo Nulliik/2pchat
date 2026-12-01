@@ -35,13 +35,6 @@ On POSIX use `./gradlew`. Host `go build` validates Go packages; it does not gen
 
 APK: `app/build/outputs/apk/debug/app-debug.apk`.
 
-From the repository root, run Python compatibility tests separately:
-
-```sh
-python -m pip install -r messenger/requirements.txt
-python -m pytest
-```
-
 Android instrumentation requires a device/emulator.
 
 ## CI scope

@@ -6,7 +6,7 @@ Status: accepted 2026-08-31; retirement decision updated 2026-09-09.
 
 `2pchatGO/android` is the primary Android client and the target of `.github/workflows/android-release.yml`.
 
-`2PChat android/android`, the previous Chaquopy client, is deprecated and removed as of 2026-09-09 to reduce checkout size and retire the duplicate Android implementation. Its source remains in Git history; history is not rewritten. The Python desktop client remains in `messenger/`.
+`2PChat android/android`, the previous Chaquopy client, is deprecated and removed as of 2026-09-09 to reduce checkout size and retire the duplicate Android implementation. Its source remains in Git history; history is not rewritten. The Python desktop client was removed on 2026-12-02.
 
 ## Historical comparison before removal
 

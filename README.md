@@ -36,7 +36,6 @@ P2P-мессенджер без центрального сервера. Соо�
 | [clients/flutter](clients/flutter/README.md) | Новый клиент для Windows и Android |
 | `2pchatGO/android/core-go` | Ядро на Go, общее для нового и прежнего Android-клиента |
 | [2pchatGO/android](2pchatGO/android/README.md) | Прежний Android-клиент на Kotlin |
-| [messenger](messenger/README.md) | Python: CLI, Kivy GUI, тесты совместимости |
 | [docs](docs/README.md) | Протоколы и устройство |
 
 Прежний клиент на Kotlin больше не развивается, для групп переходите на новый.
