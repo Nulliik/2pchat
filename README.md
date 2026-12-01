@@ -1,52 +1,46 @@
 # 2PChat
 
-P2P-мессенджер: Android-клиент на Kotlin/Jetpack Compose с Go-ядром и Python-клиент для настольных систем. Сообщения передаются через аутентифицированные зашифрованные сессии; обнаружение пиров и доступность маршрута зависят от выбранной сети.
+P2P-мессенджер без центрального сервера. Сообщения, файлы и группы идут напрямую между устройствами по зашифрованным сеансам: по прямому каналу, через Yggdrasil или через Tor.
+
+**2PChat Preview** — новый клиент для Windows и Android на Flutter с ядром на Go. Это предварительный выпуск: независимого аудита не было, не полагайтесь на него там, где ошибка опасна.
+
+## Что умеет
+
+- Личные чаты: текст, ответы, правка, реакции, файлы до 100 МиБ, альбомы, голосовые, видео, стикеры, обои.
+- Группы: роли, опросы, вложения, упоминания, пересылка. Участники, которые не знают друг друга, соединяются только через Tor и только если оба так выбрали.
+- Каналы: прямой, Yggdrasil, Tor с мостами. Канал можно ограничить для всех или для одного контакта, запасной канал при этом не используется.
+- Поиск собеседника: локальная сеть, трекеры BitTorrent, Mainline DHT, свой сервер rendezvous.
+- Блокировка приложения, код стирания, мосты Tor, счётчик трафика.
+
+## Установка
+
+Готовые сборки — в разделе [Releases](https://github.com/Nulliik/2pchat/releases).
+
+- **Windows x64:** распакуйте архив и запустите `twopchat_preview.exe`. Tor входит в архив.
+- **Android 7 и новее:** установите APK для своего процессора, обычно `arm64-v8a`.
+
+Сверяйте файл с `SHA256SUMS.txt`. Preview хранит свой профиль отдельно и не переносит данные прежнего клиента.
+
+Как собрать самому — в [инструкции клиента](clients/flutter/README.md).
+
+## Безопасность
+
+Сеансы двух собеседников зашифрованы и имеют прямую секретность. Группы шифруются ключом эпохи, он меняется при изменении состава. Внутри эпохи прямой секретности нет, это не MLS. На диске сообщения, контакты и ключи запечатаны DPAPI (Windows) или Keystore (Android).
+
+Не скрывается: что вы пользуетесь сетью, объём и время обмена; в группе — отпечатки участников. Подробнее — в [политике безопасности](SECURITY.md). Об уязвимостях сообщайте через [закрытую форму GitHub](https://github.com/Nulliik/2pchat/security), не через issues.
 
 ## Структура репозитория
 
 | Каталог | Назначение |
 | --- | --- |
-| [2pchatGO/android](2pchatGO/android/README.md) | Основной Android-клиент, цель релизного CI; Go-ядро в `core-go/` |
-| [messenger](messenger/README.md) | Python: CLI, Kivy GUI, FastAPI, протокол и тесты совместимости |
-| [docs](docs/README.md) | Протоколы, интеграция и отчёты |
-| [plans](plans/README.md) | Текущий список технического долга |
-| `scripts/` | Сборка desktop и публикация релизов |
-| `tools/` | Android E2E и вспомогательные инструменты |
-| [.agents/skills](.agents/skills/README.md) | Локальные инструкции для агентов |
+| [clients/flutter](clients/flutter/README.md) | Новый клиент для Windows и Android |
+| `2pchatGO/android/core-go` | Ядро на Go, общее для нового и прежнего Android-клиента |
+| [2pchatGO/android](2pchatGO/android/README.md) | Прежний Android-клиент на Kotlin |
+| [messenger](messenger/README.md) | Python: CLI, Kivy GUI, тесты совместимости |
+| [docs](docs/README.md) | Протоколы и устройство |
 
-Предыдущий Android-клиент с Chaquopy (`2PChat android/`) объявлен устаревшим и удалён 2026-09-09. Для Android используйте [клиент с Go-ядром](2pchatGO/android/README.md). Старые исходники доступны в истории Git; удаление уменьшает размер рабочего дерева, но не существующей истории.
+Прежний клиент на Kotlin больше не развивается, для групп переходите на новый.
 
-## Запуск Python-клиента
+## Лицензия
 
-Команды выполняются из корня репозитория. В Windows после создания окружения используйте `.venv\Scripts\python.exe` вместо `python`, либо активируйте окружение.
-
-```sh
-python -m venv .venv
-.venv/Scripts/python.exe -m pip install -r messenger/requirements.txt
-.venv/Scripts/python.exe -m messenger.app.kivy_gui
-```
-
-Установку и запуск выполняйте Python из созданного окружения. На POSIX его путь — `.venv/bin/python`.
-
-CLI: `python -m messenger.app.cli_chat --help`. Backend: `python -m messenger.app.web_api`.
-Каталога `webui/` в репозитории нет; `web_launcher` требует его наличия и сейчас не является готовой командой запуска браузерного клиента.
-
-## Проверки
-
-```sh
-python -m pip install -r messenger/requirements.txt
-python -m pytest
-```
-
-`setup.cfg` задаёт полный Python-набор в `messenger/tests`. Проверки внешних трекеров включаются отдельно переменной `P2PCHAT_RUN_LIVE_TRACKER_TESTS=1`.
-Go и Android проверяются отдельно по [инструкции сборки](2pchatGO/android/README.md).
-
-## Документация
-
-- [Карта документов и результаты проверки](docs/README.md)
-- [Архитектура](2PCHAT_TECHNICAL_SPECIFICATION.md)
-- [Pairwise-протокол](docs/PROTOCOL.md) и [групповой протокол](docs/GROUP_CHAT_PROTOCOL.md)
-- [Roadmap](messenger/ROADMAP.md)
-- [Правила разработки](RULES.md), [инструкции агента](AGENTS.md), [политика безопасности](SECURITY.md)
-
-Лицензия: [WTFPL+](LICENSE.txt).
+[WTFPL+](LICENSE.txt). Сторонние компоненты — в [THIRD_PARTY.md](THIRD_PARTY.md).
