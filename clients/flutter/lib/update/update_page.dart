@@ -49,13 +49,6 @@ class UpdatePage extends StatelessWidget {
                           ? Text(strings.updateNone)
                           : null,
                     ),
-                    SwitchListTile(
-                      key: const ValueKey('update-automatic'),
-                      value: updates.automatic,
-                      title: Text(strings.updateAutomatic),
-                      subtitle: Text(strings.updateAutomaticHint),
-                      onChanged: updates.setAutomatic,
-                    ),
                     if (problem != null)
                       ListTile(
                         leading: const Icon(Icons.error_outline_rounded),
@@ -106,11 +99,18 @@ class UpdatePage extends StatelessWidget {
                         onPressed: idle ? updates.install : null,
                         child: Text(strings.updateInstall),
                       ),
-                    const SizedBox(height: 8),
                     OutlinedButton(
                       key: const ValueKey('update-check'),
                       onPressed: idle ? updates.check : null,
                       child: Text(strings.updateCheck),
+                    ),
+                    const SizedBox(height: 8),
+                    SwitchListTile(
+                      key: const ValueKey('update-automatic'),
+                      value: updates.automatic,
+                      title: Text(strings.updateAutomatic),
+                      subtitle: Text(strings.updateAutomaticHint),
+                      onChanged: updates.setAutomatic,
                     ),
                   ],
                 );

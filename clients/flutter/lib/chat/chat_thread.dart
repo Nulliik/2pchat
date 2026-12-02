@@ -173,14 +173,14 @@ class _ChatThreadState extends State<ChatThread> {
                 onTap: () => _attach(mimeType: 'image/*'),
               ),
               _LocalAttachmentAction(
-                icon: Icons.gif_box_outlined,
-                label: strings.attachmentGif,
-                onTap: () => _attach(mimeType: 'image/*'),
-              ),
-              _LocalAttachmentAction(
                 icon: Icons.videocam_outlined,
                 label: strings.video,
                 onTap: () => _attach(mimeType: 'video/*'),
+              ),
+              _LocalAttachmentAction(
+                icon: Icons.gif_box_outlined,
+                label: strings.attachmentGif,
+                onTap: () => _attach(mimeType: 'image/*'),
               ),
               _LocalAttachmentAction(
                 icon: Icons.insert_drive_file_outlined,

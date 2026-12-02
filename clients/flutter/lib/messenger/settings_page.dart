@@ -131,7 +131,6 @@ class _SettingsPageState extends State<SettingsPage> {
               padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
               children: [
                 if (widget.onProfile case final open?) ...[
-                  _SectionLabel(title: strings.profileTitle),
                   Card(
                     child: ListTile(
                       key: const ValueKey('settings-profile'),
@@ -218,68 +217,86 @@ class _SettingsPageState extends State<SettingsPage> {
                   ),
                   const SizedBox(height: 24),
                 ],
-                _SectionLabel(title: strings.settings),
-                Card(
-                  clipBehavior: Clip.antiAlias,
-                  child: Column(
-                    children: [
-                      if (widget.onNetwork case final open?)
-                        _SettingsRow(
-                          key: const ValueKey('settings-network'),
-                          icon: Icons.hub_outlined,
-                          title: strings.network,
-                          subtitle: strings.networkSummary,
-                          onTap: open,
-                        ),
-                      if (widget.onLock case final open?)
-                        _SettingsRow(
-                          key: const ValueKey('settings-lock'),
-                          icon: Icons.lock_outline_rounded,
-                          title: strings.lockSettings,
-                          onTap: open,
-                        ),
-                      if (widget.notifications case final notifications?)
-                        SwitchListTile(
-                          key: const ValueKey('settings-notifications'),
-                          secondary: const Icon(Icons.notifications_outlined),
-                          title: Text(strings.notifications),
-                          subtitle: _unavailable
-                              ? Text(strings.notificationUnavailable)
-                              : null,
-                          value: notifications.enabled,
-                          onChanged: _busy
-                              ? null
-                              : (value) =>
-                                    _setNotifications(notifications, value),
-                        ),
-                      if (_background case final background?)
-                        SwitchListTile(
-                          key: const ValueKey('settings-background'),
-                          secondary: const Icon(Icons.sync_rounded),
-                          title: Text(strings.backgroundMode),
-                          subtitle: Text(strings.backgroundModeHint),
-                          value: background,
-                          onChanged: (value) async {
-                            await BackgroundMode.setEnabled(value);
-                            if (mounted) setState(() => _background = value);
-                          },
-                        ),
-                      if (widget.updates case final updates?)
-                        _SettingsRow(
-                          key: const ValueKey('settings-updates'),
-                          icon: Icons.system_update_outlined,
-                          title: strings.updates,
-                          subtitle: updates.found == null
-                              ? strings.updateVersion(appVersion)
-                              : strings.updateFound(updates.found!.version),
-                          onTap: () => UpdatePage.open(context, updates),
-                        ),
-                    ],
+                if (widget.onLock case final open?) ...[
+                  _SectionLabel(title: strings.accountSecurity),
+                  Card(
+                    child: _SettingsRow(
+                      key: const ValueKey('settings-lock'),
+                      icon: Icons.lock_outline_rounded,
+                      title: strings.lockSettings,
+                      onTap: open,
+                    ),
                   ),
-                ),
+                  const SizedBox(height: 24),
+                ],
+                if (widget.notifications != null ||
+                    widget.background != null) ...[
+                  _SectionLabel(title: strings.messaging),
+                  Card(
+                    clipBehavior: Clip.antiAlias,
+                    child: Column(
+                      children: [
+                        if (widget.notifications case final notifications?)
+                          SwitchListTile(
+                            key: const ValueKey('settings-notifications'),
+                            secondary: const Icon(Icons.notifications_outlined),
+                            title: Text(strings.notifications),
+                            subtitle: _unavailable
+                                ? Text(strings.notificationUnavailable)
+                                : null,
+                            value: notifications.enabled,
+                            onChanged: _busy
+                                ? null
+                                : (value) =>
+                                      _setNotifications(notifications, value),
+                          ),
+                        if (_background case final background?)
+                          SwitchListTile(
+                            key: const ValueKey('settings-background'),
+                            secondary: const Icon(Icons.sync_rounded),
+                            title: Text(strings.backgroundMode),
+                            subtitle: Text(strings.backgroundModeHint),
+                            value: background,
+                            onChanged: (value) async {
+                              await BackgroundMode.setEnabled(value);
+                              if (mounted) setState(() => _background = value);
+                            },
+                          ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 24),
+                ],
+                if (widget.onNetwork case final open?) ...[
+                  _SectionLabel(title: strings.network),
+                  Card(
+                    child: _SettingsRow(
+                      key: const ValueKey('settings-network'),
+                      icon: Icons.hub_outlined,
+                      title: strings.network,
+                      subtitle: strings.networkSummary,
+                      onTap: open,
+                    ),
+                  ),
+                  const SizedBox(height: 24),
+                ],
+                if (widget.updates case final updates?) ...[
+                  _SectionLabel(title: strings.updates),
+                  Card(
+                    child: _SettingsRow(
+                      key: const ValueKey('settings-updates'),
+                      icon: Icons.system_update_outlined,
+                      title: strings.updates,
+                      subtitle: updates.found == null
+                          ? strings.updateVersion(appVersion)
+                          : strings.updateFound(updates.found!.version),
+                      onTap: () => UpdatePage.open(context, updates),
+                    ),
+                  ),
+                ],
                 if (widget.onErase case final erase?) ...[
                   const SizedBox(height: 24),
-                  _SectionLabel(title: strings.lockSettings),
+                  _SectionLabel(title: strings.destructiveActions),
                   Card(
                     child: _SettingsRow(
                       key: const ValueKey('settings-erase'),

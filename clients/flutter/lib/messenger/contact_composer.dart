@@ -94,13 +94,6 @@ class ContactComposer extends StatelessWidget {
             alignment: WrapAlignment.spaceAround,
             runSpacing: 8,
             children: [
-              if (onPoll != null)
-                _AttachmentAction(
-                  width: 76,
-                  icon: Icons.poll_outlined,
-                  label: strings.groupPoll,
-                  onTap: onPoll,
-                ),
               _AttachmentAction(
                 width: 76,
                 icon: Icons.photo_library_outlined,
@@ -116,15 +109,15 @@ class ContactComposer extends StatelessWidget {
                 ),
               _AttachmentAction(
                 width: 76,
-                icon: Icons.gif_box_outlined,
-                label: strings.attachmentGif,
-                onTap: onGallery ?? onAttach,
-              ),
-              _AttachmentAction(
-                width: 76,
                 icon: Icons.videocam_outlined,
                 label: strings.video,
                 onTap: onVideo ?? onAttach,
+              ),
+              _AttachmentAction(
+                width: 76,
+                icon: Icons.gif_box_outlined,
+                label: strings.attachmentGif,
+                onTap: onGallery ?? onAttach,
               ),
               _AttachmentAction(
                 width: 76,
@@ -132,6 +125,13 @@ class ContactComposer extends StatelessWidget {
                 label: strings.attachmentFile,
                 onTap: onFile ?? onAttach,
               ),
+              if (onPoll != null)
+                _AttachmentAction(
+                  width: 76,
+                  icon: Icons.poll_outlined,
+                  label: strings.groupPoll,
+                  onTap: onPoll,
+                ),
             ],
           ),
         ),

@@ -262,11 +262,7 @@ class _ConversationListState extends State<ConversationList> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(
-            Icons.forum_outlined,
-            size: 36,
-            color: colors.onSurfaceVariant,
-          ),
+          Icon(Icons.forum_outlined, size: 36, color: colors.onSurfaceVariant),
           const SizedBox(height: 16),
           Text(
             strings.chatsEmptyTitle,
@@ -459,12 +455,6 @@ class _ConversationListState extends State<ConversationList> {
                     onPressed: widget.onCreate,
                     icon: const Icon(Icons.edit_square),
                   ),
-                  if (!widget.wide && widget.onSettings != null)
-                    IconButton(
-                      tooltip: strings.settings,
-                      onPressed: widget.onSettings,
-                      icon: const Icon(Icons.settings_outlined),
-                    ),
                 ],
               ),
             ),

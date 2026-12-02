@@ -57,16 +57,7 @@ class NetworkPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final strings = AppLocalizations.of(context);
     return Scaffold(
-      appBar: AppBar(
-        title: Text(strings.network),
-        actions: [
-          IconButton(
-            tooltip: strings.networkReset,
-            onPressed: () => _reset(context),
-            icon: const Icon(Icons.restart_alt_rounded),
-          ),
-        ],
-      ),
+      appBar: AppBar(title: Text(strings.network)),
       body: ListenableBuilder(
         listenable: Listenable.merge([hub, hub.network, hub.traffic]),
         builder: (context, _) => _Centered(
@@ -107,20 +98,9 @@ class NetworkPage extends StatelessWidget {
                   ),
               ],
             ),
-            if (hub.network.mode.allows(PeerRoute.direct)) AddressCard(hub: hub),
+            if (hub.network.mode.allows(PeerRoute.direct))
+              AddressCard(hub: hub),
             ProxyCard(hub: hub),
-            Card(
-              semanticContainer: false,
-              child: _Link(
-                key: const ValueKey('network-traffic'),
-                icon: Icons.data_usage_rounded,
-                title: strings.traffic,
-                subtitle: fileSizeText(
-                  TrafficUsage.sumOf(hub.traffic.table(null).values).bytes,
-                ),
-                onTap: () => TrafficPage.open(context, hub.traffic),
-              ),
-            ),
             Card(
               semanticContainer: false,
               child: _Link(
@@ -139,11 +119,41 @@ class NetworkPage extends StatelessWidget {
                 ),
               ),
             ),
+            _ResetNetworkCard(onReset: () => _reset(context)),
+            Card(
+              semanticContainer: false,
+              child: _Link(
+                key: const ValueKey('network-traffic'),
+                icon: Icons.data_usage_rounded,
+                title: strings.traffic,
+                subtitle: fileSizeText(
+                  TrafficUsage.sumOf(hub.traffic.table(null).values).bytes,
+                ),
+                onTap: () => TrafficPage.open(context, hub.traffic),
+              ),
+            ),
           ],
         ),
       ),
     );
   }
+}
+
+class _ResetNetworkCard extends StatelessWidget {
+  const _ResetNetworkCard({required this.onReset});
+
+  final VoidCallback onReset;
+
+  @override
+  Widget build(BuildContext context) => Card(
+    semanticContainer: false,
+    child: ListTile(
+      key: const ValueKey('network-reset'),
+      leading: const Icon(Icons.restart_alt_rounded),
+      title: Text(AppLocalizations.of(context).networkReset),
+      onTap: onReset,
+    ),
+  );
 }
 
 class _Centered extends StatelessWidget {
@@ -280,7 +290,9 @@ class _VpnSwitchState extends State<_VpnSwitch> {
       key: const ValueKey('network-vpn'),
       secondary: const Icon(Icons.vpn_lock_rounded),
       title: Text(strings.networkVpn),
-      subtitle: Text(denied ? strings.networkVpnDenied : strings.networkVpnHint),
+      subtitle: Text(
+        denied ? strings.networkVpnDenied : strings.networkVpnHint,
+      ),
       value: hub.network.vpn,
       onChanged: _busy ? null : _set,
     );
@@ -288,7 +300,11 @@ class _VpnSwitchState extends State<_VpnSwitch> {
 }
 
 class _StateChip extends StatelessWidget {
-  const _StateChip({required this.label, required this.good, this.busy = false});
+  const _StateChip({
+    required this.label,
+    required this.good,
+    this.busy = false,
+  });
 
   final String label;
   final bool good;
@@ -658,9 +674,8 @@ class _Heading extends StatelessWidget {
     padding: const EdgeInsets.fromLTRB(8, 16, 8, 4),
     child: Text(
       text,
-      style: Theme.of(context).textTheme.titleSmall?.copyWith(
-        color: Theme.of(context).colorScheme.primary,
-      ),
+      style: Theme.of(context).textTheme.titleSmall
+          ?.copyWith(color: Theme.of(context).colorScheme.primary),
     ),
   );
 }
@@ -735,9 +750,7 @@ class TrackersPage extends StatelessWidget {
               (strings.networkTrackersInternet, PeerRoute.direct),
               (strings.networkTrackersMesh, PeerRoute.yggdrasil),
             ]) ...[
-              _Heading(
-                '$title · ${settings.trackers(route).length}',
-              ),
+              _Heading('$title · ${settings.trackers(route).length}'),
               Card(
                 semanticContainer: false,
                 child: Column(
