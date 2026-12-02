@@ -35,6 +35,8 @@
   "contactSearchError": "Confira o endereço do servidor e a rota selecionada.",
   "@@locale": "pt",
   "chats": "Conversas",
+  "chatsEmptyTitle": "Suas conversas começam aqui",
+  "chatsEmptyHint": "Encontre um amigo para começar uma conversa ou crie um chat local para anotações e mensagens salvas.",
   "localOnly": "Apenas neste dispositivo",
   "savedMessages": "Mensagens salvas",
   "newChat": "Nova conversa local",

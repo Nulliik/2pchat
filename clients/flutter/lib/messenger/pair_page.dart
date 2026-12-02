@@ -21,9 +21,18 @@ import 'tor_bridge_settings.dart';
 /// Adds a contact over the chosen route: verify the fingerprint, connect,
 /// save. Pops with the new contact's fingerprint.
 class PairPage extends StatefulWidget {
-  const PairPage({super.key, required this.hub});
+  const PairPage({
+    super.key,
+    required this.hub,
+    this.onBack,
+    this.onContactAdded,
+    this.embedded = false,
+  });
 
   final MessengerHub hub;
+  final VoidCallback? onBack;
+  final ValueChanged<String>? onContactAdded;
+  final bool embedded;
 
   @override
   State<PairPage> createState() => _PairPageState();
@@ -116,7 +125,13 @@ class _PairPageState extends State<PairPage> {
         name ?? '${peer.substring(0, 12)}…',
         route: _route,
       );
-      if (mounted) Navigator.of(context).pop(peer);
+      if (!mounted) return;
+      final callback = widget.onContactAdded;
+      if (callback != null) {
+        callback(peer);
+      } else {
+        Navigator.of(context).pop(peer);
+      }
     } catch (_) {
       if (mounted) setState(() => _error = strings.contactsError);
     }
@@ -365,12 +380,18 @@ class _PairPageState extends State<PairPage> {
     final routeReady = _route == PeerRoute.direct
         ? widget.hub.directPort != null
         : status?.ready == true;
+    final ownName = widget.hub.ownProfile.name.trim();
+    final ownAbout = widget.hub.ownProfile.about.trim();
     return Scaffold(
       appBar: AppBar(
         leading: IconButton(
           tooltip: MaterialLocalizations.of(context).backButtonTooltip,
-          icon: const Icon(Icons.arrow_back_rounded),
-          onPressed: () => Navigator.of(context).maybePop(),
+          icon: Icon(
+            widget.embedded ? Icons.contacts_rounded : Icons.arrow_back_rounded,
+          ),
+          onPressed: widget.embedded
+              ? null
+              : widget.onBack ?? () => Navigator.of(context).maybePop(),
         ),
         title: Text(strings.pairTitle),
         actions: [
@@ -396,26 +417,58 @@ class _PairPageState extends State<PairPage> {
       body: Align(
         alignment: Alignment.topCenter,
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 660),
+          constraints: BoxConstraints(maxWidth: widget.embedded ? 820 : 660),
           child: ListView(
             padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
             children: [
               if (!_advancedOptions) ...[
-                _SectionCard(
-                  title: strings.pairShareTitle,
-                  hint: strings.pairShareHint,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      _CopyLine(
-                        label: strings.peerLocalFingerprint,
-                        value: fingerprint,
-                      ),
-                      SharePeerInvite(
-                        fingerprint: fingerprint,
-                        address: inviteAddress,
-                      ),
-                    ],
+                Card(
+                  margin: EdgeInsets.zero,
+                  child: Padding(
+                    padding: const EdgeInsets.all(20),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        CircleAvatar(
+                          radius: 30,
+                          backgroundImage: widget.hub.ownProfile.avatar == null
+                              ? null
+                              : MemoryImage(widget.hub.ownProfile.avatar!),
+                          child: widget.hub.ownProfile.avatar == null
+                              ? Text(
+                                  ownName.isEmpty
+                                      ? '2P'
+                                      : ownName.characters.first.toUpperCase(),
+                                )
+                              : null,
+                        ),
+                        const SizedBox(width: 16),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                ownName.isEmpty ? '2PChat' : ownName,
+                                style: theme.textTheme.titleMedium,
+                              ),
+                              if (ownAbout.isNotEmpty) ...[
+                                const SizedBox(height: 2),
+                                Text(ownAbout),
+                              ],
+                              const SizedBox(height: 6),
+                              _CopyLine(
+                                label: strings.peerLocalFingerprint,
+                                value: fingerprint,
+                              ),
+                              SharePeerInvite(
+                                fingerprint: fingerprint,
+                                address: inviteAddress,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
                 const SizedBox(height: 12),

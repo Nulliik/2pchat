@@ -88,6 +88,7 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
   PeerMessage? _openAt;
   String? _activeGroup;
   bool _showConversation = false;
+  bool _showContacts = false;
   bool _showSettings = false;
   bool? _backgroundEnabled;
   bool _creating = false;
@@ -139,6 +140,8 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
       _activePeer = peer;
       _openAt = message;
       _activeGroup = null;
+      _showContacts = false;
+      _showSettings = false;
       _showConversation = true;
     });
   }
@@ -149,6 +152,8 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
     setState(() {
       _activePeer = null;
       _activeGroup = group;
+      _showContacts = false;
+      _showSettings = false;
       _showConversation = true;
     });
   }
@@ -163,11 +168,12 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
     if (group != null && mounted) _openGroup(group);
   }
 
-  Future<void> _pair() async {
-    final hub = widget.hub!;
-    final peer = await Navigator.of(context)
-        .push<String>(MaterialPageRoute(builder: (_) => PairPage(hub: hub)));
-    if (peer != null && mounted) _openContact(peer);
+  void _pair() {
+    setState(() {
+      _showContacts = true;
+      _showSettings = false;
+      _showConversation = false;
+    });
   }
 
   Future<void> _settings() async {
@@ -178,6 +184,7 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
     setState(() {
       _backgroundEnabled = background;
       _showSettings = true;
+      _showContacts = false;
       _showConversation = false;
     });
   }
@@ -188,6 +195,8 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
     setState(() {
       _activePeer = null;
       _activeGroup = null;
+      _showContacts = false;
+      _showSettings = false;
       _showConversation = true;
     });
     if (conversation.id != _model.activeId) {
@@ -241,6 +250,8 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
                 .firstOrNull;
             final showThread =
                 (peer != null || group != null || active != null) &&
+                !_showContacts &&
+                !_showSettings &&
                 (wide || _showConversation);
             final showList = wide || !showThread;
             final onBack = wide ? null : _showList;
@@ -276,11 +287,15 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
                   : _create,
             );
             final showSettings = !showThread && _showSettings;
+            final showContacts = !showThread && !showSettings && _showContacts;
             final listWidth = wide ? 320.0 : constraints.maxWidth;
             final settings = SettingsPage(
               notifications: widget.notifications,
               background: _backgroundEnabled,
-              onBack: () => setState(() => _showSettings = false),
+              onBack: () => setState(() {
+                _showSettings = false;
+                _showConversation = false;
+              }),
               profileName: hub?.ownProfile.name ?? '',
               profileAvatar: hub?.ownProfile.avatar,
               accent: widget.accent,
@@ -313,8 +328,27 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
                       builder: (_) => ProfileDialog(hub: hub),
                     ),
             );
+            final contacts = hub == null
+                ? const SizedBox.shrink()
+                : PairPage(
+                    key: const ValueKey('contacts-page'),
+                    hub: hub,
+                    onBack: () => setState(() => _showContacts = false),
+                    onContactAdded: _openContact,
+                    embedded: true,
+                  );
             final mainContent = showSettings
                 ? settings
+                : showContacts
+                ? wide
+                      ? Row(
+                          children: [
+                            SizedBox(width: listWidth, child: sidebar),
+                            const VerticalDivider(width: 1),
+                            Expanded(child: contacts),
+                          ],
+                        )
+                      : contacts
                 : Row(
                     children: [
                       if (showList) SizedBox(width: listWidth, child: sidebar),
@@ -360,11 +394,13 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
                     ],
                   );
             return PopScope(
-              canPop: wide || (!showThread && !showSettings),
+              canPop: wide || (!showThread && !showSettings && !showContacts),
               onPopInvokedWithResult: (didPop, _) {
                 if (!didPop && !wide) {
                   if (_showSettings) {
                     setState(() => _showSettings = false);
+                  } else if (_showContacts) {
+                    setState(() => _showContacts = false);
                   } else if (showThread) {
                     _showList();
                   }
@@ -374,12 +410,15 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
                   ? Row(
                       children: [
                         NavigationRail(
-                          selectedIndex: showSettings ? 2 : 0,
+                          selectedIndex: showSettings
+                              ? 2
+                              : (showContacts ? 1 : 0),
                           onDestinationSelected: (index) {
                             if (index == 1) {
-                              unawaited(_pair());
+                              _pair();
                             } else {
                               setState(() {
+                                _showContacts = false;
                                 _showSettings = index == 2;
                                 _showConversation = false;
                               });
@@ -430,7 +469,7 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
                                   ),
                                 ),
                             child: KeyedSubtree(
-                              key: ValueKey(showSettings),
+                              key: ValueKey((showContacts, showSettings)),
                               child: mainContent,
                             ),
                           ),
@@ -459,17 +498,25 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
                                   ),
                                 ),
                             child: KeyedSubtree(
-                              key: ValueKey(showSettings),
+                              key: ValueKey((showContacts, showSettings)),
                               child: mainContent,
                             ),
                           ),
                         ),
                         if (!showThread && !showSettings)
                           NavigationBar(
-                            selectedIndex: 0,
+                            selectedIndex: showContacts ? 1 : 0,
                             onDestinationSelected: (index) {
-                              if (index == 1) unawaited(_pair());
-                              if (index == 2) _settings();
+                              if (index == 0) {
+                                setState(() {
+                                  _showContacts = false;
+                                  _showSettings = false;
+                                });
+                              } else if (index == 1) {
+                                _pair();
+                              } else {
+                                _settings();
+                              }
                             },
                             destinations: [
                               NavigationDestination(

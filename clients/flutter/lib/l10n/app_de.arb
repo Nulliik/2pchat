@@ -35,6 +35,8 @@
   "contactSearchError": "Prüfe die Serveradresse und die gewählte Route.",
   "@@locale": "de",
   "chats": "Chats",
+  "chatsEmptyTitle": "Hier beginnen deine Chats",
+  "chatsEmptyHint": "Finde einen Freund für ein Gespräch oder erstelle einen lokalen Chat für Notizen und gespeicherte Nachrichten.",
   "localOnly": "Nur auf diesem Gerät",
   "savedMessages": "Gespeicherte Nachrichten",
   "newChat": "Neuer lokaler Chat",

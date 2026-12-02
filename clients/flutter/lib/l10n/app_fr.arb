@@ -35,6 +35,8 @@
   "contactSearchError": "Vérifiez l’adresse du serveur et la route sélectionnée.",
   "@@locale": "fr",
   "chats": "Discussions",
+  "chatsEmptyTitle": "Vos discussions commencent ici",
+  "chatsEmptyHint": "Trouvez un contact pour commencer à discuter, ou créez une discussion locale pour vos notes et messages enregistrés.",
   "localOnly": "Sur cet appareil uniquement",
   "savedMessages": "Messages enregistrés",
   "newChat": "Nouvelle discussion locale",

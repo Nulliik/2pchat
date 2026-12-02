@@ -251,6 +251,60 @@ class _ConversationListState extends State<ConversationList> {
     );
   }
 
+  Widget _emptyChats(
+    BuildContext context,
+    AppLocalizations strings,
+    ThemeData theme,
+    ColorScheme colors,
+  ) => Center(
+    child: SingleChildScrollView(
+      padding: const EdgeInsets.all(24),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            Icons.forum_outlined,
+            size: 36,
+            color: colors.onSurfaceVariant,
+          ),
+          const SizedBox(height: 16),
+          Text(
+            strings.chatsEmptyTitle,
+            textAlign: TextAlign.center,
+            style: theme.textTheme.titleMedium?.copyWith(
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            strings.chatsEmptyHint,
+            textAlign: TextAlign.center,
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: colors.onSurfaceVariant,
+            ),
+          ),
+          if (widget.onFind != null || widget.onCreate != null) ...[
+            const SizedBox(height: 20),
+            if (widget.onFind case final find?)
+              FilledButton.icon(
+                onPressed: find,
+                icon: const Icon(Icons.person_search_outlined),
+                label: Text(strings.findFriend),
+              ),
+            if (widget.onCreate case final create?) ...[
+              if (widget.onFind != null) const SizedBox(height: 8),
+              OutlinedButton.icon(
+                onPressed: create,
+                icon: const Icon(Icons.edit_square),
+                label: Text(strings.newChat),
+              ),
+            ],
+          ],
+        ],
+      ),
+    ),
+  );
+
   Widget _localRow(BuildContext context, Conversation chat) {
     final strings = AppLocalizations.of(context);
     final draft =
@@ -353,35 +407,33 @@ class _ConversationListState extends State<ConversationList> {
               padding: const EdgeInsets.symmetric(horizontal: 8),
               child: Row(
                 children: [
-                  if (!widget.wide && widget.onSettings != null)
-                    Padding(
-                      padding: const EdgeInsets.only(right: 12),
-                      child: ProfileAvatar(
-                        name: widget.profileName,
-                        avatar: widget.profileAvatar,
-                        radius: 24,
-                      ),
-                    ),
+                  ProfileAvatar(
+                    name: widget.profileName,
+                    avatar: widget.profileAvatar,
+                    radius: 22,
+                  ),
+                  const SizedBox(width: 12),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Text(
-                          '2PChat',
+                          widget.profileName.trim().isEmpty
+                              ? '2PChat'
+                              : widget.profileName.trim(),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: theme.textTheme.titleLarge?.copyWith(
                             fontWeight: FontWeight.w700,
                           ),
                         ),
-                        if (!widget.wide)
-                          Text(
-                            strings.chats,
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: colors.onSurfaceVariant,
-                            ),
+                        Text(
+                          strings.chats,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: colors.onSurfaceVariant,
                           ),
+                        ),
                       ],
                     ),
                   ),
@@ -501,6 +553,8 @@ class _ConversationListState extends State<ConversationList> {
                     )
                   : _query.isNotEmpty && network.isEmpty && local.isEmpty
                   ? Center(child: Text(strings.messageSearchEmpty))
+                  : network.isEmpty && local.isEmpty
+                  ? _emptyChats(context, strings, theme, colors)
                   : ListView.builder(
                       itemCount: network.length + local.length,
                       itemBuilder: (context, index) {
