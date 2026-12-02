@@ -16,12 +16,19 @@ class MessageBubble extends StatelessWidget {
     this.onAuthor,
     this.onQuote,
     this.marks = const [],
+    this.groupStart = false,
+    this.groupEnd = false,
   });
 
   final String text;
 
   /// Parts of [text] that stand out.
   final List<TextRange> marks;
+
+  /// Whether this message continues a same-author run on either side.
+  final bool groupStart;
+  final bool groupEnd;
+
   final bool outgoing;
   final DateTime? time;
   final String? status;
@@ -78,7 +85,7 @@ class MessageBubble extends StatelessWidget {
           onSecondaryTap: onActions,
           child: Container(
             margin: EdgeInsetsDirectional.only(
-              bottom: 4,
+              bottom: groupStart || groupEnd ? 1 : 4,
               start: outgoing ? 24 : 0,
               end: outgoing ? 0 : 24,
             ),
@@ -103,10 +110,12 @@ class MessageBubble extends StatelessWidget {
                     )
                   : null,
               borderRadius: BorderRadiusDirectional.only(
-                topStart: const Radius.circular(18),
-                topEnd: const Radius.circular(18),
-                bottomStart: Radius.circular(outgoing ? 18 : 2),
-                bottomEnd: Radius.circular(outgoing ? 2 : 18),
+                topStart: Radius.circular(outgoing || !groupStart ? 18 : 6),
+                topEnd: Radius.circular(!outgoing || !groupStart ? 18 : 6),
+                bottomStart: Radius.circular(
+                  outgoing ? 18 : (groupEnd ? 6 : 2),
+                ),
+                bottomEnd: Radius.circular(outgoing ? (groupEnd ? 6 : 2) : 18),
               ),
             ),
             child: Column(

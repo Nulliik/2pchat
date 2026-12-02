@@ -73,27 +73,37 @@ class SwipeReply extends StatelessWidget {
     required this.onReply,
     required this.child,
     this.highlighted = false,
+    this.outgoing = false,
   }) : super(key: key);
 
   final VoidCallback onReply;
   final Widget child;
   final bool highlighted;
+  final bool outgoing;
 
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
+    final direction = outgoing
+        ? DismissDirection.endToStart
+        : DismissDirection.startToEnd;
     return Dismissible(
       key: ValueKey(key),
-      direction: DismissDirection.startToEnd,
-      dismissThresholds: const {DismissDirection.startToEnd: .18},
+      direction: direction,
+      dismissThresholds: {direction: .18},
       confirmDismiss: (_) async {
         onReply();
         return false;
       },
       background: Align(
-        alignment: AlignmentDirectional.centerStart,
+        alignment: outgoing
+            ? AlignmentDirectional.centerEnd
+            : AlignmentDirectional.centerStart,
         child: Padding(
-          padding: const EdgeInsetsDirectional.only(start: 12),
+          padding: EdgeInsetsDirectional.only(
+            start: outgoing ? 0 : 12,
+            end: outgoing ? 12 : 0,
+          ),
           child: Icon(Icons.reply_rounded, color: colors.primary),
         ),
       ),

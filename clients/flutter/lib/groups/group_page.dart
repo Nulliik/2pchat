@@ -863,10 +863,22 @@ class _GroupPageState extends State<GroupPage> {
     }
   }
 
+  bool _sameAuthor(GroupPost post, GroupPost? neighbor) =>
+      neighbor != null &&
+      !post.deleted &&
+      !neighbor.deleted &&
+      !post.waiting &&
+      !neighbor.waiting &&
+      post.from.isNotEmpty &&
+      post.from == neighbor.from;
+
   Widget _item(BuildContext context, int index) {
     final strings = AppLocalizations.of(context);
     final post = _posts[index];
     final older = index + 1 < _posts.length ? _posts[index + 1] : null;
+    final newer = index > 0 ? _posts[index - 1] : null;
+    final joinsOlder = _sameAuthor(post, older);
+    final joinsNewer = _sameAuthor(post, newer);
     final quote = switch (post.replyTo) {
       '' => null,
       _ when post.replyKind == 'deleted' => strings.groupDeleted,
@@ -884,11 +896,12 @@ class _GroupPageState extends State<GroupPage> {
     return SwipeReply(
       key: ValueKey(post.id),
       highlighted: post.id == _anchor,
+      outgoing: post.mine,
       onReply: () => _startReply(post),
       child: MessageBubble(
-        author: post.mine || older?.from == post.from && !older!.deleted
-            ? null
-            : _name(post),
+        groupStart: joinsOlder,
+        groupEnd: joinsNewer,
+        author: post.mine || joinsOlder ? null : _name(post),
         onAuthor: post.from.isEmpty
             ? null
             : () => _openPerson(post.from, post.name),

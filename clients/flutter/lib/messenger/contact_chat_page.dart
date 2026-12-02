@@ -776,6 +776,7 @@ class _ContactChatPageState extends State<ContactChatPage> {
     return SwipeReply(
       key: ValueKey(message.sequence),
       highlighted: message.sequence == _historyAnchor,
+      outgoing: message.outgoing,
       onReply: () => _startReply(album?.firstOrNull ?? message),
       child: album != null && album.length > 1
           ? _albumBubble(message, album, thread, strings)
