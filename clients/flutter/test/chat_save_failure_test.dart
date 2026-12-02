@@ -49,6 +49,16 @@ class _FailOnceStore implements ChatStore {
   }
 
   @override
+  Future<ChatMessage> appendAttachment(
+    int conversationId, {
+    required String body,
+    required String attachmentPath,
+    required String attachmentName,
+    required String attachmentMimeType,
+    required int attachmentSize,
+  }) => throw UnsupportedError('Attachments are not used by this test');
+
+  @override
   Future<Conversation> createConversation(String title) =>
       throw UnsupportedError('This test opens the saved messages conversation');
 

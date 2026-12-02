@@ -139,6 +139,40 @@ class ChatViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> saveAttachment(
+    int conversationId, {
+    required String body,
+    required String attachmentPath,
+    required String attachmentName,
+    required String attachmentMimeType,
+    required int attachmentSize,
+  }) async {
+    final message = await _store.appendAttachment(
+      conversationId,
+      body: body,
+      attachmentPath: attachmentPath,
+      attachmentName: attachmentName,
+      attachmentMimeType: attachmentMimeType,
+      attachmentSize: attachmentSize,
+    );
+    if (_disposed) return;
+    _setConversations([
+      for (final conversation in _conversations)
+        if (conversation.id == conversationId &&
+            message.id > (conversation.lastMessage?.id ?? 0))
+          conversation.withMessage(message)
+        else
+          conversation,
+    ]);
+    if (_activeId == conversationId &&
+        !_messages.any((item) => item.id == message.id)) {
+      _messages = List.unmodifiable(
+        [..._messages, message]..sort((a, b) => b.id.compareTo(a.id)),
+      );
+    }
+    notifyListeners();
+  }
+
   void _setConversations(List<Conversation> conversations) {
     conversations.sort((first, second) {
       final byMessage = (second.lastMessage?.id ?? 0).compareTo(

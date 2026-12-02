@@ -31,6 +31,10 @@ internal class AttachmentFiles(private val activity: Activity, messenger: Binary
                     mimeType = call.argument<String>("mimeType") ?: "*/*"
                     choose(result, copy = true, many = true)
                 }
+                "chooseMedia" -> chooseMedia(
+                    result,
+                    call.argument<String>("mimeType") ?: "image/*",
+                )
                 "saveFile" -> save(call.argument<String>("path") ?: "", call.argument<String>("name") ?: "file", result)
                 else -> result.notImplemented()
             }
@@ -39,26 +43,85 @@ internal class AttachmentFiles(private val activity: Activity, messenger: Binary
 
     private fun chooseImage(result: MethodChannel.Result) {
         if (pending != null) {
-            result.error("attachment", "A document is already being selected", null)
+            result.error("attachment", "A photo is already being selected", null)
             return
         }
         pending = result
         copying = true
         several = false
-        val intent = Intent(Intent.ACTION_GET_CONTENT).apply {
-            type = "image/*"
-            addCategory(Intent.CATEGORY_OPENABLE)
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        val intent = if (android.os.Build.VERSION.SDK_INT >= 33) {
+            // Android's dedicated photo-only picker (not the generic Files UI).
+            Intent("android.provider.action.PICK_IMAGES").apply {
+                type = "image/*"
+            }
+        } else {
+            // Fallback for Android versions without the built-in Photo Picker.
+            Intent(Intent.ACTION_GET_CONTENT).apply {
+                type = "image/*"
+                addCategory(Intent.CATEGORY_OPENABLE)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
         }
         try {
             @Suppress("DEPRECATION")
-            activity.startActivityForResult(
-                Intent.createChooser(intent, "Choose profile picture"),
-                OPEN_ATTACHMENT,
-            )
+            activity.startActivityForResult(intent, OPEN_ATTACHMENT)
         } catch (_: RuntimeException) {
             pending = null
             result.error("attachment", "Could not open the photo picker", null)
+        }
+    }
+
+    fun onPhotoPickerResult(uri: Uri?) {
+        if (pending == null) return
+        if (uri == null) {
+            finish { it.success(null) }
+            return
+        }
+        reader.execute {
+            try {
+                val file = copy(uri)
+                activity.runOnUiThread { finish { it.success(file) } }
+            } catch (_: AttachmentSizeException) {
+                activity.runOnUiThread {
+                    finish { it.error("attachmentSize", "Photo is outside the supported size range", null) }
+                }
+            } catch (_: Exception) {
+                activity.runOnUiThread {
+                    finish { it.error("attachment", "Could not read the selected photo", null) }
+                }
+            }
+        }
+    }
+
+    private fun chooseMedia(result: MethodChannel.Result, selectedMimeType: String) {
+        if (pending != null) {
+            result.error("attachment", "Media is already being selected", null)
+            return
+        }
+        pending = result
+        copying = true
+        several = true
+        val usePhotoPicker = android.os.Build.VERSION.SDK_INT >= 33 &&
+            selectedMimeType == "image/*"
+        val intent = if (usePhotoPicker) {
+            Intent("android.provider.action.PICK_IMAGES").apply {
+                type = selectedMimeType
+                putExtra("android.provider.extra.PICK_IMAGES_MAX", 30)
+            }
+        } else {
+            Intent(Intent.ACTION_GET_CONTENT).apply {
+                type = selectedMimeType
+                addCategory(Intent.CATEGORY_OPENABLE)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+            }
+        }
+        try {
+            @Suppress("DEPRECATION")
+            activity.startActivityForResult(intent, OPEN_ATTACHMENT)
+        } catch (_: RuntimeException) {
+            pending = null
+            result.error("attachment", "Could not open the media picker", null)
         }
     }
 

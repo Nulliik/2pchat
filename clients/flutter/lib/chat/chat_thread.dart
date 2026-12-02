@@ -1,6 +1,13 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/services.dart';
+import 'package:path/path.dart' as path;
+import 'package:path_provider/path_provider.dart';
+
+import '../messenger/file_transfer_files.dart';
+import '../stickers/builtin_stickers.dart';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../l10n/app_localizations.dart';
@@ -32,6 +39,7 @@ class _ChatThreadState extends State<ChatThread> {
   final _draft = TextEditingController();
   final _scroll = ScrollController();
   bool _saving = false;
+  bool _showStickers = false;
   String get _draftKey =>
       ConversationPreferences.localKey(widget.conversation.id);
 
@@ -77,6 +85,155 @@ class _ChatThreadState extends State<ChatThread> {
     } on Exception {
       if (mounted) {
         showChatError(context, AppLocalizations.of(context).saveError);
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<void> _attach({String mimeType = '*/*'}) async {
+    if (_saving) return;
+    final submitted = _draft.text;
+    setState(() => _saving = true);
+    final pendingPaths = <String>[];
+    final committedPaths = <String>{};
+    var files = <ChosenFile>[];
+    try {
+      files = await chooseFiles(mimeType: mimeType);
+      if (files.isEmpty) return;
+      final directory = await getApplicationSupportDirectory();
+      final attachmentDirectory = Directory(
+        path.join(directory.path, 'local-attachments'),
+      );
+      await attachmentDirectory.create(recursive: true);
+      for (final (index, file) in files.indexed) {
+        final extension = path.extension(file.name);
+        final targetPath = path.join(
+          attachmentDirectory.path,
+          '${widget.conversation.id}-${DateTime.now().microsecondsSinceEpoch}-$index$extension',
+        );
+        final stored = await File(file.path).copy(targetPath);
+        pendingPaths.add(stored.path);
+        final mime = switch (mimeType) {
+          'image/*' => 'image/${extension.replaceFirst('.', '').toLowerCase()}',
+          'video/*' => 'video/${extension.replaceFirst('.', '').toLowerCase()}',
+          _ => 'application/octet-stream',
+        };
+        await widget.model.saveAttachment(
+          widget.conversation.id,
+          body: index == 0 ? submitted.trim() : '',
+          attachmentPath: stored.path,
+          attachmentName: file.name,
+          attachmentMimeType: mime,
+          attachmentSize: await stored.length(),
+        );
+        committedPaths.add(stored.path);
+      }
+      widget.preferences?.clearDraftIf(_draftKey, submitted);
+      if (!mounted) return;
+      if (_draft.text == submitted) _draft.clear();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _scroll.hasClients) _scroll.jumpTo(0);
+      });
+    } on Exception {
+      for (final storedPath in pendingPaths.where(
+        (storedPath) => !committedPaths.contains(storedPath),
+      )) {
+        try {
+          await File(storedPath).delete();
+        } on FileSystemException {
+          // A failed local save should not leave an orphan copy.
+        }
+      }
+      if (mounted) {
+        showChatError(context, AppLocalizations.of(context).attachmentError);
+      }
+    } finally {
+      for (final file in files) {
+        await file.discard();
+      }
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<void> _showLocalAttachments(BuildContext context) async {
+    final strings = AppLocalizations.of(context);
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (context) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Wrap(
+            alignment: WrapAlignment.spaceAround,
+            children: [
+              _LocalAttachmentAction(
+                icon: Icons.photo_library_outlined,
+                label: strings.attachmentGallery,
+                onTap: () => _attach(mimeType: 'image/*'),
+              ),
+              _LocalAttachmentAction(
+                icon: Icons.gif_box_outlined,
+                label: strings.attachmentGif,
+                onTap: () => _attach(mimeType: 'image/*'),
+              ),
+              _LocalAttachmentAction(
+                icon: Icons.videocam_outlined,
+                label: strings.video,
+                onTap: () => _attach(mimeType: 'video/*'),
+              ),
+              _LocalAttachmentAction(
+                icon: Icons.insert_drive_file_outlined,
+                label: strings.attachmentFile,
+                onTap: _attach,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _saveSticker(BuiltinSticker sticker) async {
+    final submitted = _draft.text;
+    setState(() => _saving = true);
+    String? pendingPath;
+    try {
+      final directory = await getApplicationSupportDirectory();
+      final attachmentDirectory = Directory(
+        path.join(directory.path, 'local-attachments'),
+      );
+      await attachmentDirectory.create(recursive: true);
+      pendingPath = path.join(
+        attachmentDirectory.path,
+        '${widget.conversation.id}-${DateTime.now().microsecondsSinceEpoch}.png',
+      );
+      final bytes = await drawBuiltinSticker(sticker);
+      final file = await File(pendingPath).writeAsBytes(bytes, flush: true);
+      await widget.model.saveAttachment(
+        widget.conversation.id,
+        body: submitted.trim(),
+        attachmentPath: file.path,
+        attachmentName: '${sticker.id}.png',
+        attachmentMimeType: 'image/png',
+        attachmentSize: bytes.length,
+      );
+      pendingPath = null;
+      widget.preferences?.clearDraftIf(_draftKey, submitted);
+      if (mounted && _draft.text == submitted) _draft.clear();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _scroll.hasClients) _scroll.jumpTo(0);
+      });
+    } on Exception {
+      if (pendingPath != null) {
+        try {
+          await File(pendingPath).delete();
+        } on FileSystemException {
+          // A failed local save should not leave an orphan copy.
+        }
+      }
+      if (mounted) {
+        showChatError(context, AppLocalizations.of(context).attachmentError);
       }
     } finally {
       if (mounted) setState(() => _saving = false);
@@ -135,6 +292,31 @@ class _ChatThreadState extends State<ChatThread> {
         ),
         const Divider(height: 1),
         Expanded(child: _history(context)),
+        if (_showStickers)
+          SizedBox(
+            height: 190,
+            child: GridView.builder(
+              padding: const EdgeInsets.all(8),
+              scrollDirection: Axis.horizontal,
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 2,
+                mainAxisSpacing: 8,
+                crossAxisSpacing: 8,
+              ),
+              itemCount: builtinStickers.length,
+              itemBuilder: (context, index) {
+                final sticker = builtinStickers[index];
+                return IconButton(
+                  tooltip: sticker.emoji,
+                  onPressed: _saving ? null : () => _saveSticker(sticker),
+                  icon: Text(
+                    sticker.emoji,
+                    style: const TextStyle(fontSize: 28),
+                  ),
+                );
+              },
+            ),
+          ),
         if (isReady)
           Container(
             decoration: BoxDecoration(
@@ -148,32 +330,50 @@ class _ChatThreadState extends State<ChatThread> {
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
+                    IconButton(
+                      tooltip: strings.attachFile,
+                      onPressed: _saving
+                          ? null
+                          : () => _showLocalAttachments(context),
+                      icon: const Icon(Icons.attach_file_rounded),
+                    ),
                     Expanded(
-                      child: CallbackShortcuts(
-                        bindings: {
-                          const SingleActivator(
-                            LogicalKeyboardKey.enter,
-                            control: true,
-                          ): _save,
-                        },
-                        child: TextField(
-                          key: const ValueKey('message-input'),
-                          controller: _draft,
-                          onChanged: (text) =>
-                              widget.preferences?.updateDraft(_draftKey, text),
-                          minLines: 1,
-                          maxLines: 4,
-                          maxLength: 4000,
-                          readOnly: _saving,
-                          textCapitalization: TextCapitalization.sentences,
-                          decoration: composerDecoration(
-                            context,
-                            strings.messageHint,
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(minHeight: 60),
+                        child: CallbackShortcuts(
+                          bindings: {
+                            const SingleActivator(
+                              LogicalKeyboardKey.enter,
+                              control: true,
+                            ): _save,
+                          },
+                          child: TextField(
+                            key: const ValueKey('message-input'),
+                            controller: _draft,
+                            onChanged: (text) => widget.preferences
+                                ?.updateDraft(_draftKey, text),
+                            minLines: 1,
+                            maxLines: 4,
+                            maxLength: 4000,
+                            readOnly: _saving,
+                            textCapitalization: TextCapitalization.sentences,
+                            decoration: composerDecoration(
+                              context,
+                              strings.messageHint,
+                            ),
                           ),
                         ),
                       ),
                     ),
-                    const SizedBox(width: 8),
+                    const SizedBox(width: 4),
+                    IconButton(
+                      tooltip: strings.stickers,
+                      onPressed: _saving
+                          ? null
+                          : () =>
+                                setState(() => _showStickers = !_showStickers),
+                      icon: const Icon(Icons.emoji_emotions_outlined),
+                    ),
                     Padding(
                       padding: const EdgeInsets.only(bottom: 2),
                       child: ValueListenableBuilder<TextEditingValue>(
@@ -281,15 +481,79 @@ class _ChatThreadState extends State<ChatThread> {
           );
         }
         final message = messages[index];
+        final attachment = message.attachmentPath;
+        final mime = message.attachmentMimeType ?? '';
+        final body = attachment == null
+            ? null
+            : mime.startsWith('image/')
+            ? ClipRRect(
+                borderRadius: BorderRadius.circular(12),
+                child: Image.file(
+                  File(attachment),
+                  width: 220,
+                  height: 180,
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, _, _) =>
+                      Text(message.attachmentName ?? strings.attachmentError),
+                ),
+              )
+            : Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.insert_drive_file_outlined),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      message.attachmentName ?? strings.attachmentFile,
+                    ),
+                  ),
+                ],
+              );
         return MessageBubble(
           key: ValueKey(message.id),
           text: message.body,
           outgoing: true,
           time: message.time,
+          body: body,
         );
       },
     );
   }
+}
+
+class _LocalAttachmentAction extends StatelessWidget {
+  const _LocalAttachmentAction({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: 82,
+    child: InkWell(
+      onTap: () {
+        Navigator.pop(context);
+        onTap();
+      },
+      borderRadius: BorderRadius.circular(16),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            CircleAvatar(radius: 28, child: Icon(icon)),
+            const SizedBox(height: 8),
+            Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
+          ],
+        ),
+      ),
+    ),
+  );
 }
 
 class ChatAvatar extends StatelessWidget {

@@ -13,8 +13,35 @@ class SqliteChatStore implements ChatStore {
     final database = await databaseFactoryFfi.openDatabase(
       path,
       options: OpenDatabaseOptions(
-        version: 1,
+        version: 2,
         onConfigure: (db) => db.execute('PRAGMA foreign_keys = ON'),
+        onUpgrade: (db, oldVersion, newVersion) async {
+          if (oldVersion < 2) {
+            await db.execute('DROP INDEX IF EXISTS message_by_conversation');
+            await db.execute('ALTER TABLE message RENAME TO message_v1');
+            await db.execute('''
+              CREATE TABLE message (
+                id INTEGER PRIMARY KEY,
+                conversation_id INTEGER NOT NULL REFERENCES conversation(id),
+                body TEXT NOT NULL,
+                time_ms INTEGER NOT NULL,
+                attachment_path TEXT,
+                attachment_name TEXT,
+                attachment_mime TEXT,
+                attachment_size INTEGER
+              )
+            ''');
+            await db.execute('''
+              INSERT INTO message (id, conversation_id, body, time_ms)
+              SELECT id, conversation_id, body, time_ms FROM message_v1
+            ''');
+            await db.execute('DROP TABLE message_v1');
+            await db.execute('''
+              CREATE INDEX message_by_conversation
+                ON message (conversation_id, id DESC)
+            ''');
+          }
+        },
         onCreate: (db, _) async {
           await db.execute('''
             CREATE TABLE conversation (
@@ -26,8 +53,12 @@ class SqliteChatStore implements ChatStore {
             CREATE TABLE message (
               id INTEGER PRIMARY KEY,
               conversation_id INTEGER NOT NULL REFERENCES conversation(id),
-              body TEXT NOT NULL CHECK (length(body) > 0),
-              time_ms INTEGER NOT NULL
+              body TEXT NOT NULL,
+              time_ms INTEGER NOT NULL,
+              attachment_path TEXT,
+              attachment_name TEXT,
+              attachment_mime TEXT,
+              attachment_size INTEGER
             )
           ''');
           await db.execute('''
@@ -44,7 +75,9 @@ class SqliteChatStore implements ChatStore {
   @override
   Future<List<Conversation>> listConversations() async {
     final rows = await _database.rawQuery('''
-      SELECT c.id, c.title, m.id AS message_id, m.body, m.time_ms
+      SELECT c.id, c.title, m.id AS message_id, m.body, m.time_ms,
+             m.attachment_path, m.attachment_name, m.attachment_mime,
+             m.attachment_size
       FROM conversation AS c
       LEFT JOIN message AS m ON m.id = (
         SELECT id FROM message WHERE conversation_id = c.id
@@ -107,6 +140,40 @@ class SqliteChatStore implements ChatStore {
   }
 
   @override
+  Future<ChatMessage> appendAttachment(
+    int conversationId, {
+    required String body,
+    required String attachmentPath,
+    required String attachmentName,
+    required String attachmentMimeType,
+    required int attachmentSize,
+  }) async {
+    final cleanedBody = body.trim();
+    final time = DateTime.fromMillisecondsSinceEpoch(
+      DateTime.now().millisecondsSinceEpoch,
+      isUtc: true,
+    );
+    final id = await _database.insert('message', {
+      'conversation_id': conversationId,
+      'body': cleanedBody,
+      'time_ms': time.millisecondsSinceEpoch,
+      'attachment_path': attachmentPath,
+      'attachment_name': _nonBlank(attachmentName),
+      'attachment_mime': attachmentMimeType,
+      'attachment_size': attachmentSize,
+    });
+    return ChatMessage(
+      id: id,
+      body: cleanedBody,
+      time: time,
+      attachmentPath: attachmentPath,
+      attachmentName: attachmentName,
+      attachmentMimeType: attachmentMimeType,
+      attachmentSize: attachmentSize,
+    );
+  }
+
+  @override
   Future<void> close() => _database.close();
 
   static ChatMessage _message(Map<String, Object?> row, int id) => ChatMessage(
@@ -116,6 +183,10 @@ class SqliteChatStore implements ChatStore {
       row['time_ms'] as int,
       isUtc: true,
     ),
+    attachmentPath: row['attachment_path'] as String?,
+    attachmentName: row['attachment_name'] as String?,
+    attachmentMimeType: row['attachment_mime'] as String?,
+    attachmentSize: row['attachment_size'] as int?,
   );
 
   static String _nonBlank(String text) {

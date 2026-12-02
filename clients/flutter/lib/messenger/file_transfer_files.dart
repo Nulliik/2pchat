@@ -79,7 +79,10 @@ Future<ChosenFile?> chooseFile() async {
 Future<List<ChosenFile>> chooseFiles({String mimeType = '*/*'}) async {
   if (Platform.isAndroid) {
     try {
-      final files = await _android.invokeListMethod<Object?>('chooseFiles', {
+      final method = mimeType == 'image/*' || mimeType == 'video/*'
+          ? 'chooseMedia'
+          : 'chooseFiles';
+      final files = await _android.invokeListMethod<Object?>(method, {
         'mimeType': mimeType,
       });
       return [

@@ -54,4 +54,30 @@ void main() {
       'Own history',
     );
   });
+
+  test('persists attachments alongside text after reopening', () async {
+    final directory = await Directory.systemTemp.createTemp('2pchat-media-');
+    addTearDown(() => directory.delete(recursive: true));
+    final databasePath = path.join(directory.path, 'test.sqlite3');
+    final store = await SqliteChatStore.open(databasePath);
+    final chatId = (await store.listConversations()).single.id;
+    await store.appendAttachment(
+      chatId,
+      body: 'caption',
+      attachmentPath: '/private/local-attachments/photo.jpg',
+      attachmentName: 'photo.jpg',
+      attachmentMimeType: 'image/jpeg',
+      attachmentSize: 1234,
+    );
+    await store.close();
+
+    final reopened = await SqliteChatStore.open(databasePath);
+    addTearDown(reopened.close);
+    final message = (await reopened.readMessages(chatId)).messages.single;
+    expect(message.body, 'caption');
+    expect(message.hasAttachment, isTrue);
+    expect(message.attachmentName, 'photo.jpg');
+    expect(message.attachmentMimeType, 'image/jpeg');
+    expect(message.attachmentSize, 1234);
+  });
 }
