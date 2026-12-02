@@ -7,6 +7,7 @@ import '../l10n/app_localizations.dart';
 import '../profile/user_profile.dart';
 import 'file_transfer_files.dart';
 import 'messenger_hub.dart';
+import 'profile_avatar_crop.dart';
 
 /// A contact's or this user's picture, or initials without one.
 class ProfileAvatar extends StatelessWidget {
@@ -89,10 +90,19 @@ class _ProfileDialogState extends State<ProfileDialog> {
   }
 
   Future<void> _pick() async {
-    final file = await chooseFile();
+    final file = await chooseProfileImage();
     if (file == null) return;
     try {
-      final avatar = await shrinkAvatar(await File(file.path).readAsBytes());
+      final source = await File(file.path).readAsBytes();
+      if (!mounted) return;
+      final cropped = await Navigator.of(context).push<Uint8List>(
+        MaterialPageRoute(
+          fullscreenDialog: true,
+          builder: (_) => ProfileAvatarCropPage(bytes: source),
+        ),
+      );
+      if (cropped == null || !mounted) return;
+      final avatar = await shrinkAvatar(cropped);
       if (avatar == null) throw const FormatException('image');
       if (mounted) {
         setState(() => _profile = _profile.copyWith(avatar: () => avatar));
@@ -133,7 +143,8 @@ class _ProfileDialogState extends State<ProfileDialog> {
                   onPressed: _busy
                       ? null
                       : () => setState(
-                          () => _profile = _profile.copyWith(avatar: () => null),
+                          () =>
+                              _profile = _profile.copyWith(avatar: () => null),
                         ),
                   child: Text(strings.profilePictureRemove),
                 ),

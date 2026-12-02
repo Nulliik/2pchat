@@ -17,6 +17,7 @@ internal class AttachmentFiles(private val activity: Activity, messenger: Binary
     private var pending: MethodChannel.Result? = null
     private var copying = false
     private var several = false
+    private var mimeType = "*/*"
     private var saving: File? = null
 
     init {
@@ -25,10 +26,39 @@ internal class AttachmentFiles(private val activity: Activity, messenger: Binary
                 "choose" -> choose(result, copy = false)
                 // Large files: a private copy on the way in, a stream on the way out.
                 "chooseFile" -> choose(result, copy = true)
-                "chooseFiles" -> choose(result, copy = true, many = true)
+                "chooseImage" -> chooseImage(result)
+                "chooseFiles" -> {
+                    mimeType = call.argument<String>("mimeType") ?: "*/*"
+                    choose(result, copy = true, many = true)
+                }
                 "saveFile" -> save(call.argument<String>("path") ?: "", call.argument<String>("name") ?: "file", result)
                 else -> result.notImplemented()
             }
+        }
+    }
+
+    private fun chooseImage(result: MethodChannel.Result) {
+        if (pending != null) {
+            result.error("attachment", "A document is already being selected", null)
+            return
+        }
+        pending = result
+        copying = true
+        several = false
+        val intent = Intent(Intent.ACTION_GET_CONTENT).apply {
+            type = "image/*"
+            addCategory(Intent.CATEGORY_OPENABLE)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        try {
+            @Suppress("DEPRECATION")
+            activity.startActivityForResult(
+                Intent.createChooser(intent, "Choose profile picture"),
+                OPEN_ATTACHMENT,
+            )
+        } catch (_: RuntimeException) {
+            pending = null
+            result.error("attachment", "Could not open the photo picker", null)
         }
     }
 
@@ -40,10 +70,11 @@ internal class AttachmentFiles(private val activity: Activity, messenger: Binary
         pending = result
         copying = copy
         several = many
+        val selectedMimeType = mimeType
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            type = "*/*"
+            type = selectedMimeType
             putExtra(Intent.EXTRA_ALLOW_MULTIPLE, many)
         }
         try {

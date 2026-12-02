@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
@@ -55,10 +56,65 @@ class TwopchatApp extends StatefulWidget {
 
 class _TwopchatAppState extends State<TwopchatApp> {
   AppLock? _lock;
+  ThemeMode _themeMode = ThemeMode.system;
+  TwopchatAccent _accent = TwopchatAccent.mint;
+  bool _amoled = false;
+  bool _reduceMotion = false;
+  Locale? _locale;
 
   @override
   void initState() {
     super.initState();
+    unawaited(_loadPreferences());
+    _initLock();
+  }
+
+  Future<File> _preferencesFile() async {
+    final directory = await (widget.profile ?? const PreviewProfile())
+        .directory();
+    return File(path.join(directory.path, 'ui_preferences.json'));
+  }
+
+  Future<void> _loadPreferences() async {
+    try {
+      final file = await _preferencesFile();
+      if (!await file.exists()) return;
+      final data =
+          jsonDecode(await file.readAsString()) as Map<String, dynamic>;
+      if (!mounted) return;
+      setState(() {
+        _themeMode = ThemeMode.values.firstWhere(
+          (v) => v.name == data['themeMode'],
+          orElse: () => ThemeMode.system,
+        );
+        _accent = TwopchatAccent.values.firstWhere(
+          (v) => v.name == data['accent'],
+          orElse: () => TwopchatAccent.mint,
+        );
+        _amoled = data['amoled'] == true;
+        _reduceMotion = data['reduceMotion'] == true;
+        final language = data['language'] as String?;
+        _locale = language == null ? null : Locale(language);
+      });
+    } catch (_) {}
+  }
+
+  Future<void> _savePreferences() async {
+    try {
+      final file = await _preferencesFile();
+      await file.writeAsString(
+        jsonEncode({
+          'themeMode': _themeMode.name,
+          'accent': _accent.name,
+          'amoled': _amoled,
+          'reduceMotion': _reduceMotion,
+          'language': _locale?.languageCode,
+        }),
+      );
+    } catch (_) {}
+  }
+
+  void _initLock() {
     final profile = widget.profile;
     if (profile == null || !(Platform.isWindows || Platform.isAndroid)) return;
     final lock = _lock = AppLock(profile);
@@ -80,15 +136,41 @@ class _TwopchatAppState extends State<TwopchatApp> {
       ...GlobalMaterialLocalizations.delegates,
     ],
     supportedLocales: AppLocalizations.supportedLocales,
-    theme: twopchatTheme(Brightness.light),
-    darkTheme: twopchatTheme(Brightness.dark),
-    builder: (context, child) => _lock == null
-        ? child!
-        : LockGate(lock: _lock!, child: child!),
+    locale: _locale,
+    themeMode: _themeMode,
+    theme: twopchatTheme(Brightness.light, accent: _accent),
+    darkTheme: twopchatTheme(Brightness.dark, accent: _accent, amoled: _amoled),
+    builder: (context, child) =>
+        _lock == null ? child! : LockGate(lock: _lock!, child: child!),
     home: _OpenWorkspace(
       openStore: widget.openStore,
       profile: widget.profile,
       lock: _lock,
+      accent: _accent,
+      onAccentChanged: (value) => setState(() {
+        _accent = value;
+        unawaited(_savePreferences());
+      }),
+      themeMode: _themeMode,
+      onThemeModeChanged: (value) => setState(() {
+        _themeMode = value;
+        unawaited(_savePreferences());
+      }),
+      amoled: _amoled,
+      onAmoledChanged: (value) => setState(() {
+        _amoled = value;
+        unawaited(_savePreferences());
+      }),
+      locale: _locale ?? const Locale('en'),
+      onLocaleChanged: (value) => setState(() {
+        _locale = value;
+        unawaited(_savePreferences());
+      }),
+      reduceMotion: _reduceMotion,
+      onReduceMotionChanged: (value) => setState(() {
+        _reduceMotion = value;
+        unawaited(_savePreferences());
+      }),
     ),
   );
 }
@@ -98,11 +180,31 @@ class _OpenWorkspace extends StatefulWidget {
     required this.openStore,
     required this.profile,
     required this.lock,
+    required this.accent,
+    required this.onAccentChanged,
+    required this.themeMode,
+    required this.onThemeModeChanged,
+    required this.amoled,
+    required this.onAmoledChanged,
+    required this.locale,
+    required this.onLocaleChanged,
+    required this.reduceMotion,
+    required this.onReduceMotionChanged,
   });
 
   final Future<ChatStore> Function() openStore;
   final PreviewProfile? profile;
   final AppLock? lock;
+  final TwopchatAccent accent;
+  final ValueChanged<TwopchatAccent> onAccentChanged;
+  final ThemeMode themeMode;
+  final ValueChanged<ThemeMode> onThemeModeChanged;
+  final bool amoled;
+  final ValueChanged<bool> onAmoledChanged;
+  final Locale locale;
+  final ValueChanged<Locale> onLocaleChanged;
+  final bool reduceMotion;
+  final ValueChanged<bool> onReduceMotionChanged;
 
   @override
   State<_OpenWorkspace> createState() => _OpenWorkspaceState();
@@ -177,11 +279,7 @@ class _OpenWorkspaceState extends State<_OpenWorkspace> {
 
   @override
   void dispose() {
-    unawaited(
-      _opening
-          .then(_close)
-          .catchError((Object _) {}),
-    );
+    unawaited(_opening.then(_close).catchError((Object _) {}));
     super.dispose();
   }
 
@@ -200,6 +298,16 @@ class _OpenWorkspaceState extends State<_OpenWorkspace> {
           hubFailed: opened.hubFailed,
           onErase: widget.profile == null ? null : _erase,
           lock: widget.lock,
+          accent: widget.accent,
+          onAccentChanged: widget.onAccentChanged,
+          themeMode: widget.themeMode,
+          onThemeModeChanged: widget.onThemeModeChanged,
+          amoled: widget.amoled,
+          onAmoledChanged: widget.onAmoledChanged,
+          locale: widget.locale,
+          onLocaleChanged: widget.onLocaleChanged,
+          reduceMotion: widget.reduceMotion,
+          onReduceMotionChanged: widget.onReduceMotionChanged,
         );
       }
       final strings = AppLocalizations.of(context);

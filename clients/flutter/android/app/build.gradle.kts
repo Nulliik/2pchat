@@ -75,9 +75,12 @@ android {
 
     buildTypes {
         release {
-            // Without a key the APK stays unsigned: one signed for debugging could
-            // never be updated by the real one.
+            // Local sideloadable release builds use the Android debug key until
+            // a private release key is configured. Android cannot install an
+            // unsigned APK; replace this fallback with the release key before
+            // publishing so later updates use the same signing identity.
             signingConfig = signingConfigs.findByName("release")
+                ?: signingConfigs.getByName("debug")
         }
     }
 }

@@ -98,6 +98,8 @@ enum TwopchatAccent {
   final Color _lightBackground;
   final Color _amoledContainer;
   final Color _amoledRaisedSurface;
+
+  Color get color => _light.primary;
 }
 
 /// Builds shared component styles. AMOLED applies to dark brightness.

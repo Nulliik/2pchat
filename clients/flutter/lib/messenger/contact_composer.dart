@@ -5,6 +5,43 @@ import '../chat/composer_style.dart';
 import '../l10n/app_localizations.dart';
 import '../media/voice_composer.dart';
 
+class _AttachmentAction extends StatelessWidget {
+  const _AttachmentAction({
+    required this.width,
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
+  final double width;
+  final IconData icon;
+  final String label;
+  final VoidCallback? onTap;
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: width,
+    child: InkWell(
+      onTap: onTap == null
+          ? null
+          : () {
+              Navigator.pop(context);
+              onTap!();
+            },
+      borderRadius: BorderRadius.circular(16),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            CircleAvatar(radius: 28, child: Icon(icon)),
+            const SizedBox(height: 8),
+            Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
 class ContactComposer extends StatelessWidget {
   const ContactComposer({
     super.key,
@@ -18,6 +55,10 @@ class ContactComposer extends StatelessWidget {
     required this.onVoiceShort,
     this.onSticker,
     this.onAttach,
+    this.onCamera,
+    this.onGallery,
+    this.onVideo,
+    this.onFile,
     this.onPoll,
   });
 
@@ -31,9 +72,65 @@ class ContactComposer extends StatelessWidget {
   final VoidCallback onVoiceShort;
   final VoidCallback? onSticker;
   final VoidCallback? onAttach;
+  final VoidCallback? onCamera;
+  final VoidCallback? onGallery;
+  final VoidCallback? onVideo;
+  final VoidCallback? onFile;
 
   /// Shown in groups.
   final VoidCallback? onPoll;
+
+  Future<void> _showAttachmentOptions(
+    BuildContext context,
+    AppLocalizations strings,
+  ) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (context) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 8, 12, 20),
+          child: Wrap(
+            alignment: WrapAlignment.spaceAround,
+            runSpacing: 8,
+            children: [
+              _AttachmentAction(
+                width: 76,
+                icon: Icons.photo_library_outlined,
+                label: strings.attachmentGallery,
+                onTap: onGallery ?? onAttach,
+              ),
+              if (onCamera != null)
+                _AttachmentAction(
+                  width: 76,
+                  icon: Icons.photo_camera_outlined,
+                  label: strings.attachmentCamera,
+                  onTap: onCamera,
+                ),
+              _AttachmentAction(
+                width: 76,
+                icon: Icons.gif_box_outlined,
+                label: strings.attachmentGif,
+                onTap: onGallery ?? onAttach,
+              ),
+              _AttachmentAction(
+                width: 76,
+                icon: Icons.videocam_outlined,
+                label: strings.video,
+                onTap: onVideo ?? onAttach,
+              ),
+              _AttachmentAction(
+                width: 76,
+                icon: Icons.insert_drive_file_outlined,
+                label: strings.attachmentFile,
+                onTap: onFile ?? onAttach,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -62,8 +159,10 @@ class ContactComposer extends StatelessWidget {
                 IconButton(
                   key: const ValueKey('contact-attach'),
                   tooltip: strings.attachFile,
-                  onPressed: onAttach,
-                  icon: const Icon(Icons.attach_file_rounded),
+                  onPressed: onAttach == null
+                      ? null
+                      : () => _showAttachmentOptions(context, strings),
+                  icon: const Icon(Icons.add_circle_outline_rounded),
                 ),
                 if (onPoll != null && !hasText)
                   IconButton(

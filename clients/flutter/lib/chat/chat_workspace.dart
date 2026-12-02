@@ -15,10 +15,11 @@ import '../messenger/contact_chat_page.dart';
 import '../messenger/messenger_hub.dart';
 import '../messenger/pair_page.dart';
 import '../messenger/profile_dialog.dart';
-import '../messenger/settings_dialog.dart';
+import '../messenger/settings_page.dart';
 import '../peer/peer_message_store.dart';
 import '../peer/peer_notifications.dart';
 import '../profile/preview_profile.dart';
+import '../theme/twopchat_theme.dart';
 import '../update/update_page.dart';
 import 'chat_sidebar.dart';
 import 'chat_store.dart';
@@ -36,6 +37,16 @@ class ChatWorkspace extends StatefulWidget {
     this.hubFailed = false,
     this.onErase,
     this.lock,
+    this.accent = TwopchatAccent.mint,
+    this.onAccentChanged,
+    this.themeMode = ThemeMode.system,
+    this.onThemeModeChanged,
+    this.amoled = false,
+    this.onAmoledChanged,
+    this.locale = const Locale('en'),
+    this.onLocaleChanged,
+    this.reduceMotion = false,
+    this.onReduceMotionChanged,
   });
 
   final ChatStore store;
@@ -49,6 +60,16 @@ class ChatWorkspace extends StatefulWidget {
   /// Erases the profile after the user confirmed it.
   final VoidCallback? onErase;
   final AppLock? lock;
+  final TwopchatAccent accent;
+  final ValueChanged<TwopchatAccent>? onAccentChanged;
+  final ThemeMode themeMode;
+  final ValueChanged<ThemeMode>? onThemeModeChanged;
+  final bool amoled;
+  final ValueChanged<bool>? onAmoledChanged;
+  final Locale locale;
+  final ValueChanged<Locale>? onLocaleChanged;
+  final bool reduceMotion;
+  final ValueChanged<bool>? onReduceMotionChanged;
 
   /// Message notification settings; present together with [hub].
   final PeerNotifications? notifications;
@@ -67,6 +88,8 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
   PeerMessage? _openAt;
   String? _activeGroup;
   bool _showConversation = false;
+  bool _showSettings = false;
+  bool? _backgroundEnabled;
   bool _creating = false;
 
   @override
@@ -148,41 +171,15 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
   }
 
   Future<void> _settings() async {
-    final notifications = widget.notifications;
-    final erase = widget.onErase;
-    if (notifications == null && erase == null) return;
     final background = BackgroundMode.supported
         ? await BackgroundMode.enabled()
         : null;
     if (!mounted) return;
-    await showDialog<void>(
-      context: context,
-      builder: (_) => SettingsDialog(
-        notifications: notifications,
-        background: background,
-        onErase: erase == null
-            ? null
-            : () async {
-                await _preferences.prepareForErase();
-                if (mounted) erase();
-              },
-        onNetwork: widget.hub == null
-            ? null
-            : () => NetworkPage.open(context, widget.hub!),
-        updates: widget.hub?.updates.supported ?? false
-            ? widget.hub!.updates
-            : null,
-        onLock: widget.lock == null
-            ? null
-            : () => openLockSettings(context, widget.lock!),
-        onProfile: widget.hub == null
-            ? null
-            : () => showDialog<void>(
-                context: context,
-                builder: (_) => ProfileDialog(hub: widget.hub!),
-              ),
-      ),
-    );
+    setState(() {
+      _backgroundEnabled = background;
+      _showSettings = true;
+      _showConversation = false;
+    });
   }
 
   void _open(Conversation conversation) {
@@ -260,6 +257,8 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
               onUpdate: hub == null
                   ? null
                   : () => UpdatePage.open(context, hub.updates),
+              profileName: hub?.ownProfile.name ?? '',
+              profileAvatar: hub?.ownProfile.avatar,
               onNewGroup: groups?.on ?? false ? _newGroup : null,
               onOpen: _open,
               onFind: hub == null ? null : _pair,
@@ -276,67 +275,222 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
                   ? null
                   : _create,
             );
-            return PopScope(
-              canPop: wide || !showThread,
-              onPopInvokedWithResult: (didPop, _) {
-                if (!didPop && !wide && showThread) _showList();
-              },
-              child: Row(
-                children: [
-                  Offstage(
-                    offstage: !showList,
-                    child: TickerMode(
-                      enabled: showList,
-                      child: ExcludeFocus(
-                        excluding: !showList,
-                        child: SizedBox(
-                          width: wide ? 320 : constraints.maxWidth,
-                          child: sidebar,
+            final showSettings = !showThread && _showSettings;
+            final listWidth = wide ? 320.0 : constraints.maxWidth;
+            final settings = SettingsPage(
+              notifications: widget.notifications,
+              background: _backgroundEnabled,
+              onBack: () => setState(() => _showSettings = false),
+              profileName: hub?.ownProfile.name ?? '',
+              profileAvatar: hub?.ownProfile.avatar,
+              accent: widget.accent,
+              onAccentChanged: widget.onAccentChanged,
+              themeMode: widget.themeMode,
+              onThemeModeChanged: widget.onThemeModeChanged,
+              amoled: widget.amoled,
+              onAmoledChanged: widget.onAmoledChanged,
+              locale: widget.locale,
+              onLocaleChanged: widget.onLocaleChanged,
+              reduceMotion: widget.reduceMotion,
+              onReduceMotionChanged: widget.onReduceMotionChanged,
+              onErase: widget.onErase == null
+                  ? null
+                  : () async {
+                      await _preferences.prepareForErase();
+                      if (mounted) widget.onErase!();
+                    },
+              onNetwork: hub == null
+                  ? null
+                  : () => NetworkPage.open(context, hub),
+              updates: hub?.updates.supported ?? false ? hub!.updates : null,
+              onLock: widget.lock == null
+                  ? null
+                  : () => openLockSettings(context, widget.lock!),
+              onProfile: hub == null
+                  ? null
+                  : () => showDialog<void>(
+                      context: context,
+                      builder: (_) => ProfileDialog(hub: hub),
+                    ),
+            );
+            final mainContent = showSettings
+                ? settings
+                : Row(
+                    children: [
+                      if (showList) SizedBox(width: listWidth, child: sidebar),
+                      if (wide && showThread) const VerticalDivider(width: 1),
+                      if (showThread)
+                        Expanded(
+                          key: const ValueKey('conversation-pane'),
+                          child: peer != null
+                              ? ContactChatPage(
+                                  key: ValueKey(peer),
+                                  hub: hub!,
+                                  peer: peer,
+                                  openAt: _openAt,
+                                  preferences: _preferences,
+                                  onBack: onBack,
+                                )
+                              : group != null
+                              ? GroupPage(
+                                  key: ValueKey('group-page-$group'),
+                                  hub: hub!,
+                                  group: group,
+                                  preferences: _preferences,
+                                  onBack: onBack,
+                                  onOpenPeer: _openContact,
+                                  onOpenGroup: _openGroup,
+                                  onGone: () {
+                                    if (_activeGroup == group) {
+                                      setState(() {
+                                        _activeGroup = null;
+                                        _showConversation = false;
+                                      });
+                                    }
+                                  },
+                                )
+                              : ChatThread(
+                                  key: ValueKey(active!.id),
+                                  conversation: active,
+                                  model: _model,
+                                  preferences: _preferences,
+                                  onBack: onBack,
+                                ),
                         ),
-                      ),
-                    ),
-                  ),
-                  if (wide && showThread) const VerticalDivider(width: 1),
-                  if (showThread)
-                    Expanded(
-                      key: const ValueKey('conversation-pane'),
-                      child: peer != null
-                          ? ContactChatPage(
-                              key: ValueKey(peer),
-                              hub: hub!,
-                              peer: peer,
-                              openAt: _openAt,
-                              preferences: _preferences,
-                              onBack: onBack,
-                            )
-                          : group != null
-                          ? GroupPage(
-                              key: ValueKey('group-page-$group'),
-                              hub: hub!,
-                              group: group,
-                              preferences: _preferences,
-                              onBack: onBack,
-                              onOpenPeer: _openContact,
-                              onOpenGroup: _openGroup,
-                              onGone: () {
-                                if (_activeGroup == group) {
-                                  setState(() {
-                                    _activeGroup = null;
-                                    _showConversation = false;
-                                  });
-                                }
-                              },
-                            )
-                          : ChatThread(
-                              key: ValueKey(active!.id),
-                              conversation: active,
-                              model: _model,
-                              preferences: _preferences,
-                              onBack: onBack,
+                    ],
+                  );
+            return PopScope(
+              canPop: wide || (!showThread && !showSettings),
+              onPopInvokedWithResult: (didPop, _) {
+                if (!didPop && !wide) {
+                  if (_showSettings) {
+                    setState(() => _showSettings = false);
+                  } else if (showThread) {
+                    _showList();
+                  }
+                }
+              },
+              child: wide
+                  ? Row(
+                      children: [
+                        NavigationRail(
+                          selectedIndex: showSettings ? 2 : 0,
+                          onDestinationSelected: (index) {
+                            if (index == 1) {
+                              unawaited(_pair());
+                            } else {
+                              setState(() {
+                                _showSettings = index == 2;
+                                _showConversation = false;
+                              });
+                            }
+                          },
+                          labelType: NavigationRailLabelType.all,
+                          destinations: [
+                            NavigationRailDestination(
+                              icon: const Icon(
+                                Icons.chat_bubble_outline_rounded,
+                              ),
+                              selectedIcon: const Icon(Icons.chat_rounded),
+                              label: Text(AppLocalizations.of(context).chats),
                             ),
+                            NavigationRailDestination(
+                              icon: const Icon(Icons.people_outline_rounded),
+                              selectedIcon: const Icon(Icons.people_rounded),
+                              label: Text(
+                                AppLocalizations.of(context).findFriend,
+                              ),
+                            ),
+                            NavigationRailDestination(
+                              icon: const Icon(Icons.settings_outlined),
+                              selectedIcon: const Icon(Icons.settings_rounded),
+                              label: Text(
+                                AppLocalizations.of(context).settings,
+                              ),
+                            ),
+                          ],
+                        ),
+                        Expanded(
+                          child: AnimatedSwitcher(
+                            duration:
+                                widget.reduceMotion ||
+                                    MediaQuery.disableAnimationsOf(context)
+                                ? Duration.zero
+                                : const Duration(milliseconds: 220),
+                            switchInCurve: const Cubic(0.2, 0, 0, 1),
+                            transitionBuilder: (child, animation) =>
+                                FadeTransition(
+                                  opacity: animation,
+                                  child: SlideTransition(
+                                    position: Tween<Offset>(
+                                      begin: const Offset(0.015, 0),
+                                      end: Offset.zero,
+                                    ).animate(animation),
+                                    child: child,
+                                  ),
+                                ),
+                            child: KeyedSubtree(
+                              key: ValueKey(showSettings),
+                              child: mainContent,
+                            ),
+                          ),
+                        ),
+                      ],
+                    )
+                  : Column(
+                      children: [
+                        Expanded(
+                          child: AnimatedSwitcher(
+                            duration:
+                                widget.reduceMotion ||
+                                    MediaQuery.disableAnimationsOf(context)
+                                ? Duration.zero
+                                : const Duration(milliseconds: 220),
+                            switchInCurve: const Cubic(0.2, 0, 0, 1),
+                            transitionBuilder: (child, animation) =>
+                                FadeTransition(
+                                  opacity: animation,
+                                  child: SlideTransition(
+                                    position: Tween<Offset>(
+                                      begin: const Offset(0, 0.015),
+                                      end: Offset.zero,
+                                    ).animate(animation),
+                                    child: child,
+                                  ),
+                                ),
+                            child: KeyedSubtree(
+                              key: ValueKey(showSettings),
+                              child: mainContent,
+                            ),
+                          ),
+                        ),
+                        if (!showThread && !showSettings)
+                          NavigationBar(
+                            selectedIndex: 0,
+                            onDestinationSelected: (index) {
+                              if (index == 1) unawaited(_pair());
+                              if (index == 2) _settings();
+                            },
+                            destinations: [
+                              NavigationDestination(
+                                icon: const Icon(
+                                  Icons.chat_bubble_outline_rounded,
+                                ),
+                                selectedIcon: const Icon(Icons.chat_rounded),
+                                label: AppLocalizations.of(context).chats,
+                              ),
+                              NavigationDestination(
+                                icon: const Icon(Icons.people_outline_rounded),
+                                label: AppLocalizations.of(context).findFriend,
+                              ),
+                              NavigationDestination(
+                                icon: const Icon(Icons.settings_outlined),
+                                label: AppLocalizations.of(context).settings,
+                              ),
+                            ],
+                          ),
+                      ],
                     ),
-                ],
-              ),
             );
           },
         ),

@@ -247,7 +247,13 @@
   "lockNow": "Lock now",
   "lockOff": "Turn off the lock",
   "lockDelayMinutes": "After {minutes} min",
-  "@lockDelayMinutes": {"placeholders": {"minutes": {"type": "int"}}},
+  "@lockDelayMinutes": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
   "voice": "Voice message",
   "voiceRecord": "Record a voice message",
   "voiceDiscard": "Discard",
@@ -295,19 +301,61 @@
   "networkDhtHint": "Finds people without trackers, in the DHT of BitTorrent.",
   "networkNotSet": "Not set",
   "networkPeersUsed": "Nodes in use: {count}",
-  "@networkPeersUsed": {"placeholders": {"count": {"type": "int"}}},
+  "@networkPeersUsed": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "networkTrackersUsed": "Trackers in use: {count}",
-  "@networkTrackersUsed": {"placeholders": {"count": {"type": "int"}}},
+  "@networkTrackersUsed": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "networkDelay": "{count} ms",
-  "@networkDelay": {"placeholders": {"count": {"type": "int"}}},
+  "@networkDelay": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "videoOriginal": "Original",
   "videoTrim": "Edge of the part",
   "videoWhole": "Whole video, {length}",
-  "@videoWhole": {"placeholders": {"length": {"type": "String"}}},
+  "@videoWhole": {
+    "placeholders": {
+      "length": {
+        "type": "String"
+      }
+    }
+  },
   "videoPart": "{from} – {to}, {length} in all",
-  "@videoPart": {"placeholders": {"from": {"type": "String"}, "to": {"type": "String"}, "length": {"type": "String"}}},
+  "@videoPart": {
+    "placeholders": {
+      "from": {
+        "type": "String"
+      },
+      "to": {
+        "type": "String"
+      },
+      "length": {
+        "type": "String"
+      }
+    }
+  },
   "videoConverting": "Preparing the video… {percent}%",
-  "@videoConverting": {"placeholders": {"percent": {"type": "int"}}},
+  "@videoConverting": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
   "videoConvertError": "This video can’t be cut or compressed here. Try another quality or send the original.",
   "networkProxy": "SOCKS5 proxy",
   "networkProxyHint": "Direct connections outside the local network, HTTP trackers and Yggdrasil nodes go only through it. UDP trackers and the DHT are off then. Tor and the local network do not use it.",
@@ -331,7 +379,13 @@
   "traffic": "Data usage",
   "trafficToday": "Today",
   "trafficDays": "{count} days",
-  "@trafficDays": {"placeholders": {"count": {"type": "int"}}},
+  "@trafficDays": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "trafficAll": "All",
   "trafficByDay": "By day",
   "trafficByKind": "By purpose",
@@ -346,10 +400,22 @@
   "trafficFiles": "Other files",
   "trafficService": "Service data",
   "trafficItems": "{count, plural, =1{1 item} other{{count} items}}",
-  "@trafficItems": {"placeholders": {"count": {"type": "int"}}},
+  "@trafficItems": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "trafficEmpty": "Nothing was sent or received in this time.",
   "trafficSince": "Counted since {date}.",
-  "@trafficSince": {"placeholders": {"date": {"type": "String"}}},
+  "@trafficSince": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
   "trafficNote": "Connections to contacts are counted. Searches and the own traffic of Yggdrasil, VPN mode and Tor are not.",
   "trafficReset": "Reset statistics",
   "trafficResetHint": "All numbers start again from zero.",
@@ -374,11 +440,29 @@
   "contactRouteAutoHint": "The best allowed route: direct, then Yggdrasil, then Tor.",
   "contactRouteMeshHint": "The contact does not see your internet address.",
   "contactRouteOnly": "Only {route}",
-  "@contactRouteOnly": {"placeholders": {"route": {"type": "String"}}},
+  "@contactRouteOnly": {
+    "placeholders": {
+      "route": {
+        "type": "String"
+      }
+    }
+  },
   "contactRouteNow": "Connected now: {route}",
-  "@contactRouteNow": {"placeholders": {"route": {"type": "String"}}},
+  "@contactRouteNow": {
+    "placeholders": {
+      "route": {
+        "type": "String"
+      }
+    }
+  },
   "contactRouteMissing": "{route} is off: this contact cannot be reached",
-  "@contactRouteMissing": {"placeholders": {"route": {"type": "String"}}},
+  "@contactRouteMissing": {
+    "placeholders": {
+      "route": {
+        "type": "String"
+      }
+    }
+  },
   "contactRouteStrict": "No other route replaces the chosen one. The contact must have an address on it.",
   "networkModeMesh": "Yggdrasil only",
   "networkModeMeshHint": "Everything goes through Yggdrasil or not at all: no direct connections, no local network, no Tor. Contacts do not see your internet address; the nodes you connect to do.",
@@ -387,14 +471,32 @@
   "groupCopyFingerprint": "Copy the fingerprint",
   "groupAgain": "New group with the same people",
   "groupStrangers": "{count, plural, =1{1 member is not your contact and cannot be invited.} other{{count} members are not your contacts and cannot be invited.}}",
-  "@groupStrangers": {"placeholders": {"count": {"type": "int"}}},
+  "@groupStrangers": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "groupNotContact": "Not your contact. Below is what they sent in this group.",
   "networkNoLinks": "No nodes connected",
   "updates": "Updates",
   "updateVersion": "Version {version}",
-  "@updateVersion": {"placeholders": {"version": {"type": "String"}}},
+  "@updateVersion": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
   "updateFound": "Version {version} is available",
-  "@updateFound": {"placeholders": {"version": {"type": "String"}}},
+  "@updateFound": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
   "updateNone": "This is the latest version.",
   "updateAutomatic": "Look for updates",
   "updateAutomaticHint": "Once a day, on GitHub. GitHub sees your internet address, or that of Tor if direct connections are off.",
@@ -459,7 +561,16 @@
   "groupPrivacyHint": "Members see each other’s fingerprints and when messages are sent.",
   "groupInviteTitle": "Group invitation",
   "groupInviteFrom": "{name} invites you to “{title}”.",
-  "@groupInviteFrom": {"placeholders": {"name": {"type": "String"}, "title": {"type": "String"}}},
+  "@groupInviteFrom": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "title": {
+        "type": "String"
+      }
+    }
+  },
   "groupJoin": "Join",
   "groupDecline": "Decline",
   "groupJoining": "Waiting for the owner to let you in…",
@@ -506,40 +617,182 @@
   "groupPoll": "Poll",
   "groupPollQuestion": "Question",
   "groupPollOption": "Option {number}",
-  "@groupPollOption": {"placeholders": {"number": {"type": "int"}}},
+  "@groupPollOption": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
   "groupPollOpen": "Members see who voted for what.",
   "groupEditedBy": "edited by {name}",
-  "@groupEditedBy": {"placeholders": {"name": {"type": "String"}}},
+  "@groupEditedBy": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "groupDeleted": "Message deleted",
   "groupNoPosting": "You cannot write in this group.",
   "groupReadBy": "Read: {count}",
-  "@groupReadBy": {"placeholders": {"count": {"type": "int"}}},
+  "@groupReadBy": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "groupWhoRead": "Who has read it",
   "groupDownload": "Download",
   "groupActionError": "This could not be done.",
   "groupActionWaits": "The owner has been asked.",
   "groupTyping": "{names}: typing…",
-  "@groupTyping": {"placeholders": {"names": {"type": "String"}}},
+  "@groupTyping": {
+    "placeholders": {
+      "names": {
+        "type": "String"
+      }
+    }
+  },
   "groupLogInvited": "{by} invited {name}",
-  "@groupLogInvited": {"placeholders": {"by": {"type": "String"}, "name": {"type": "String"}}},
+  "@groupLogInvited": {
+    "placeholders": {
+      "by": {
+        "type": "String"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "groupLogJoined": "{name} joined",
-  "@groupLogJoined": {"placeholders": {"name": {"type": "String"}}},
+  "@groupLogJoined": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "groupLogRemoved": "{by} removed {name}",
-  "@groupLogRemoved": {"placeholders": {"by": {"type": "String"}, "name": {"type": "String"}}},
+  "@groupLogRemoved": {
+    "placeholders": {
+      "by": {
+        "type": "String"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "groupLogBanned": "{by} banned {name}",
-  "@groupLogBanned": {"placeholders": {"by": {"type": "String"}, "name": {"type": "String"}}},
+  "@groupLogBanned": {
+    "placeholders": {
+      "by": {
+        "type": "String"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "groupLogRole": "{by}: {name} is now {role}",
-  "@groupLogRole": {"placeholders": {"by": {"type": "String"}, "name": {"type": "String"}, "role": {"type": "String"}}},
+  "@groupLogRole": {
+    "placeholders": {
+      "by": {
+        "type": "String"
+      },
+      "name": {
+        "type": "String"
+      },
+      "role": {
+        "type": "String"
+      }
+    }
+  },
   "groupLogRestricted": "{by} changed the rights of {name}",
-  "@groupLogRestricted": {"placeholders": {"by": {"type": "String"}, "name": {"type": "String"}}},
+  "@groupLogRestricted": {
+    "placeholders": {
+      "by": {
+        "type": "String"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "groupLogUpdated": "{by} changed the group: {title}",
-  "@groupLogUpdated": {"placeholders": {"by": {"type": "String"}, "title": {"type": "String"}}},
+  "@groupLogUpdated": {
+    "placeholders": {
+      "by": {
+        "type": "String"
+      },
+      "title": {
+        "type": "String"
+      }
+    }
+  },
   "groupLogTransferred": "{by} made {name} the owner",
-  "@groupLogTransferred": {"placeholders": {"by": {"type": "String"}, "name": {"type": "String"}}},
+  "@groupLogTransferred": {
+    "placeholders": {
+      "by": {
+        "type": "String"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "groupMembers": "{count, plural, =1{1 member} other{{count} members}}",
-  "@groupMembers": {"placeholders": {"count": {"type": "int"}}},
+  "@groupMembers": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "groupWaiting": "{count, plural, =1{1 change waits for the owner} other{{count} changes wait for the owner}}",
-  "@groupWaiting": {"placeholders": {"count": {"type": "int"}}},
+  "@groupWaiting": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "groupVotes": "{count, plural, =1{1 vote} other{{count} votes}}",
-  "@groupVotes": {"placeholders": {"count": {"type": "int"}}}
+  "@groupVotes": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "appearance": "Appearance",
+  "themeModeTitle": "Theme",
+  "themeSystem": "System",
+  "themeLight": "Light",
+  "themeDark": "Dark",
+  "accentColorTitle": "Accent color",
+  "accentMint": "Mint",
+  "accentCerulean": "Cerulean",
+  "accentPurple": "Purple",
+  "accentAmber": "Amber",
+  "amoledMode": "AMOLED black",
+  "reduceMotion": "Reduce motion",
+  "language": "Language",
+  "languageEnglish": "English",
+  "languageRussian": "Русский",
+  "attachmentGallery": "Gallery",
+  "attachmentCamera": "Camera",
+  "attachmentGif": "GIF",
+  "attachmentFile": "File",
+  "pairShareTitle": "Share your invite",
+  "pairShareHint": "Send your invite to the person you want to add. They need to share theirs with you too.",
+  "pairConnectTitle": "Connect to a contact",
+  "pairConnectHint": "Paste the invite and address they sent you, then verify their fingerprint.",
+  "pairRouteTitle": "Connection method",
+  "pairShowAdvanced": "Show advanced options",
+  "pairHideAdvanced": "Hide advanced options",
+  "profileCropTitle": "Crop profile photo",
+  "profileCropDone": "Done"
 }

@@ -23,6 +23,32 @@ class ChosenFile {
   }
 }
 
+Future<ChosenFile?> chooseProfileImage() async {
+  if (Platform.isAndroid) {
+    try {
+      final file = await _android.invokeMapMethod<String, Object?>(
+        'chooseImage',
+      );
+      if (file == null) return null;
+      return ChosenFile(
+        file['path'] as String,
+        file['name'] as String,
+        temporary: true,
+      );
+    } on PlatformException catch (error) {
+      throw PeerFailure(error.code);
+    }
+  }
+  final file = await FilePicker.pickFile(type: FileType.image);
+  if (file == null) return null;
+  final source = file.path;
+  final size = await file.length();
+  if (source == null || size == null || size < 1 || size > maxFileBytes) {
+    throw const PeerFailure('attachmentSize');
+  }
+  return ChosenFile(source, file.name, temporary: false);
+}
+
 Future<ChosenFile?> chooseFile() async {
   if (Platform.isAndroid) {
     try {
@@ -50,10 +76,12 @@ Future<ChosenFile?> chooseFile() async {
 }
 
 /// Several files to send; empty if cancelled.
-Future<List<ChosenFile>> chooseFiles() async {
+Future<List<ChosenFile>> chooseFiles({String mimeType = '*/*'}) async {
   if (Platform.isAndroid) {
     try {
-      final files = await _android.invokeListMethod<Object?>('chooseFiles');
+      final files = await _android.invokeListMethod<Object?>('chooseFiles', {
+        'mimeType': mimeType,
+      });
       return [
         for (final file in (files ?? const []).cast<Map<Object?, Object?>>())
           ChosenFile(
@@ -67,7 +95,14 @@ Future<List<ChosenFile>> chooseFiles() async {
     }
   }
   final chosen = <ChosenFile>[];
-  for (final file in (await FilePicker.pickFiles()).take(30)) {
+  final result = await FilePicker.pickFiles(
+    type: switch (mimeType) {
+      'image/*' => FileType.image,
+      'video/*' => FileType.video,
+      _ => FileType.any,
+    },
+  );
+  for (final file in result.take(30)) {
     final size = await file.length();
     final source = file.path;
     if (size == null || size < 1 || size > maxFileBytes || source == null) {

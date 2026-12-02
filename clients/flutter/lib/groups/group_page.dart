@@ -313,16 +313,15 @@ class _GroupPageState extends State<GroupPage> {
     await _follow(result);
   }
 
-  Future<void> _openPerson(String fingerprint, String name) async =>
-      _follow(
-        await showGroupPerson(
-          context,
-          hub: widget.hub,
-          group: widget.group,
-          fingerprint: fingerprint,
-          name: name,
-        ),
-      );
+  Future<void> _openPerson(String fingerprint, String name) async => _follow(
+    await showGroupPerson(
+      context,
+      hub: widget.hub,
+      group: widget.group,
+      fingerprint: fingerprint,
+      name: name,
+    ),
+  );
 
   Future<void> _follow(GroupDetailsResult? result) async {
     if (!mounted) return;
@@ -417,8 +416,8 @@ class _GroupPageState extends State<GroupPage> {
     'name': '${path.basenameWithoutExtension(name)}.jpg',
   };
 
-  Future<void> _attach() async {
-    final sources = await chooseFiles();
+  Future<void> _attach({String mimeType = '*/*'}) async {
+    final sources = await chooseFiles(mimeType: mimeType);
     try {
       if (sources.isEmpty || !mounted) return;
       if (sources.length == 1) {
@@ -979,6 +978,13 @@ class _GroupPageState extends State<GroupPage> {
           onVoiceShort: () => _notice(strings.voiceShort),
           onSticker: _busy || !details.canMedia ? null : () => _file(_sticker),
           onAttach: _busy || !details.canMedia ? null : () => _file(_attach),
+          onGallery: _busy || !details.canMedia
+              ? null
+              : () => _file(() => _attach(mimeType: 'image/*')),
+          onVideo: _busy || !details.canMedia
+              ? null
+              : () => _file(() => _attach(mimeType: 'video/*')),
+          onFile: _busy || !details.canMedia ? null : () => _file(_attach),
           onPoll: _poll,
         ),
       ],

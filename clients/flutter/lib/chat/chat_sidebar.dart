@@ -41,6 +41,8 @@ class ConversationList extends StatefulWidget {
     this.onSettings,
     this.updates,
     this.onUpdate,
+    this.profileName = '',
+    this.profileAvatar,
   });
 
   final ChatViewModel model;
@@ -61,6 +63,8 @@ class ConversationList extends StatefulWidget {
   final VoidCallback? onSettings;
   final UpdateService? updates;
   final VoidCallback? onUpdate;
+  final String profileName;
+  final Uint8List? profileAvatar;
 
   @override
   State<ConversationList> createState() => _ConversationListState();
@@ -349,14 +353,36 @@ class _ConversationListState extends State<ConversationList> {
               padding: const EdgeInsets.symmetric(horizontal: 8),
               child: Row(
                 children: [
-                  Expanded(
-                    child: Text(
-                      '2PChat',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.titleLarge?.copyWith(
-                        fontWeight: FontWeight.w700,
+                  if (!widget.wide && widget.onSettings != null)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 12),
+                      child: ProfileAvatar(
+                        name: widget.profileName,
+                        avatar: widget.profileAvatar,
+                        radius: 24,
                       ),
+                    ),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          '2PChat',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.titleLarge?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        if (!widget.wide)
+                          Text(
+                            strings.chats,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: colors.onSurfaceVariant,
+                            ),
+                          ),
+                      ],
                     ),
                   ),
                   IconButton(
@@ -368,12 +394,6 @@ class _ConversationListState extends State<ConversationList> {
                       _searching ? Icons.close_rounded : Icons.search_rounded,
                     ),
                   ),
-                  if (widget.onSettings case final open?)
-                    IconButton(
-                      tooltip: strings.settings,
-                      onPressed: open,
-                      icon: const Icon(Icons.settings_outlined),
-                    ),
                   if (widget.onNewGroup case final create?)
                     IconButton(
                       key: const ValueKey('new-group'),
@@ -387,6 +407,12 @@ class _ConversationListState extends State<ConversationList> {
                     onPressed: widget.onCreate,
                     icon: const Icon(Icons.edit_square),
                   ),
+                  if (!widget.wide && widget.onSettings != null)
+                    IconButton(
+                      tooltip: strings.settings,
+                      onPressed: widget.onSettings,
+                      icon: const Icon(Icons.settings_outlined),
+                    ),
                 ],
               ),
             ),
@@ -411,7 +437,9 @@ class _ConversationListState extends State<ConversationList> {
                     : ListTile(
                         key: const ValueKey('update-found'),
                         leading: const Icon(Icons.system_update_alt_rounded),
-                        title: Text(strings.updateFound(updates.found!.version)),
+                        title: Text(
+                          strings.updateFound(updates.found!.version),
+                        ),
                         onTap: widget.onUpdate,
                       ),
               ),

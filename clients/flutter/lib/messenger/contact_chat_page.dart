@@ -175,8 +175,8 @@ class _ContactChatPageState extends State<ContactChatPage> {
     }
   }
 
-  Future<void> _attach() async {
-    final sources = await chooseFiles();
+  Future<void> _attach({String mimeType = '*/*'}) async {
+    final sources = await chooseFiles(mimeType: mimeType);
     try {
       if (sources.length == 1) {
         final source = sources.single;
@@ -321,11 +321,7 @@ class _ContactChatPageState extends State<ContactChatPage> {
     if (choice.builtin case final builtin?) {
       await widget.hub.sendBuiltinSticker(widget.peer, builtin);
     } else {
-      await widget.hub.sendSticker(
-        widget.peer,
-        choice.pack!,
-        choice.sticker!,
-      );
+      await widget.hub.sendSticker(widget.peer, choice.pack!, choice.sticker!);
     }
   }
 
@@ -443,8 +439,7 @@ class _ContactChatPageState extends State<ContactChatPage> {
     return PeerAttachmentTile(
       file: file,
       outgoing: outgoing,
-      online:
-          widget.hub.thread(widget.peer)?.presence == PeerPresence.online,
+      online: widget.hub.thread(widget.peer)?.presence == PeerPresence.online,
       busy: _fileBusy,
       onAccept: () => _file(() => files.accept(file.id)),
       onCancel: () => _file(() => files.cancel(file.id)),
@@ -997,6 +992,17 @@ class _ContactChatPageState extends State<ContactChatPage> {
                                   ? null
                                   : () => _file(_sticker),
                               onAttach: _fileBusy ? null : () => _file(_attach),
+                              onGallery: _fileBusy
+                                  ? null
+                                  : () => _file(
+                                      () => _attach(mimeType: 'image/*'),
+                                    ),
+                              onVideo: _fileBusy
+                                  ? null
+                                  : () => _file(
+                                      () => _attach(mimeType: 'video/*'),
+                                    ),
+                              onFile: _fileBusy ? null : () => _file(_attach),
                             ),
                           ],
                         ),
