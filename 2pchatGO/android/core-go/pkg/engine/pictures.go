@@ -48,6 +48,10 @@ func EncodePicture(data []byte, format string) ([]byte, error) {
 				return out, err
 			}
 		}
+	case FormatPreview:
+		return encodePreview(cfg.Width, cfg.Height, func(quality int) ([]byte, error) {
+			return encodeJPEG(img, quality)
+		})
 	case FormatSticker:
 		if cfg.Width <= maxStickerSide && cfg.Height <= maxStickerSide {
 			if out := encodeWebP(img); validSticker(out) {

@@ -6,10 +6,13 @@ import 'package:path/path.dart' as path;
 
 import '../l10n/app_localizations.dart';
 import '../messenger/messenger_hub.dart';
+import '../network/network_settings.dart';
+import '../peer/peer_routes.dart';
 import '../profile/preview_profile.dart';
 
 /// The introduction of a new profile: what the application is, where the key
-/// lives, the name, and whether others may find this device by its address.
+/// lives, the name, the ways to connect, and whether others may find this
+/// device by its address.
 class OnboardingPage extends StatefulWidget {
   const OnboardingPage({super.key, required this.hub, required this.onDone});
 
@@ -32,14 +35,25 @@ class OnboardingPage extends StatefulWidget {
 }
 
 class _OnboardingPageState extends State<OnboardingPage> {
-  static const _pages = 4;
+  static const _pages = 5;
   static const _namePage = 2;
+  static const _routesPage = 3;
 
   final _pager = PageController();
   late final _name = TextEditingController(text: widget.hub.ownProfile.name);
   int _page = 0;
   bool _discoverable = true;
   bool _busy = false;
+  late bool _direct = widget.hub.network.mode.allows(PeerRoute.direct);
+  late bool _mesh = _on(PeerRoute.yggdrasil, true);
+  late bool _tor = _on(PeerRoute.tor, false);
+
+  /// Whether [route] runs; [fresh] if it does not run yet but nothing stops it.
+  bool _on(PeerRoute route, bool fresh) =>
+      widget.hub.routeStatus(route) != null ||
+      fresh && widget.hub.network.mode.allows(route);
+
+  bool get _anyRoute => _direct || _mesh || _tor;
 
   @override
   void dispose() {
@@ -51,6 +65,8 @@ class _OnboardingPageState extends State<OnboardingPage> {
   Future<void> _go(int page) async {
     FocusScope.of(context).unfocus();
     if (_page == _namePage && page > _page) await _saveName();
+    // Yggdrasil starts while the rest is read.
+    if (_page <= _routesPage && page > _routesPage) await _applyRoutes();
     if (!mounted) return;
     setState(() => _page = page);
     final reduce = MediaQuery.disableAnimationsOf(context);
@@ -76,10 +92,34 @@ class _OnboardingPageState extends State<OnboardingPage> {
     }
   }
 
+  /// Allows direct connections or not, and starts or stops Yggdrasil and Tor
+  /// as chosen. Starting goes on in the background.
+  Future<void> _applyRoutes() async {
+    final hub = widget.hub;
+    try {
+      final mode = _direct ? NetworkMode.any : NetworkMode.overlays;
+      if (hub.network.mode != mode) await hub.setNetworkMode(mode);
+      for (final (route, on) in [
+        (PeerRoute.yggdrasil, _mesh),
+        (PeerRoute.tor, _tor),
+      ]) {
+        final running = hub.routeStatus(route) != null;
+        if (on && !running) {
+          unawaited(hub.startRoute(route).catchError((Object _) {}));
+        } else if (!on && running) {
+          await hub.stopRoute(route);
+        }
+      }
+    } catch (_) {
+      // The network settings can change them later.
+    }
+  }
+
   Future<void> _finish() async {
     setState(() => _busy = true);
     try {
       await _saveName();
+      await _applyRoutes();
       await widget.hub.setDiscoverable(_discoverable);
       await OnboardingPage.markDone(widget.hub.profile);
     } catch (_) {
@@ -144,6 +184,44 @@ class _OnboardingPageState extends State<OnboardingPage> {
                           ),
                         ),
                         _Step(
+                          icon: Icons.lan_outlined,
+                          title: strings.onboardingRoutesTitle,
+                          text: strings.onboardingRoutesText,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              _route(
+                                'direct',
+                                strings.onboardingRouteDirect,
+                                strings.onboardingRouteDirectHint,
+                                _direct,
+                                (on) => _direct = on,
+                              ),
+                              _route(
+                                'mesh',
+                                'Yggdrasil',
+                                strings.onboardingRouteMeshHint,
+                                _mesh,
+                                (on) => _mesh = on,
+                              ),
+                              _route(
+                                'tor',
+                                'Tor',
+                                strings.onboardingRouteTorHint,
+                                _tor,
+                                (on) => _tor = on,
+                              ),
+                              if (!_anyRoute)
+                                Text(
+                                  strings.onboardingRoutesNone,
+                                  style: TextStyle(
+                                    color: theme.colorScheme.error,
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                        _Step(
                           icon: Icons.person_search_rounded,
                           title: strings.onboardingFindTitle,
                           text: strings.onboardingFindText,
@@ -197,7 +275,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
                       const SizedBox(width: 8),
                       FilledButton(
                         key: const ValueKey('onboarding-next'),
-                        onPressed: _busy
+                        onPressed: _busy || _page == _routesPage && !_anyRoute
                             ? null
                             : last
                             ? _finish
@@ -218,6 +296,21 @@ class _OnboardingPageState extends State<OnboardingPage> {
       ),
     );
   }
+
+  Widget _route(
+    String key,
+    String title,
+    String hint,
+    bool value,
+    void Function(bool on) set,
+  ) => SwitchListTile(
+    key: ValueKey('onboarding-route-$key'),
+    contentPadding: EdgeInsets.zero,
+    title: Text(title),
+    subtitle: Text(hint),
+    value: value,
+    onChanged: (on) => setState(() => set(on)),
+  );
 
   String? _address() {
     final name = _name.text.trim();

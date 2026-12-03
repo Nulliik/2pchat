@@ -409,6 +409,15 @@ func engineDispatch(req engineRequest) engineResponse {
 			return engineResponse{Error: errorCode(err)}
 		}
 		return engineResponse{Data: data}
+	case "filePreviewSet":
+		defer crypto.Zeroize(req.Data)
+		err = e.SetFilePreview(req.Meta, req.Data)
+	case "filePreview":
+		data, err := e.FilePreview(engine.StoredFile{Peer: req.Peer, Outgoing: req.Outgoing, Meta: req.Meta})
+		if err != nil {
+			return engineResponse{Error: errorCode(err)}
+		}
+		return engineResponse{Data: data}
 	case "fileDelete":
 		err = e.DeleteFile(engine.StoredFile{Peer: req.Peer, Outgoing: req.Outgoing, Meta: req.Meta})
 	case "attachment":

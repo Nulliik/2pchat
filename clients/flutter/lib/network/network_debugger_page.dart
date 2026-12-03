@@ -74,6 +74,9 @@ class _NetworkDebuggerPageState extends State<NetworkDebuggerPage> {
         '${peerRouteLabel(AppLocalizations.of(context), route)}: ${_stateName(state)}',
       );
     }
+    for (final line in widget.hub.contactDiagnostics()) {
+      _log(line);
+    }
     for (final (host, port) in _targets) {
       final clock = Stopwatch()..start();
       try {

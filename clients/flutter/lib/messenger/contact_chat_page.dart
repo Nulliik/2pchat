@@ -731,6 +731,10 @@ class _ContactChatPageState extends State<ContactChatPage> {
       picture: MessengerHub.isPicture(file)
           ? () => widget.hub.picture(widget.peer, message)
           : null,
+      preview: message.outgoing
+          ? null
+          : () =>
+                widget.hub.previews.of(widget.peer, file.meta, outgoing: false),
       outgoing: message.outgoing,
       online: thread?.presence == PeerPresence.online,
       progress: widget.hub.fileProgress(widget.peer, message.id),

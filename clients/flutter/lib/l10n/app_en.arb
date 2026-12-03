@@ -854,5 +854,16 @@
   "onboardingNext": "Next",
   "onboardingBack": "Back",
   "onboardingStart": "Start",
-  "onboardingSkip": "Skip"
+  "onboardingSkip": "Skip",
+  "onboardingRoutesTitle": "How to connect",
+  "onboardingRoutesText": "Turn on the ways to connect now; the network settings can change them later. A friend finds you by your address over any of them that you both have on, except Tor.",
+  "onboardingRouteDirect": "Directly over the internet",
+  "onboardingRouteDirectHint": "The fastest. Contacts and trackers see your IP address. Behind a carrier NAT or a VPN, others may not reach you.",
+  "onboardingRouteMeshHint": "An encrypted network over the internet that works behind NAT and VPNs. The Yggdrasil nodes you connect to see your IP address.",
+  "onboardingRouteTorHint": "Hides your IP address but is slower. It is not used to search by address: friends reach you over it with an invitation.",
+  "onboardingRoutesNone": "Turn on at least one way.",
+  "searchAddressTrying": "Searching over {route}…",
+  "@searchAddressTrying": {"placeholders": {"route": {"type": "String"}}},
+  "searchAddressWaiting": "Waiting for {route} to start…",
+  "@searchAddressWaiting": {"placeholders": {"route": {"type": "String"}}}
 }

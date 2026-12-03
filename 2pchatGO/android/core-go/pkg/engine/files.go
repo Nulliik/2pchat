@@ -252,6 +252,13 @@ func (e *Engine) ForwardFile(f StoredFile, name, id string) (string, error) {
 	raw, err := e.sealFile(pr, ref.FileSize, FileLabel{Name: name, Caption: ref.Caption, Emoji: ref.Emoji}, id)
 	_ = pr.Close()
 	<-done
+	if err == nil {
+		if preview, loadErr := e.loadPreview(ref); loadErr == nil {
+			if copied, refErr := outgoingRef(raw); refErr == nil {
+				_ = e.storePreview(copied, preview)
+			}
+		}
+	}
 	return raw, err
 }
 
@@ -455,6 +462,7 @@ func (e *Engine) DeleteFile(f StoredFile) error {
 func (e *Engine) removeStore(meta fileRef) {
 	_ = os.Remove(e.filePath(meta, ".enc"))
 	_ = os.Remove(e.filePath(meta, ".mask"))
+	_ = os.Remove(e.filePath(meta, previewSuffix))
 }
 
 func (e *Engine) dropInboundLocked(key string) {
@@ -508,6 +516,10 @@ func (e *Engine) SendFile(fingerprint, raw string) error {
 		return ErrFile
 	}
 	fields["type"], fields["consent"] = string(session.TypeFileMeta), !kotlin
+	// The Kotlin client shows no preview.
+	if preview := e.encodedPreview(meta); preview != "" && !kotlin {
+		fields[previewField] = preview
+	}
 	if err := e.sendOn(fingerprint, s, fields); err != nil {
 		e.endOutbound(out)
 		return err
@@ -806,7 +818,14 @@ func (e *Engine) receiveFileMeta(p *peer, msg map[string]any) {
 		return
 	}
 	consent, _ := msg["consent"].(bool)
-	encoded, err := json.Marshal(msg)
+	// The preview is no part of the metadata, which it would make too long.
+	fields := make(map[string]any, len(msg))
+	for key, value := range msg {
+		if key != previewField {
+			fields[key] = value
+		}
+	}
+	encoded, err := json.Marshal(fields)
 	if err != nil {
 		return
 	}
@@ -819,6 +838,7 @@ func (e *Engine) receiveFileMeta(p *peer, msg map[string]any) {
 	if err != nil {
 		return
 	}
+	e.receivePreview(newRef(meta, p.fingerprint, false), msg)
 	state := "consent"
 	if !consent {
 		state = "auto"

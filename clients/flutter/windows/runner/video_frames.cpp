@@ -20,6 +20,44 @@ constexpr DWORD kVideo =
     static_cast<DWORD>(MF_SOURCE_READER_FIRST_VIDEO_STREAM);
 constexpr UINT32 kMaxPixels = 4096u * 4096u;
 
+// The shown part of a decoded picture of width x height. Decoders pad pictures
+// to whole blocks, as 40x24 to 48x32, and leave noise in the padding.
+struct Aperture {
+  UINT32 left = 0, top = 0, width = 0, height = 0;
+};
+
+bool ReadAperture(IMFMediaType* type, const GUID& key, UINT32 width,
+                  UINT32 height, Aperture* aperture) {
+  MFVideoArea area{};
+  UINT32 size = 0;
+  if (!type ||
+      FAILED(type->GetBlob(key, reinterpret_cast<UINT8*>(&area), sizeof(area),
+                           &size)) ||
+      size != sizeof(area) || area.OffsetX.value < 0 ||
+      area.OffsetY.value < 0 || area.Area.cx <= 0 || area.Area.cy <= 0) {
+    return false;
+  }
+  const auto left = static_cast<UINT32>(area.OffsetX.value);
+  const auto top = static_cast<UINT32>(area.OffsetY.value);
+  const auto shown_width = static_cast<UINT32>(area.Area.cx);
+  const auto shown_height = static_cast<UINT32>(area.Area.cy);
+  if (left >= width || top >= height || shown_width > width - left ||
+      shown_height > height - top) {
+    return false;
+  }
+  *aperture = {left, top, shown_width, shown_height};
+  return true;
+}
+
+Aperture ShownPart(IMFMediaType* type, UINT32 width, UINT32 height) {
+  Aperture aperture{0, 0, width, height};
+  if (!ReadAperture(type, MF_MT_MINIMUM_DISPLAY_APERTURE, width, height,
+                    &aperture)) {
+    ReadAperture(type, MF_MT_GEOMETRIC_APERTURE, width, height, &aperture);
+  }
+  return aperture;
+}
+
 const flutter::EncodableValue* Find(const flutter::EncodableValue* arguments,
                                     const char* key) {
   const auto* map =
@@ -163,13 +201,14 @@ flutter::EncodableValue VideoFrames::Next(int64_t at_millis, bool seek) {
       FAILED(buffer->Lock(&data, nullptr, &length))) {
     return flutter::EncodableValue();
   }
+  const Aperture shown = ShownPart(type.Get(), width, height);
   const size_t step = static_cast<size_t>(std::abs(stride));
   std::vector<uint8_t> out;
   UINT32 out_width = 0, out_height = 0;
   if (step >= static_cast<size_t>(width) * 4 && step * height <= length) {
     const bool turned = rotation_ == 90 || rotation_ == 270;
-    const UINT32 shown_width = turned ? height : width;
-    const UINT32 shown_height = turned ? width : height;
+    const UINT32 shown_width = turned ? shown.height : shown.width;
+    const UINT32 shown_height = turned ? shown.width : shown.height;
     const double scale =
         std::min(1.0, static_cast<double>(side_) /
                           std::max(shown_width, shown_height));
@@ -189,14 +228,16 @@ flutter::EncodableValue VideoFrames::Next(int64_t at_millis, bool seek) {
             UINT32 sx = u, sy = v;
             if (rotation_ == 90) {
               sx = v;
-              sy = height - 1 - u;
+              sy = shown.height - 1 - u;
             } else if (rotation_ == 180) {
-              sx = width - 1 - u;
-              sy = height - 1 - v;
+              sx = shown.width - 1 - u;
+              sy = shown.height - 1 - v;
             } else if (rotation_ == 270) {
-              sx = width - 1 - v;
+              sx = shown.width - 1 - v;
               sy = u;
             }
+            sx += shown.left;
+            sy += shown.top;
             const size_t row = stride < 0 ? height - 1 - sy : sy;
             const BYTE* pixel = data + row * step + static_cast<size_t>(sx) * 4;
             sums[0] += pixel[2];

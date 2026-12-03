@@ -14,6 +14,7 @@ import '../peer/peer_attachment.dart';
 import '../peer/peer_message_store.dart';
 import '../peer/peer_routes.dart';
 import '../peer/windows/windows_routes.dart';
+import '../media/file_previews.dart';
 import '../media/media_files.dart';
 import '../media/voice.dart';
 import '../network/local_addresses.dart';
@@ -651,6 +652,18 @@ class MessengerHub extends ChangeNotifier {
 
   /// Re-reads the address book and hands it to the engine. In order: an older
   /// list must not take back what the user chose meanwhile.
+  /// For each contact, the saved route and addresses and what the engine knows
+  /// now: what the network debugger shows when a contact stays offline.
+  List<String> contactDiagnostics() => [
+    for (final record in _records)
+      if (engine.peer(record.fingerprint) case final peer)
+        '${record.name}: saved ${record.route}'
+            '${record.only.isEmpty ? '' : ' only ${record.only}'}'
+            ' [${record.endpoints.join(', ')}]; engine'
+            ' ${peer?.presence.name ?? 'unknown'} ${peer?.route?.name ?? '-'}'
+            ' [${peer?.endpoints.join(', ') ?? ''}]',
+  ];
+
   Future<void> reloadContacts() =>
       _reload = _reload.catchError((Object _) {}).then((_) => _readContacts());
 
@@ -818,6 +831,7 @@ class MessengerHub extends ChangeNotifier {
   late final stickers = StickerPacks(profile, engine);
   late final voice = VoicePlayback(engine);
   late final posters = VideoPosters(engine);
+  late final previews = FilePreviews(engine);
   late final network = NetworkSettings(profile);
   late final updates = UpdateService(this);
   late final traffic = TrafficUsage(profile, engine);
@@ -1145,6 +1159,8 @@ class MessengerHub extends ChangeNotifier {
   }) async {
     id ??= PeerMessageStore.newId();
     final meta = await prepare(id);
+    // Before the file is queued: the offer carries it.
+    await previews.make(peer, meta);
     try {
       await store.enqueueFile(peer, id, meta);
     } catch (_) {

@@ -17,6 +17,7 @@ class FileMessage extends StatelessWidget {
     required this.onCancel,
     required this.onSave,
     this.picture,
+    this.preview,
     this.onInstall,
     this.media,
     this.compact = false,
@@ -41,6 +42,10 @@ class FileMessage extends StatelessWidget {
 
   /// Loads the picture to show, for files that may be one.
   final Future<Uint8List?> Function()? picture;
+
+  /// Loads the sender's preview, shown while the file is offered or arriving;
+  /// the progress is then drawn on it.
+  final Future<Uint8List?> Function()? preview;
 
   @override
   Widget build(BuildContext context) {
@@ -68,6 +73,16 @@ class FileMessage extends StatelessWidget {
           ),
         if (picture case final load?)
           _Picture(key: ValueKey(file.meta), load: load),
+        if (preview case final load?
+            when file.state == FileState.offered || running)
+          _Preview(
+            key: ValueKey('preview ${file.meta}'),
+            load: load,
+            progress: running ? progress : null,
+            receiving: running,
+            label: status,
+            onAccept: online ? onAccept : null,
+          ),
         if (!compact)
         Row(
           mainAxisSize: MainAxisSize.min,
@@ -96,7 +111,7 @@ class FileMessage extends StatelessWidget {
           const SizedBox(height: 6),
           Text(file.label, style: theme.textTheme.bodyLarge),
         ],
-        if (running) ...[
+        if (running && preview == null) ...[
           const SizedBox(height: 6),
           LinearProgressIndicator(value: progress, semanticsLabel: status),
         ],
@@ -138,6 +153,104 @@ String fileSizeText(int size) {
       ? (size / (1 << 20), 'MiB')
       : (size / (1 << 30), 'GiB');
   return '${value.toStringAsFixed(1)} $unit';
+}
+
+/// The sender's preview with what happens to the file in the middle: a button
+/// that accepts it, then the part that arrived. Without a preview only the
+/// progress shows.
+class _Preview extends StatefulWidget {
+  const _Preview({
+    super.key,
+    required this.load,
+    required this.progress,
+    required this.receiving,
+    required this.label,
+    required this.onAccept,
+  });
+
+  final Future<Uint8List?> Function() load;
+  final double? progress;
+  final bool receiving;
+  final String? label;
+  final VoidCallback? onAccept;
+
+  @override
+  State<_Preview> createState() => _PreviewState();
+}
+
+class _PreviewState extends State<_Preview> {
+  late final Future<Uint8List?> _bytes = widget.load();
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder(
+    future: _bytes,
+    builder: (context, snapshot) {
+      final bytes = snapshot.data;
+      if (bytes == null) {
+        if (!widget.receiving ||
+            snapshot.connectionState != ConnectionState.done) {
+          return const SizedBox.shrink();
+        }
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 6),
+          child: LinearProgressIndicator(
+            value: widget.progress,
+            semanticsLabel: widget.label,
+          ),
+        );
+      }
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(12),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxHeight: 280, maxWidth: 360),
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                Image.memory(
+                  bytes,
+                  fit: BoxFit.contain,
+                  gaplessPlayback: true,
+                  errorBuilder: (_, _, _) =>
+                      const SizedBox(width: 160, height: 120),
+                ),
+                DecoratedBox(
+                  decoration: const BoxDecoration(
+                    color: Colors.black54,
+                    shape: BoxShape.circle,
+                  ),
+                  child: widget.receiving
+                      ? Padding(
+                          padding: const EdgeInsets.all(8),
+                          child: SizedBox.square(
+                            dimension: 44,
+                            child: CircularProgressIndicator(
+                              key: const ValueKey('preview-progress'),
+                              value: widget.progress,
+                              strokeWidth: 4,
+                              color: Colors.white,
+                              backgroundColor: Colors.white24,
+                              semanticsLabel: widget.label,
+                            ),
+                          ),
+                        )
+                      : IconButton(
+                          key: const ValueKey('preview-accept'),
+                          iconSize: 36,
+                          color: Colors.white,
+                          tooltip: widget.label,
+                          onPressed: widget.onAccept,
+                          icon: const Icon(Icons.download_rounded),
+                        ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    },
+  );
 }
 
 class _Picture extends StatefulWidget {

@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../l10n/app_localizations.dart';
 import '../peer/native_peer_api.dart';
+import '../peer/peer_route_labels.dart';
 import '../peer/peer_routes.dart';
 import 'hub_search.dart';
 import 'messenger_hub.dart';
@@ -43,8 +44,13 @@ class AddressSearchCard extends StatefulWidget {
 
   final MessengerHub hub;
 
-  /// Searches of the running routes with trackers, tried in turn.
+  /// Searches of the routes that are on, tried in turn. A route that is still
+  /// starting is waited for up to [routeWait].
   final List<HubBitTorrentSearch> searches;
+
+  /// How long a search waits for a route that is starting, as Yggdrasil does
+  /// for a while after the application opens.
+  static const routeWait = Duration(seconds: 90);
 
   /// [peer] has the code and is being paired with over [route].
   final void Function(String peer, SearchAddress address, PeerRoute route)
@@ -60,6 +66,9 @@ class _AddressSearchCardState extends State<AddressSearchCard> {
   bool _stopped = false;
   String? _error;
   HubBitTorrentSearch? _running;
+  // The route being tried and whether it is still starting.
+  PeerRoute? _trying;
+  bool _waiting = false;
 
   @override
   void dispose() {
@@ -91,6 +100,17 @@ class _AddressSearchCardState extends State<AddressSearchCard> {
     try {
       for (final search in searches) {
         _running = search;
+        final route = search.activeRoute!;
+        setState(() {
+          _trying = route;
+          _waiting = !_ready(route);
+        });
+        if (_waiting && !await _waitReady(route)) {
+          if (!mounted || _stopped) return;
+          failed ??= 'route';
+          continue;
+        }
+        if (mounted) setState(() => _waiting = false);
         try {
           final peer = await search.findAddress(address.name, address.code);
           if (mounted && !_stopped) {
@@ -99,7 +119,9 @@ class _AddressSearchCardState extends State<AddressSearchCard> {
           return;
         } on PeerFailure catch (failure) {
           // Another route may still find it; the first real failure tells most.
-          if (failed == null || failed == 'notFound') failed = failure.code;
+          if (failed == null || failed == 'notFound' || failed == 'route') {
+            failed = failure.code;
+          }
         }
         if (!mounted || _stopped) return;
       }
@@ -116,8 +138,27 @@ class _AddressSearchCardState extends State<AddressSearchCard> {
       );
     } finally {
       _running = null;
+      _trying = null;
+      _waiting = false;
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  bool _ready(PeerRoute route) => widget.hub.routeStatus(route)?.ready ?? false;
+
+  /// Whether [route] became ready before [AddressSearchCard.routeWait], the
+  /// route stopped or failed, or the search was stopped.
+  Future<bool> _waitReady(PeerRoute route) async {
+    final deadline = DateTime.now().add(AddressSearchCard.routeWait);
+    while (mounted && !_stopped && DateTime.now().isBefore(deadline)) {
+      final status = widget.hub.routeStatus(route);
+      if (status == null || status.failed) return false;
+      if (status.ready) return true;
+      // Direct is ready at once or not at all.
+      if (route == PeerRoute.direct) return false;
+      await Future<void>.delayed(const Duration(milliseconds: 250));
+    }
+    return false;
   }
 
   Future<void> _stop() async {
@@ -186,7 +227,15 @@ class _AddressSearchCardState extends State<AddressSearchCard> {
               const SizedBox(height: 8),
               const LinearProgressIndicator(),
               const SizedBox(height: 4),
-              Text(strings.searchAddressSearching),
+              Text(switch (_trying) {
+                final route? when _waiting => strings.searchAddressWaiting(
+                  peerRouteLabel(strings, route),
+                ),
+                final route? => strings.searchAddressTrying(
+                  peerRouteLabel(strings, route),
+                ),
+                null => strings.searchAddressSearching,
+              }),
             ],
             if (_error case final error?) ...[
               const SizedBox(height: 8),

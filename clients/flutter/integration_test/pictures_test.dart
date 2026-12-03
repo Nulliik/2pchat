@@ -113,6 +113,21 @@ void main() {
     expect(color(32, 5).$1, lessThan(60));
     expect(color(32, 90).$1, greaterThan(200));
     expect(color(32, 90).$3, lessThan(60));
+    // Decoders pad the picture to whole blocks; the padding is not shown.
+    await file.writeAsBytes(base64Decode(narrowVideo));
+    final narrow = (await (await ui.instantiateImageCodec(
+      await animateVideo(engine, file.path),
+    )).getNextFrame()).image;
+    expect((narrow.width, narrow.height), (40, 24));
+    final pixels = (await narrow.toByteData())!;
+    for (var y = 0; y < 24; y++) {
+      for (final x in [0, 20, 39]) {
+        final at = (y * 40 + x) * 4;
+        expect(pixels.getUint8(at + 1), greaterThan(150), reason: '$x,$y');
+        expect(pixels.getUint8(at), lessThan(60), reason: '$x,$y');
+        expect(pixels.getUint8(at + 2), lessThan(60), reason: '$x,$y');
+      }
+    }
     await file.writeAsString('not a video');
     await expectLater(
       animateVideo(engine, file.path),

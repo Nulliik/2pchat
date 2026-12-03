@@ -540,8 +540,10 @@ class _PairPageState extends State<PairPage> {
                 AddressSearchCard(
                   hub: widget.hub,
                   searches: [
+                    // Also those still starting: the search waits for them.
                     for (final route in _bitTorrent.keys)
-                      if (widget.hub.routeStatus(route)?.ready ?? false)
+                      if (widget.hub.network.mode.allows(route) &&
+                          !(widget.hub.routeStatus(route)?.failed ?? true))
                         _bitTorrent[route]!,
                   ],
                   onFound: (peer, address, route) {

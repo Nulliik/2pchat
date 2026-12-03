@@ -1,0 +1,105 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:twopchat_preview/l10n/app_localizations.dart';
+import 'package:twopchat_preview/messenger/file_message.dart';
+import 'package:twopchat_preview/peer/peer_message_store.dart';
+
+// A 1x1 PNG.
+final _picture = base64Decode(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+);
+
+Widget _app(Widget child) => MaterialApp(
+  locale: const Locale('en'),
+  supportedLocales: AppLocalizations.supportedLocales,
+  localizationsDelegates: const [
+    AppLocalizations.delegate,
+    ...GlobalMaterialLocalizations.delegates,
+  ],
+  home: Scaffold(body: child),
+);
+
+PeerFile _file(FileState state) => (
+  meta: '{}',
+  name: 'clip.mp4',
+  label: '',
+  size: 1000,
+  album: null,
+  state: state,
+);
+
+Widget _message(
+  FileState state, {
+  double? progress,
+  Uint8List? preview,
+  VoidCallback? onAccept,
+}) => _app(
+  FileMessage(
+    file: _file(state),
+    outgoing: false,
+    online: true,
+    progress: progress,
+    preview: () async => preview,
+    onAccept: onAccept ?? () {},
+    onCancel: () {},
+    onSave: () {},
+  ),
+);
+
+void main() {
+  testWidgets('an offered file shows its preview with a button that accepts '
+      'it', (tester) async {
+    var accepted = 0;
+    await tester.pumpWidget(
+      _message(
+        FileState.offered,
+        preview: _picture,
+        onAccept: () => accepted++,
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(Image), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('preview-accept')));
+    expect(accepted, 1);
+    expect(find.byType(LinearProgressIndicator), findsNothing);
+  });
+
+  testWidgets('an arriving file fills a ring in the middle of its preview', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _message(FileState.receiving, progress: 0.4, preview: _picture),
+    );
+    await tester.pump();
+    final ring = tester.widget<CircularProgressIndicator>(
+      find.byKey(const ValueKey('preview-progress')),
+    );
+    expect(ring.value, 0.4);
+    expect(
+      tester.getCenter(find.byKey(const ValueKey('preview-progress'))),
+      tester.getCenter(find.byType(Image)),
+    );
+    expect(find.byType(LinearProgressIndicator), findsNothing);
+    expect(find.byKey(const ValueKey('preview-accept')), findsNothing);
+  });
+
+  testWidgets('without a preview the progress is a bar as before', (
+    tester,
+  ) async {
+    await tester.pumpWidget(_message(FileState.receiving, progress: 0.4));
+    await tester.pump();
+    expect(find.byType(Image), findsNothing);
+    final bar = tester.widget<LinearProgressIndicator>(
+      find.byType(LinearProgressIndicator),
+    );
+    expect(bar.value, 0.4);
+    // Offered without one: nothing in place of the picture.
+    await tester.pumpWidget(_message(FileState.offered));
+    await tester.pump();
+    expect(find.byKey(const ValueKey('preview-accept')), findsNothing);
+    expect(find.byType(LinearProgressIndicator), findsNothing);
+  });
+}

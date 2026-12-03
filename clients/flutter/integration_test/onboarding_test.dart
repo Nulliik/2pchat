@@ -52,6 +52,21 @@ void main() {
         'Anna',
       );
       await tap('onboarding-next');
+      // Ways to connect: direct and Yggdrasil are on, Tor is off.
+      bool on(String key) =>
+          tester.widget<SwitchListTile>(find.byKey(ValueKey(key))).value;
+      expect(on('onboarding-route-direct'), isTrue);
+      expect(on('onboarding-route-mesh'), isTrue);
+      expect(on('onboarding-route-tor'), isFalse);
+      // Without any the introduction cannot go on.
+      await tap('onboarding-route-direct');
+      await tap('onboarding-route-mesh');
+      final next = find.byKey(const ValueKey('onboarding-next'));
+      expect(tester.widget<FilledButton>(next).onPressed, isNull);
+      // Direct only: no Yggdrasil process starts in the test.
+      await tap('onboarding-route-direct');
+      expect(tester.widget<FilledButton>(next).onPressed, isNotNull);
+      await tap('onboarding-next');
       final address = find.byWidgetPredicate(
         (widget) =>
             widget is SelectableText &&
@@ -68,6 +83,7 @@ void main() {
       final settings = NetworkSettings(profile);
       await settings.load();
       expect(settings.discoverable, isFalse);
+      expect(settings.mode, NetworkMode.any);
 
       // The next start goes straight to the chats.
       await tester.pumpWidget(const SizedBox());

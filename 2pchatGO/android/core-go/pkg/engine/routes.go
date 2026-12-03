@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"math/rand/v2"
 	"net"
 	"os"
 	"path/filepath"
@@ -200,8 +201,35 @@ func (e *Engine) StopRoute(route Route) {
 	e.bus.publish(Event{Kind: KindRoute, Route: route, State: StateOffline})
 }
 
+// A route's port is part of the addresses that contacts saved, so it changes
+// only when it cannot be had. A new one comes from below the ranges that
+// Windows (49152 and up) and Linux and Android (32768 and up) give outgoing
+// connections: one of those holding the port at the next start would change
+// the address.
+const (
+	firstRoutePort = 20000
+	lastRoutePort  = 32767
+	routePortTries = 32
+	// The previous run, or its Yggdrasil or Tor process, may still be ending.
+	rebindWait  = 3 * time.Second
+	rebindPause = 100 * time.Millisecond
+)
+
 func listen(host string, port int) (net.Listener, error) {
 	if port > 0 {
+		deadline := time.Now().Add(rebindWait)
+		for {
+			if l, err := net.Listen("tcp", net.JoinHostPort(host, strconv.Itoa(port))); err == nil {
+				return l, nil
+			}
+			if time.Now().After(deadline) {
+				break
+			}
+			time.Sleep(rebindPause)
+		}
+	}
+	for range routePortTries {
+		port := firstRoutePort + rand.IntN(lastRoutePort-firstRoutePort+1)
 		if l, err := net.Listen("tcp", net.JoinHostPort(host, strconv.Itoa(port))); err == nil {
 			return l, nil
 		}

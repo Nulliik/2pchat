@@ -186,7 +186,9 @@ class StickerPackAsked extends EngineEvent {
 }
 
 /// What the engine makes of a drawn PNG.
-enum PictureFormat { photo, wallpaper, sticker }
+/// What [EngineService.encodePicture] makes. A preview is a small JPEG that
+/// the offer of a file carries; its PNG is at most 320 pixels a side.
+enum PictureFormat { photo, wallpaper, sticker, preview }
 
 enum VerificationState { request, yes, no }
 
@@ -546,6 +548,33 @@ class EngineService extends ChangeNotifier {
       });
 
   /// The content of a small complete file, for display.
+  /// Gives the offers of the prepared file [meta] a preview made with
+  /// [PictureFormat.preview].
+  Future<void> setFilePreview(String meta, Uint8List preview) => _fileCall(
+    'filePreviewSet',
+    {'meta': meta, 'data': base64Encode(preview)},
+  );
+
+  /// The preview of a file, or null if it has none.
+  Future<Uint8List?> filePreview(
+    String peer,
+    String meta, {
+    required bool outgoing,
+  }) async {
+    try {
+      return base64Decode(
+        (await _fileCall('filePreview', {
+              'peer': peer,
+              'meta': meta,
+              'outgoing': outgoing,
+            }))['data']
+            as String,
+      );
+    } on EngineFailure {
+      return null;
+    }
+  }
+
   Future<Uint8List> readFile(
     String peer,
     String meta, {

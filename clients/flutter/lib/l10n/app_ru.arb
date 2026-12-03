@@ -570,5 +570,14 @@
   "onboardingNext": "Далее",
   "onboardingBack": "Назад",
   "onboardingStart": "Начать",
-  "onboardingSkip": "Пропустить"
+  "onboardingSkip": "Пропустить",
+  "onboardingRoutesTitle": "Как соединяться",
+  "onboardingRoutesText": "Включите способы связи сейчас, потом их можно поменять в настройках сети. Друг найдёт вас по адресу через любой из них, включённый у вас обоих, кроме Tor.",
+  "onboardingRouteDirect": "Напрямую через интернет",
+  "onboardingRouteDirectHint": "Быстрее всего. Контакты и трекеры видят ваш IP. За NAT оператора или VPN до вас могут не достучаться.",
+  "onboardingRouteMeshHint": "Зашифрованная сеть поверх интернета, работает за NAT и VPN. Ваш IP видят узлы Yggdrasil, к которым вы подключены.",
+  "onboardingRouteTorHint": "Скрывает IP, но медленнее. Для поиска по адресу не используется: через него друзья свяжутся с вами по приглашению.",
+  "onboardingRoutesNone": "Включите хотя бы один способ.",
+  "searchAddressTrying": "Ищем через {route}…",
+  "searchAddressWaiting": "Ждём, пока запустится {route}…"
 }

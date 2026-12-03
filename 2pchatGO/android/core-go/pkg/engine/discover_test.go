@@ -282,3 +282,47 @@ func TestFindAddressThroughTracker(t *testing.T) {
 		t.Fatal("the searcher has no session")
 	}
 }
+
+// The searcher tells its addresses while it is only a request, when they are
+// not taken; the accepted contact must still learn them, or it can never dial
+// the searcher after a restart.
+func TestAcceptedSearcherIsReachable(t *testing.T) {
+	tracker, announced := fakeTracker(t)
+	a := startNode(t, newSeed(t), t.TempDir())
+	b := startNode(t, newSeed(t), t.TempDir())
+	if err := b.SetLocalEndpoints([]string{testLAN}); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.SetDiscoverable(Direct, "anna", []string{tracker}, "", ""); err != nil {
+		t.Fatal(err)
+	}
+	key, err := discovery.DeriveRendezvousKey("anna", searchCode(a.Fingerprint)[:8])
+	if err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for !slices.Contains(announced(key), a.port) {
+		if time.Now().After(deadline) {
+			t.Fatal("the device was not announced")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if _, err := b.FindAddress(Direct, []string{tracker}, "anna", a.SearchCode(), "", "", 1); err != nil {
+		t.Fatal(err)
+	}
+	a.expect(t, "request", request(b.Fingerprint, "open"))
+	// Accepting it.
+	if err := a.AllowPairing(b.Fingerprint); err != nil {
+		t.Fatal(err)
+	}
+	deadline = time.Now().Add(5 * time.Second)
+	for !slices.Contains(a.known(b.Fingerprint), testLAN) {
+		if time.Now().After(deadline) {
+			t.Fatalf("the searcher's addresses are unknown: %v", a.known(b.Fingerprint))
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if got := b.known(a.Fingerprint); len(got) == 0 {
+		t.Fatal("the searcher forgot where it found the contact")
+	}
+}
