@@ -118,6 +118,36 @@ Future<List<ChosenFile>> chooseFiles({String mimeType = '*/*'}) async {
 
 /// Exports a stored file through [export] and saves it where the user chooses.
 /// The clear copy exists only while the dialog is open.
+Future<void> saveTextFile(String name, String contents) async {
+  final cache = await getTemporaryDirectory();
+  final folder = await cache.createTemp('2pchat-export-');
+  final clear = File(path.join(folder.path, name));
+  try {
+    await clear.writeAsString(contents, flush: true);
+    if (Platform.isAndroid) {
+      await _android.invokeMethod<bool>('saveFile', {
+        'path': clear.path,
+        'name': name,
+      });
+      return;
+    }
+    final target = await FilePicker.saveFile(
+      fileName: name,
+      bytes: Uint8List.fromList(await clear.readAsBytes()),
+    );
+    if (target != null) await clear.copy(target.toFilePath());
+  } on PlatformException catch (error) {
+    throw PeerFailure(error.code);
+  } finally {
+    await _remove(clear);
+    try {
+      await folder.delete(recursive: true);
+    } on FileSystemException {
+      // The system clears its temporary folder.
+    }
+  }
+}
+
 Future<void> saveStoredFile(
   String name,
   Future<void> Function(String path) export,

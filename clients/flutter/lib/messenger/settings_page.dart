@@ -7,6 +7,8 @@ import '../theme/twopchat_theme.dart';
 import '../l10n/app_localizations.dart';
 import 'profile_dialog.dart';
 import '../peer/peer_notifications.dart';
+import '../peer/peer_route_labels.dart';
+import '../peer/peer_routes.dart';
 import '../update/update_page.dart';
 import '../update/update_service.dart';
 import 'background_mode.dart';
@@ -25,6 +27,12 @@ class SettingsPage extends StatefulWidget {
     this.onErase,
     this.onLock,
     this.onNetwork,
+    this.onYggdrasil,
+    this.onTor,
+    this.onTrackers,
+    this.onTraffic,
+    this.onNetworkReset,
+    this.onNetworkDebugger,
     this.updates,
     this.accent = TwopchatAccent.mint,
     this.onAccentChanged,
@@ -47,6 +55,12 @@ class SettingsPage extends StatefulWidget {
   final VoidCallback? onErase;
   final VoidCallback? onLock;
   final VoidCallback? onNetwork;
+  final VoidCallback? onYggdrasil;
+  final VoidCallback? onTor;
+  final VoidCallback? onTrackers;
+  final VoidCallback? onTraffic;
+  final VoidCallback? onNetworkReset;
+  final VoidCallback? onNetworkDebugger;
   final UpdateService? updates;
   final TwopchatAccent accent;
   final ValueChanged<TwopchatAccent>? onAccentChanged;
@@ -161,7 +175,10 @@ class _SettingsPageState extends State<SettingsPage> {
                         if (widget.onThemeModeChanged case final change?)
                           ListTile(
                             key: const ValueKey('settings-theme-mode'),
-                            leading: const Icon(Icons.brightness_6_outlined),
+                            leading: _SettingsIcon(
+                              icon: Icons.brightness_6_outlined,
+                              color: Colors.amber,
+                            ),
                             title: Text(strings.themeModeTitle),
                             subtitle: Text(
                               _themeModeName(widget.themeMode, strings),
@@ -173,8 +190,8 @@ class _SettingsPageState extends State<SettingsPage> {
                         if (widget.onAccentChanged case final change?)
                           ListTile(
                             key: const ValueKey('settings-accent'),
-                            leading: Icon(
-                              Icons.palette_outlined,
+                            leading: _SettingsIcon(
+                              icon: Icons.palette_outlined,
                               color: widget.accent.color,
                             ),
                             title: Text(strings.accentColorTitle),
@@ -187,7 +204,10 @@ class _SettingsPageState extends State<SettingsPage> {
                             widget.themeMode != ThemeMode.light)
                           SwitchListTile(
                             key: const ValueKey('settings-amoled'),
-                            secondary: const Icon(Icons.dark_mode_outlined),
+                            secondary: _SettingsIcon(
+                              icon: Icons.dark_mode_outlined,
+                              color: const Color(0xff78909c),
+                            ),
                             title: Text(strings.amoledMode),
                             value: widget.amoled,
                             onChanged: widget.onAmoledChanged,
@@ -195,8 +215,9 @@ class _SettingsPageState extends State<SettingsPage> {
                         if (widget.onReduceMotionChanged case final change?)
                           SwitchListTile(
                             key: const ValueKey('settings-reduce-motion'),
-                            secondary: const Icon(
-                              Icons.motion_photos_off_outlined,
+                            secondary: const _SettingsIcon(
+                              icon: Icons.motion_photos_off_outlined,
+                              color: Color(0xff42a5f5),
                             ),
                             title: Text(strings.reduceMotion),
                             value: widget.reduceMotion,
@@ -205,7 +226,10 @@ class _SettingsPageState extends State<SettingsPage> {
                         if (widget.onLocaleChanged case final change?)
                           ListTile(
                             key: const ValueKey('settings-language'),
-                            leading: const Icon(Icons.language_rounded),
+                            leading: const _SettingsIcon(
+                              icon: Icons.language_rounded,
+                              color: Color(0xff7e57c2),
+                            ),
                             title: Text(strings.language),
                             subtitle: Text(_localeName(widget.locale)),
                             trailing: const Icon(Icons.chevron_right_rounded),
@@ -223,6 +247,7 @@ class _SettingsPageState extends State<SettingsPage> {
                     child: _SettingsRow(
                       key: const ValueKey('settings-lock'),
                       icon: Icons.lock_outline_rounded,
+                      iconColor: const Color(0xff42a5f5),
                       title: strings.lockSettings,
                       onTap: open,
                     ),
@@ -239,7 +264,10 @@ class _SettingsPageState extends State<SettingsPage> {
                         if (widget.notifications case final notifications?)
                           SwitchListTile(
                             key: const ValueKey('settings-notifications'),
-                            secondary: const Icon(Icons.notifications_outlined),
+                            secondary: const _SettingsIcon(
+                              icon: Icons.notifications_outlined,
+                              color: Color(0xffef5350),
+                            ),
                             title: Text(strings.notifications),
                             subtitle: _unavailable
                                 ? Text(strings.notificationUnavailable)
@@ -253,7 +281,10 @@ class _SettingsPageState extends State<SettingsPage> {
                         if (_background case final background?)
                           SwitchListTile(
                             key: const ValueKey('settings-background'),
-                            secondary: const Icon(Icons.sync_rounded),
+                            secondary: const _SettingsIcon(
+                              icon: Icons.sync_rounded,
+                              color: Color(0xff26a69a),
+                            ),
                             title: Text(strings.backgroundMode),
                             subtitle: Text(strings.backgroundModeHint),
                             value: background,
@@ -267,15 +298,76 @@ class _SettingsPageState extends State<SettingsPage> {
                   ),
                   const SizedBox(height: 24),
                 ],
-                if (widget.onNetwork case final open?) ...[
+                if (widget.onNetwork != null ||
+                    widget.onYggdrasil != null ||
+                    widget.onTor != null ||
+                    widget.onTrackers != null ||
+                    widget.onTraffic != null ||
+                    widget.onNetworkReset != null ||
+                    widget.onNetworkDebugger != null) ...[
                   _SectionLabel(title: strings.network),
                   Card(
-                    child: _SettingsRow(
-                      key: const ValueKey('settings-network'),
-                      icon: Icons.hub_outlined,
-                      title: strings.network,
-                      subtitle: strings.networkSummary,
-                      onTap: open,
+                    clipBehavior: Clip.antiAlias,
+                    child: Column(
+                      children: [
+                        if (widget.onNetwork case final open?)
+                          _SettingsRow(
+                            key: const ValueKey('settings-network'),
+                            icon: Icons.hub_outlined,
+                            iconColor: const Color(0xff26a69a),
+                            title: strings.network,
+                            subtitle: strings.networkSummary,
+                            onTap: open,
+                          ),
+                        if (widget.onYggdrasil case final open?)
+                          _SettingsRow(
+                            key: const ValueKey('settings-yggdrasil'),
+                            icon: Icons.device_hub_rounded,
+                            iconColor: const Color(0xffab47bc),
+                            title: peerRouteLabel(strings, PeerRoute.yggdrasil),
+                            onTap: open,
+                          ),
+                        if (widget.onTor case final open?)
+                          _SettingsRow(
+                            key: const ValueKey('settings-tor'),
+                            icon: Icons.security_rounded,
+                            iconColor: const Color(0xff42a5f5),
+                            title: peerRouteLabel(strings, PeerRoute.tor),
+                            onTap: open,
+                          ),
+                        if (widget.onTrackers case final open?)
+                          _SettingsRow(
+                            key: const ValueKey('settings-trackers'),
+                            icon: Icons.travel_explore_rounded,
+                            iconColor: const Color(0xff29b6f6),
+                            title: strings.networkTrackers,
+                            onTap: open,
+                          ),
+                        if (widget.onTraffic case final open?)
+                          _SettingsRow(
+                            key: const ValueKey('settings-traffic'),
+                            icon: Icons.data_usage_rounded,
+                            iconColor: const Color(0xff5c9df5),
+                            title: strings.traffic,
+                            onTap: open,
+                          ),
+                        if (widget.onNetworkDebugger case final open?)
+                          _SettingsRow(
+                            key: const ValueKey('settings-network-debugger'),
+                            icon: Icons.terminal_rounded,
+                            iconColor: const Color(0xff00acc1),
+                            title: strings.networkDebugger,
+                            onTap: open,
+                          ),
+                        if (widget.onNetworkReset case final open?)
+                          _SettingsRow(
+                            key: const ValueKey('settings-network-reset'),
+                            icon: Icons.restart_alt_rounded,
+                            iconColor: const Color(0xffffa726),
+                            title: strings.networkReset,
+                            onTap: open,
+                          ),
+                      ],
                     ),
                   ),
                   const SizedBox(height: 24),
@@ -286,6 +378,7 @@ class _SettingsPageState extends State<SettingsPage> {
                     child: _SettingsRow(
                       key: const ValueKey('settings-updates'),
                       icon: Icons.system_update_outlined,
+                      iconColor: const Color(0xff26a69a),
                       title: strings.updates,
                       subtitle: updates.found == null
                           ? strings.updateVersion(appVersion)
@@ -426,6 +519,27 @@ class _SectionLabel extends StatelessWidget {
   );
 }
 
+class _SettingsIcon extends StatelessWidget {
+  const _SettingsIcon({required this.icon, required this.color});
+
+  final IconData icon;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 48,
+      height: 48,
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      alignment: Alignment.center,
+      child: Icon(icon, color: color),
+    );
+  }
+}
+
 class _SettingsRow extends StatelessWidget {
   const _SettingsRow({
     super.key,
@@ -434,20 +548,22 @@ class _SettingsRow extends StatelessWidget {
     this.subtitle,
     this.onTap,
     this.destructive = false,
+    this.iconColor,
   });
   final IconData icon;
   final String title;
   final String? subtitle;
   final VoidCallback? onTap;
   final bool destructive;
+  final Color? iconColor;
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
+    final tint = destructive
+        ? colors.error
+        : iconColor ?? colors.onSurfaceVariant;
     return ListTile(
-      leading: Icon(
-        icon,
-        color: destructive ? colors.error : colors.onSurfaceVariant,
-      ),
+      leading: _SettingsIcon(icon: icon, color: tint),
       title: Text(
         title,
         style: destructive ? TextStyle(color: colors.error) : null,

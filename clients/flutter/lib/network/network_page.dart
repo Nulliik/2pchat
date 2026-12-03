@@ -6,7 +6,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../engine/engine_service.dart';
 import '../l10n/app_localizations.dart';
-import '../messenger/file_message.dart' show fileSizeText;
 import '../messenger/messenger_hub.dart';
 import '../messenger/tor_bridge_settings.dart';
 import '../peer/peer_route_labels.dart';
@@ -15,8 +14,6 @@ import '../peer/tracker_catalog.dart';
 import '../stickers/sticker_sheet.dart' show askText;
 import 'address_cards.dart';
 import 'network_settings.dart';
-import 'traffic.dart';
-import 'traffic_page.dart';
 
 /// How this device is reached, on one page: each route with its state and its
 /// switch, and what it uses.
@@ -29,6 +26,37 @@ class NetworkPage extends StatelessWidget {
       Navigator.push<void>(
         context,
         MaterialPageRoute(builder: (_) => NetworkPage(hub: hub)),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = AppLocalizations.of(context);
+    return Scaffold(
+      appBar: AppBar(title: Text(strings.network)),
+      body: ListenableBuilder(
+        listenable: Listenable.merge([hub, hub.network, hub.traffic]),
+        builder: (context, _) => _Centered(
+          children: [
+            ModeCard(hub: hub),
+            _DirectCard(hub: hub),
+            if (hub.network.mode.allows(PeerRoute.direct))
+              AddressCard(hub: hub),
+            ProxyCard(hub: hub),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class NetworkResetPage extends StatelessWidget {
+  const NetworkResetPage({super.key, required this.hub});
+
+  final MessengerHub hub;
+
+  static Future<void> open(BuildContext context, MessengerHub hub) =>
+      Navigator.of(context).push<void>(
+        MaterialPageRoute(builder: (_) => NetworkResetPage(hub: hub)),
       );
 
   Future<void> _reset(BuildContext context) async {
@@ -57,103 +85,21 @@ class NetworkPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final strings = AppLocalizations.of(context);
     return Scaffold(
-      appBar: AppBar(title: Text(strings.network)),
-      body: ListenableBuilder(
-        listenable: Listenable.merge([hub, hub.network, hub.traffic]),
-        builder: (context, _) => _Centered(
-          children: [
-            ModeCard(hub: hub),
-            _DirectCard(hub: hub),
-            _RouteCard(
-              hub: hub,
-              route: PeerRoute.yggdrasil,
-              hint: strings.networkMeshHint,
-              icon: Icons.hub_outlined,
-              children: [
-                if (Platform.isAndroid) _VpnSwitch(hub: hub),
-                _Link(
-                  key: const ValueKey('network-peers'),
-                  icon: Icons.device_hub_rounded,
-                  title: strings.networkPeers,
-                  subtitle: strings.networkPeersUsed(
-                    hub.network.meshPeers.length,
-                  ),
-                  onTap: () => Navigator.push<void>(
-                    context,
-                    MaterialPageRoute(builder: (_) => MeshPeersPage(hub: hub)),
-                  ),
-                ),
-              ],
+      appBar: AppBar(title: Text(strings.networkReset)),
+      body: _Centered(
+        children: [
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.restart_alt_rounded),
+              title: Text(strings.networkReset),
+              subtitle: Text(strings.networkResetHint),
+              onTap: () => _reset(context),
             ),
-            _RouteCard(
-              hub: hub,
-              route: PeerRoute.tor,
-              hint: strings.networkTorHint,
-              icon: Icons.security_rounded,
-              children: [
-                if (hub.routeStatus(PeerRoute.tor) == null)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                    child: TorBridgeChooser(hub: hub),
-                  ),
-              ],
-            ),
-            if (hub.network.mode.allows(PeerRoute.direct))
-              AddressCard(hub: hub),
-            ProxyCard(hub: hub),
-            Card(
-              semanticContainer: false,
-              child: _Link(
-                key: const ValueKey('network-trackers'),
-                icon: Icons.travel_explore_rounded,
-                title: strings.networkTrackers,
-                subtitle: strings.networkTrackersUsed(
-                  hub.network.trackers(PeerRoute.direct).length +
-                      hub.network.trackers(PeerRoute.yggdrasil).length,
-                ),
-                onTap: () => Navigator.push<void>(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => TrackersPage(settings: hub.network),
-                  ),
-                ),
-              ),
-            ),
-            _ResetNetworkCard(onReset: () => _reset(context)),
-            Card(
-              semanticContainer: false,
-              child: _Link(
-                key: const ValueKey('network-traffic'),
-                icon: Icons.data_usage_rounded,
-                title: strings.traffic,
-                subtitle: fileSizeText(
-                  TrafficUsage.sumOf(hub.traffic.table(null).values).bytes,
-                ),
-                onTap: () => TrafficPage.open(context, hub.traffic),
-              ),
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
-}
-
-class _ResetNetworkCard extends StatelessWidget {
-  const _ResetNetworkCard({required this.onReset});
-
-  final VoidCallback onReset;
-
-  @override
-  Widget build(BuildContext context) => Card(
-    semanticContainer: false,
-    child: ListTile(
-      key: const ValueKey('network-reset'),
-      leading: const Icon(Icons.restart_alt_rounded),
-      title: Text(AppLocalizations.of(context).networkReset),
-      onTap: onReset,
-    ),
-  );
 }
 
 class _Centered extends StatelessWidget {
@@ -325,6 +271,92 @@ class _StateChip extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
         child: Text(label, style: Theme.of(context).textTheme.labelMedium),
+      ),
+    );
+  }
+}
+
+class YggdrasilSettingsPage extends StatelessWidget {
+  const YggdrasilSettingsPage({super.key, required this.hub});
+
+  final MessengerHub hub;
+
+  static Future<void> open(BuildContext context, MessengerHub hub) =>
+      Navigator.of(context).push<void>(
+        MaterialPageRoute(builder: (_) => YggdrasilSettingsPage(hub: hub)),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = AppLocalizations.of(context);
+    return Scaffold(
+      appBar: AppBar(title: Text(peerRouteLabel(strings, PeerRoute.yggdrasil))),
+      body: ListenableBuilder(
+        listenable: Listenable.merge([hub, hub.network]),
+        builder: (context, _) => _Centered(
+          children: [
+            _RouteCard(
+              hub: hub,
+              route: PeerRoute.yggdrasil,
+              hint: strings.networkMeshHint,
+              icon: Icons.hub_outlined,
+              children: [
+                if (Platform.isAndroid) _VpnSwitch(hub: hub),
+                _Link(
+                  key: const ValueKey('network-peers'),
+                  icon: Icons.device_hub_rounded,
+                  title: strings.networkPeers,
+                  subtitle: strings.networkPeersUsed(
+                    hub.network.meshPeers.length,
+                  ),
+                  onTap: () => Navigator.push<void>(
+                    context,
+                    MaterialPageRoute(builder: (_) => MeshPeersPage(hub: hub)),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class TorSettingsPage extends StatelessWidget {
+  const TorSettingsPage({super.key, required this.hub});
+
+  final MessengerHub hub;
+
+  static Future<void> open(BuildContext context, MessengerHub hub) =>
+      Navigator.of(context).push<void>(
+        MaterialPageRoute(builder: (_) => TorSettingsPage(hub: hub)),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = AppLocalizations.of(context);
+    return Scaffold(
+      appBar: AppBar(title: Text(peerRouteLabel(strings, PeerRoute.tor))),
+      body: ListenableBuilder(
+        listenable: Listenable.merge([hub, hub.network]),
+        builder: (context, _) => _Centered(
+          children: [
+            _RouteCard(
+              hub: hub,
+              route: PeerRoute.tor,
+              hint: strings.networkTorHint,
+              icon: Icons.security_rounded,
+              children: [
+                if (hub.routeStatus(PeerRoute.tor) == null)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                    child: TorBridgeChooser(hub: hub),
+                  ),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -685,6 +717,11 @@ class TrackersPage extends StatelessWidget {
   const TrackersPage({super.key, required this.settings});
 
   final NetworkSettings settings;
+
+  static Future<void> open(BuildContext context, NetworkSettings settings) =>
+      Navigator.of(context).push<void>(
+        MaterialPageRoute(builder: (_) => TrackersPage(settings: settings)),
+      );
 
   Future<void> _add(BuildContext context) async {
     final strings = AppLocalizations.of(context);

@@ -10,6 +10,8 @@ import '../l10n/app_localizations.dart';
 import '../lock/app_lock.dart';
 import '../lock/lock_screen.dart';
 import '../network/network_page.dart';
+import '../network/network_debugger_page.dart';
+import '../network/traffic_page.dart';
 import '../messenger/background_mode.dart';
 import '../messenger/contact_chat_page.dart';
 import '../messenger/messenger_hub.dart';
@@ -317,6 +319,24 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
               onNetwork: hub == null
                   ? null
                   : () => NetworkPage.open(context, hub),
+              onYggdrasil: hub == null
+                  ? null
+                  : () => YggdrasilSettingsPage.open(context, hub),
+              onTor: hub == null
+                  ? null
+                  : () => TorSettingsPage.open(context, hub),
+              onTrackers: hub == null
+                  ? null
+                  : () => TrackersPage.open(context, hub.network),
+              onTraffic: hub == null
+                  ? null
+                  : () => TrafficPage.open(context, hub.traffic),
+              onNetworkReset: hub == null
+                  ? null
+                  : () => NetworkResetPage.open(context, hub),
+              onNetworkDebugger: hub == null
+                  ? null
+                  : () => NetworkDebuggerPage.open(context, hub),
               updates: hub?.updates.supported ?? false ? hub!.updates : null,
               onLock: widget.lock == null
                   ? null

@@ -252,9 +252,7 @@ class NetworkSettings extends ChangeNotifier {
 
   List<String> _sorted(Iterable<String> peers) {
     final list = peers.toList();
-    int rank(String peer) => !checked(peer)
-        ? 1 << 20
-        : delay(peer) ?? 1 << 21;
+    int rank(String peer) => !checked(peer) ? 1 << 20 : delay(peer) ?? 1 << 21;
     final place = {for (final (i, peer) in list.indexed) peer: i};
     return list..sort((a, b) {
       final byDelay = rank(a).compareTo(rank(b));
@@ -304,6 +302,10 @@ class NetworkSettings extends ChangeNotifier {
 
   bool _checking = false;
   bool get checking => _checking;
+
+  /// Checks a connection through the configured SOCKS5 proxy.
+  Future<void> checkProxyTarget(String host, int port) =>
+      askProxy(proxy, host: host, port: port);
 
   /// Connects to every node once and measures how long that takes. Each of
   /// them sees this device's address, or that of the proxy.

@@ -256,7 +256,9 @@ class MessengerHub extends ChangeNotifier {
           'vpn': overlay.vpn,
         });
         if (_routes[route] != overlay) {
-          await _android.invokeMethod<void>('routeClose', {'route': route.name});
+          await _android.invokeMethod<void>('routeClose', {
+            'route': route.name,
+          });
           return;
         }
       }
@@ -334,9 +336,8 @@ class MessengerHub extends ChangeNotifier {
       _records.where((r) => r.fingerprint == peer).map(_only).firstOrNull;
 
   /// What an unknown name means must not be more than it says.
-  static PeerRoute? _only(ContactRecord record) => record.only.isEmpty
-      ? null
-      : _route(record.only) ?? PeerRoute.tor;
+  static PeerRoute? _only(ContactRecord record) =>
+      record.only.isEmpty ? null : _route(record.only) ?? PeerRoute.tor;
 
   Future<void> setContactOnly(String peer, PeerRoute? only) async {
     await _contacts.saveOnly(peer, only?.name ?? '');
@@ -428,6 +429,7 @@ class MessengerHub extends ChangeNotifier {
 
   /// What became of asking the router to forward the port.
   PortMappingState get portMapping => _mapping.state;
+  String get publicDirectAddress => _mapping.endpoint;
 
   Future<void> setPortMapping(bool used) async {
     await network.setPortMapping(used);
@@ -438,8 +440,7 @@ class MessengerHub extends ChangeNotifier {
   /// known.
   Future<void> _applyDirect({required bool hidden}) async {
     try {
-      final mapped =
-          network.portMapping && !hidden && network.proxy.isEmpty;
+      final mapped = network.portMapping && !hidden && network.proxy.isEmpty;
       if (mapped != _mapped) {
         _mapped = mapped;
         await engine.setPortMapping(mapped);
@@ -467,7 +468,8 @@ class MessengerHub extends ChangeNotifier {
   }
 
   Future<void> _watchRoutes() async {
-    for (final MapEntry(key: route, value: overlay) in _routes.entries.toList()) {
+    for (final MapEntry(key: route, value: overlay)
+        in _routes.entries.toList()) {
       // What is not started yet has no state.
       if (!overlay.opened) continue;
       final RouteState state;
@@ -488,7 +490,9 @@ class MessengerHub extends ChangeNotifier {
         notifyListeners();
       }
       overlay.udpRelay = state.udpRelay;
-      if (status.ready && state.proxy.isNotEmpty && overlay.proxy != state.proxy) {
+      if (status.ready &&
+          state.proxy.isNotEmpty &&
+          overlay.proxy != state.proxy) {
         overlay.proxy = state.proxy;
         await engine.startRoute(route, proxy: state.proxy);
       }
@@ -750,12 +754,11 @@ class MessengerHub extends ChangeNotifier {
     await _enqueueFile(peer, (_) async => draft.meta, id: draft.id);
   }
 
-  Future<void> discardVoice(String peer, VoiceDraft draft) =>
-      engine.deleteFile(
-        GroupFileRef.groupOf(peer) == null ? peer : fingerprint,
-        draft.meta,
-        outgoing: true,
-      );
+  Future<void> discardVoice(String peer, VoiceDraft draft) => engine.deleteFile(
+    GroupFileRef.groupOf(peer) == null ? peer : fingerprint,
+    draft.meta,
+    outgoing: true,
+  );
 
   /// Whether a running Yggdrasil uses other nodes than those chosen now.
   bool get meshPeersChanged {
@@ -770,8 +773,10 @@ class MessengerHub extends ChangeNotifier {
     await startRoute(PeerRoute.yggdrasil);
   }
 
-  Future<String> createStickerPack(String title) =>
-      stickers.create(title, ownProfile.name.isEmpty ? '2PChat' : ownProfile.name);
+  Future<String> createStickerPack(String title) => stickers.create(
+    title,
+    ownProfile.name.isEmpty ? '2PChat' : ownProfile.name,
+  );
 
   Future<void> sendSticker(
     String peer,
@@ -866,7 +871,11 @@ class MessengerHub extends ChangeNotifier {
     );
   }
 
-  Future<void> _notice(String peer, String text, {required bool outgoing}) async {
+  Future<void> _notice(
+    String peer,
+    String text, {
+    required bool outgoing,
+  }) async {
     await store.addNotice(peer, text, outgoing: outgoing);
     await _changed(peer);
   }
@@ -1018,9 +1027,7 @@ class MessengerHub extends ChangeNotifier {
     final count = draft.items.length;
     for (final (index, item) in draft.items.indexed) {
       final caption = index == 0 ? draft.caption : '';
-      final place = count < 2
-          ? null
-          : (id: album, index: index, count: count);
+      final place = count < 2 ? null : (id: album, index: index, count: count);
       // Both clients name the parts of an album like this.
       final id = count < 2 ? album : '${album}_$index';
       final png = item.png;
@@ -1216,10 +1223,7 @@ class MessengerHub extends ChangeNotifier {
       peer,
       name,
       route: (route ?? known?.route)?.name,
-      endpoints: [
-        ...endpoints,
-        ...?known?.endpoints,
-      ],
+      endpoints: [...endpoints, ...?known?.endpoints],
     );
     await reloadContacts();
   }
@@ -1347,17 +1351,18 @@ class MessengerHub extends ChangeNotifier {
           await _choices.save();
         case VerificationReceived(:final peer, :final state):
           if (!_records.any((record) => record.fingerprint == peer)) return;
-          await _notice(
-            peer,
-            switch (state) {
-              VerificationState.request => noticeVerifyRequest,
-              VerificationState.yes => noticeVerifyYes,
-              VerificationState.no => noticeVerifyNo,
-            },
-            outgoing: false,
-          );
+          await _notice(peer, switch (state) {
+            VerificationState.request => noticeVerifyRequest,
+            VerificationState.yes => noticeVerifyYes,
+            VerificationState.no => noticeVerifyNo,
+          }, outgoing: false);
           if (state == VerificationState.request) onIncoming?.call(peer);
-        case WallpaperChanged(:final peer, :final meta, :final dim, :final blur):
+        case WallpaperChanged(
+          :final peer,
+          :final meta,
+          :final dim,
+          :final blur,
+        ):
           if (!_records.any((record) => record.fingerprint == peer)) return;
           await wallpapers.receive(peer, meta: meta, dim: dim, blur: blur);
         case GroupEvent():
@@ -1377,7 +1382,9 @@ class MessengerHub extends ChangeNotifier {
           notifyListeners();
           await _shown.save(peer, safe);
         case FilesChanged(:final peer, :final incoming, :final outgoing):
-          if (_files.containsKey(peer) || incoming != null || outgoing != null) {
+          if (_files.containsKey(peer) ||
+              incoming != null ||
+              outgoing != null) {
             files(peer).update(
               incoming,
               outgoing,
@@ -1562,7 +1569,8 @@ class MessengerHub extends ChangeNotifier {
         continue;
       }
       try {
-        final confirmed = kind == ControlKind.edit || kind == ControlKind.delete;
+        final confirmed =
+            kind == ControlKind.edit || kind == ControlKind.delete;
         await engine.sendControl(
           peer,
           kind,
@@ -1670,7 +1678,9 @@ class MessengerHub extends ChangeNotifier {
       try {
         await overlay.handle?.close();
         if (Platform.isAndroid) {
-          await _android.invokeMethod<void>('routeClose', {'route': route.name});
+          await _android.invokeMethod<void>('routeClose', {
+            'route': route.name,
+          });
         }
       } catch (_) {
         // The engine closes its listeners below in any case.

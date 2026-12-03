@@ -3,7 +3,8 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../engine/engine_service.dart';
+import '../engine/engine_service.dart'
+    show EngineFailure, PeerPresence, PortMappingState;
 import '../l10n/app_localizations.dart';
 import '../network/local_addresses.dart';
 import '../network/network_page.dart';
@@ -52,6 +53,7 @@ class _PairPageState extends State<PairPage> {
   String? _pending;
   bool _busy = false;
   bool _advancedOptions = false;
+  String? _addressSnapshot;
   String? _error;
   late final AppLifecycleListener _lifecycle;
 
@@ -84,21 +86,37 @@ class _PairPageState extends State<PairPage> {
   }
 
   Future<void> _loadAddresses() async {
-    final port = widget.hub.directPort;
-    if (port == null) return;
     final list = <String>[];
+    final port = widget.hub.directPort;
+    if (port == null ||
+        widget.hub.hidesAddress ||
+        !widget.hub.network.mode.allows(PeerRoute.direct) ||
+        widget.hub.network.proxy.isNotEmpty) {
+      if (mounted) setState(() => _addresses = const []);
+      return;
+    }
+    final mapping = widget.hub.portMapping;
+    if (mapping == PortMappingState.open) {
+      final endpoint = widget.hub.publicDirectAddress;
+      if (endpoint.isNotEmpty) list.add(endpoint);
+    }
     try {
       for (final address in await localAddresses()) {
         list.add(joinAddress(address, port));
       }
     } catch (_) {
-      // The port alone is still useful for two windows on one computer.
+      // A mapped public address may still be available.
     }
-    list.add('127.0.0.1:$port');
-    if (mounted) setState(() => _addresses = list);
+    if (mounted) setState(() => _addresses = list.toSet().toList());
   }
 
   void _watch() {
+    final addressState =
+        '${widget.hub.directPort}|${widget.hub.publicDirectAddress}|${widget.hub.portMapping}|${widget.hub.hidesAddress}|${widget.hub.network.mode}|${widget.hub.network.proxy}';
+    if (_addressSnapshot != addressState) {
+      _addressSnapshot = addressState;
+      unawaited(_loadAddresses());
+    }
     // The route may be left out meanwhile.
     if (_scan != null && widget.hub.directPort == null) {
       unawaited(_toggleNearby());
@@ -460,6 +478,42 @@ class _PairPageState extends State<PairPage> {
                                 label: strings.peerLocalFingerprint,
                                 value: fingerprint,
                               ),
+                              if (_route == PeerRoute.direct && routeReady)
+                                if (_addresses.isNotEmpty) ...[
+                                  const SizedBox(height: 4),
+                                  for (final address in _addresses)
+                                    _CopyLine(
+                                      label:
+                                          address ==
+                                                  widget
+                                                      .hub
+                                                      .publicDirectAddress &&
+                                              widget.hub.portMapping ==
+                                                  PortMappingState.open
+                                          ? strings.peerPublicAddress
+                                          : strings.peerLocalNetworkAddress,
+                                      value: address,
+                                    ),
+                                  Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      vertical: 4,
+                                    ),
+                                    child: Text(
+                                      strings.peerDirectAddressHint,
+                                      style: theme.textTheme.bodySmall,
+                                    ),
+                                  ),
+                                ] else
+                                  Padding(
+                                    padding: const EdgeInsets.only(top: 8),
+                                    child: Text(strings.peerAddressUnavailable),
+                                  ),
+                              if (_route != PeerRoute.direct &&
+                                  inviteAddress != null)
+                                _CopyLine(
+                                  label: strings.peerLocalAddress,
+                                  value: inviteAddress.endpoint,
+                                ),
                               SharePeerInvite(
                                 fingerprint: fingerprint,
                                 address: inviteAddress,
