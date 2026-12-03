@@ -86,7 +86,9 @@ func (p *peer) personalLocked() bool { return p.contact || p.personal }
 
 // hiddenLocked reports whether the application does not hear of p as a person.
 // Callers hold e.mu.
-func (e *Engine) hiddenLocked(p *peer) bool { return e.members[p.fingerprint] && !p.personalLocked() }
+func (e *Engine) hiddenLocked(p *peer) bool {
+	return (e.members[p.fingerprint] || p.request) && !p.personalLocked()
+}
 
 // becomePersonalLocked lifts the rules of members from the present session: the
 // user saved the peer or pairs with it. Callers hold e.mu and publish the presence
@@ -96,6 +98,7 @@ func (e *Engine) becomePersonalLocked(p *peer) bool {
 		return false
 	}
 	p.personal = true
+	p.request = false
 	if p.online() {
 		e.announceLocked(p, p.session, p.route)
 	}

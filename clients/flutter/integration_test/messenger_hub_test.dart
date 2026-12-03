@@ -446,6 +446,7 @@ void main() {
       await tester.pumpWidget(
         TwopchatApp(
           profile: profile,
+          introduce: false,
           openStore: () {
             opened++;
             return SqliteChatStore.open(

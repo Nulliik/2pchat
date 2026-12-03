@@ -37,6 +37,8 @@ class ConversationList extends StatefulWidget {
     this.activeGroup,
     this.onOpenGroup,
     this.onInvite,
+    this.requests = const [],
+    this.onRequest,
     this.onNewGroup,
     this.onSettings,
     this.updates,
@@ -59,6 +61,10 @@ class ConversationList extends StatefulWidget {
   final String? activeGroup;
   final ValueChanged<String>? onOpenGroup;
   final ValueChanged<GroupInvite>? onInvite;
+
+  /// Fingerprints of strangers who found the search address.
+  final List<String> requests;
+  final ValueChanged<String>? onRequest;
   final VoidCallback? onNewGroup;
   final VoidCallback? onSettings;
   final UpdateService? updates;
@@ -230,6 +236,21 @@ class _ConversationListState extends State<ConversationList> {
       mention: row.mention,
       onTap: () => widget.onOpenGroup!(row.id),
       onActions: (context, at) => _groupActions(context, at, row),
+    );
+  }
+
+  Widget _requestRow(BuildContext context, String peer) {
+    final strings = AppLocalizations.of(context);
+    return ListTile(
+      key: ValueKey('request-$peer'),
+      leading: const CircleAvatar(child: Icon(Icons.person_add_alt_1_rounded)),
+      title: Text(strings.contactRequestsTitle),
+      subtitle: Text(
+        '${strings.contactRequestFrom}: ${peer.substring(0, 12)}…',
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+      ),
+      onTap: () => widget.onRequest!(peer),
     );
   }
 
@@ -531,6 +552,8 @@ class _ConversationListState extends State<ConversationList> {
                 ),
               ),
             for (final invite in invites) _inviteRow(context, invite),
+            if (_query.isEmpty && widget.onRequest != null)
+              for (final peer in widget.requests) _requestRow(context, peer),
             Expanded(
               child: model.loadingConversations
                   ? const Center(child: CircularProgressIndicator())

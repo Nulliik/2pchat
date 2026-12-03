@@ -1,0 +1,236 @@
+import 'dart:async';
+
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../l10n/app_localizations.dart';
+import '../peer/native_peer_api.dart';
+import '../peer/peer_routes.dart';
+import 'hub_search.dart';
+import 'messenger_hub.dart';
+
+/// A search address: a profile name and a code after the last '#'.
+typedef SearchAddress = ({String name, String code});
+
+/// Null unless [text] is name#code with a code of 8 to 20 hexadecimal digits;
+/// dashes, spaces and capitals in the code do not matter.
+SearchAddress? parseSearchAddress(String text) {
+  final value = text.trim();
+  final at = value.lastIndexOf('#');
+  if (at <= 0) return null;
+  final name = value.substring(0, at).trim();
+  final code = value
+      .substring(at + 1)
+      .replaceAll(RegExp(r'[\s-]'), '')
+      .toLowerCase();
+  if (name.isEmpty || !RegExp(r'^[0-9a-f]{8,20}$').hasMatch(code)) return null;
+  return (name: name, code: code);
+}
+
+/// The full code: shorter ones are those of the Kotlin client, which an
+/// impostor can match with a key of its own.
+const fullSearchCode = 20;
+
+/// This device's search address, whether it may be found, and a search for a
+/// friend's address on the chosen route.
+class AddressSearchCard extends StatefulWidget {
+  const AddressSearchCard({
+    super.key,
+    required this.hub,
+    required this.searches,
+    required this.onFound,
+  });
+
+  final MessengerHub hub;
+
+  /// Searches of the running routes with trackers, tried in turn.
+  final List<HubBitTorrentSearch> searches;
+
+  /// [peer] has the code and is being paired with over [route].
+  final void Function(String peer, SearchAddress address, PeerRoute route)
+  onFound;
+
+  @override
+  State<AddressSearchCard> createState() => _AddressSearchCardState();
+}
+
+class _AddressSearchCardState extends State<AddressSearchCard> {
+  final _address = TextEditingController();
+  bool _busy = false;
+  bool _stopped = false;
+  String? _error;
+  HubBitTorrentSearch? _running;
+
+  @override
+  void dispose() {
+    if (_running case final search?) {
+      unawaited(search.stopBitTorrentSearch().catchError((Object _) {}));
+    }
+    _address.dispose();
+    super.dispose();
+  }
+
+  Future<void> _find() async {
+    final strings = AppLocalizations.of(context);
+    final address = parseSearchAddress(_address.text);
+    final searches = widget.searches;
+    if (address == null || searches.isEmpty) {
+      setState(
+        () => _error = address == null
+            ? strings.searchAddressInvalid
+            : strings.searchAddressRoute,
+      );
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _stopped = false;
+      _error = null;
+    });
+    String? failed;
+    try {
+      for (final search in searches) {
+        _running = search;
+        try {
+          final peer = await search.findAddress(address.name, address.code);
+          if (mounted && !_stopped) {
+            widget.onFound(peer, address, search.activeRoute!);
+          }
+          return;
+        } on PeerFailure catch (failure) {
+          // Another route may still find it; the first real failure tells most.
+          if (failed == null || failed == 'notFound') failed = failure.code;
+        }
+        if (!mounted || _stopped) return;
+      }
+      setState(
+        () => _error = switch (failed) {
+          'notFound' => strings.searchAddressNotFound,
+          'code' => strings.searchAddressInvalid,
+          'peer' => strings.searchAddressInvalid,
+          'trackerWait' => strings.trackerWait,
+          'addressHidden' => strings.networkAddressHidden,
+          'route' => strings.searchAddressRoute,
+          _ => strings.trackerFailed,
+        },
+      );
+    } finally {
+      _running = null;
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _stop() async {
+    setState(() => _stopped = true);
+    await _running?.stopBitTorrentSearch().catchError((Object _) {});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    final hub = widget.hub;
+    final own = hub.searchAddress;
+    final typed = parseSearchAddress(_address.text);
+    return Card(
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              strings.searchAddressTitle,
+              style: theme.textTheme.titleMedium,
+            ),
+            const SizedBox(height: 4),
+            Text(strings.searchAddressHint),
+            const SizedBox(height: 12),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: TextField(
+                    key: const ValueKey('search-address'),
+                    controller: _address,
+                    enabled: !_busy,
+                    maxLength: 300,
+                    decoration: InputDecoration(
+                      labelText: strings.searchAddressField,
+                      counterText: '',
+                    ),
+                    onChanged: (_) => setState(() => _error = null),
+                    onSubmitted: (_) => unawaited(_find()),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: _busy
+                      ? OutlinedButton.icon(
+                          key: const ValueKey('search-address-stop'),
+                          onPressed: _stopped ? null : _stop,
+                          icon: const Icon(Icons.stop_circle_outlined),
+                          label: Text(strings.stopSearch),
+                        )
+                      : FilledButton.icon(
+                          key: const ValueKey('search-address-find'),
+                          onPressed: _find,
+                          icon: const Icon(Icons.person_search_rounded),
+                          label: Text(strings.searchAddressFind),
+                        ),
+                ),
+              ],
+            ),
+            if (_busy) ...[
+              const SizedBox(height: 8),
+              const LinearProgressIndicator(),
+              const SizedBox(height: 4),
+              Text(strings.searchAddressSearching),
+            ],
+            if (_error case final error?) ...[
+              const SizedBox(height: 8),
+              Text(error, style: TextStyle(color: theme.colorScheme.error)),
+            ] else if (typed != null && typed.code.length < fullSearchCode) ...[
+              const SizedBox(height: 8),
+              Text(
+                strings.searchAddressShort,
+                style: theme.textTheme.bodySmall,
+              ),
+            ],
+            const Divider(height: 32),
+            if (own == null)
+              Text(strings.myAddressNoName)
+            else
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(strings.myAddress),
+                subtitle: SelectableText(own),
+                trailing: IconButton(
+                  key: const ValueKey('my-address-copy'),
+                  icon: const Icon(Icons.copy_rounded),
+                  tooltip: MaterialLocalizations.of(context).copyButtonLabel,
+                  onPressed: () => Clipboard.setData(ClipboardData(text: own)),
+                ),
+              ),
+            SwitchListTile(
+              key: const ValueKey('discoverable'),
+              contentPadding: EdgeInsets.zero,
+              title: Text(strings.discoverableTitle),
+              subtitle: Text(
+                hub.network.discoverable && own != null && !hub.discoverableNow
+                    ? '${strings.discoverableHint}\n${strings.discoverableNotNow}'
+                    : strings.discoverableHint,
+              ),
+              value: hub.network.discoverable,
+              onChanged: (on) async {
+                await hub.setDiscoverable(on);
+                if (mounted) setState(() {});
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

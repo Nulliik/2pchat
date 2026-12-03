@@ -107,6 +107,7 @@ void main() {
     await tester.pumpWidget(
       TwopchatApp(
         profile: profile,
+        introduce: false,
         openStore: () => SqliteChatStore.open(
           path.join(directory.path, 'local_chats.sqlite3'),
         ),

@@ -5,7 +5,10 @@
 //   - Inbound handshakes are accepted only from a saved contact or from a
 //     fingerprint the user verified for pairing; the responder rejects others
 //     before revealing its identity (session.WithPeerValidator). A member of a
-//     group who is not a contact is accepted over Tor only (members.go).
+//     group who is not a contact is accepted over Tor only (members.go). While
+//     the user lets the device be found by its search address, a stranger is
+//     accepted over that route as a request, of which nothing passes until the
+//     user accepts it (discover.go).
 //   - Outbound handshakes pin the expected fingerprint.
 //   - Endpoints pass the route's address-class checks (preview.DialerFor).
 //   - Addresses received from a peer are accepted only from its authenticated
@@ -111,6 +114,10 @@ type Engine struct {
 	handshakes       map[[crypto.KeySize]byte]bool // ephemeral keys seen with the prekey
 	// Rendezvous searches by peer fingerprint.
 	searches map[string]*contactSearch
+	// See discover.go.
+	discover  map[Route]*announcer
+	searching map[Route]addressSearch
+	declined  map[string]time.Time
 
 	files fileTable
 
@@ -253,7 +260,7 @@ func (e *Engine) trustedLocked(fingerprint string, route Route) error {
 	if p := e.peers[fingerprint]; p != nil && p.contact {
 		return nil
 	}
-	if e.pairingLocked(fingerprint) || e.members[fingerprint] {
+	if e.pairingLocked(fingerprint) || e.members[fingerprint] || e.requestableLocked(fingerprint, route) {
 		return nil
 	}
 	return ErrPeer

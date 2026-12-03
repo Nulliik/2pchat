@@ -138,6 +138,8 @@ class NetworkSettings extends ChangeNotifier {
   NetworkMode _mode = NetworkMode.any;
   bool _vpn = false;
   bool _mapping = false;
+  // A new profile chooses in the introduction; an older one was never asked.
+  bool _discoverable = true;
 
   /// Milliseconds to each checked node; null if it did not answer.
   final _delays = <String, int?>{};
@@ -194,6 +196,7 @@ class NetworkSettings extends ChangeNotifier {
       }
       _vpn = value['vpn'] as bool? ?? false;
       _mapping = value['mapping'] as bool? ?? false;
+      _discoverable = value['discoverable'] as bool? ?? false;
       _address = AddressPolicy.values.byName(
         value['address'] as String? ?? AddressPolicy.always.name,
       );
@@ -233,6 +236,7 @@ class NetworkSettings extends ChangeNotifier {
           'mode': _mode.name,
           'vpn': _vpn,
           'mapping': _mapping,
+          'discoverable': _discoverable,
           'delays': _delays,
         }),
       );
@@ -425,6 +429,15 @@ class NetworkSettings extends ChangeNotifier {
 
   Future<void> setVpn(bool used) {
     _vpn = used;
+    return _save();
+  }
+
+  /// Whether this device announces its search address on trackers and
+  /// strangers who found it may send requests.
+  bool get discoverable => _discoverable;
+
+  Future<void> setDiscoverable(bool on) {
+    _discoverable = on;
     return _save();
   }
 

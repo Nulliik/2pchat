@@ -1,0 +1,284 @@
+package engine
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/binary"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"twopchat/core/pkg/discovery"
+	"twopchat/core/pkg/preview"
+)
+
+// noTracker refuses connections, so announcing does nothing in tests.
+var noTracker = []string{"http://127.0.0.1:1/announce"}
+
+func TestSearchCode(t *testing.T) {
+	fingerprint := "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="
+	sum := sha256.Sum256([]byte(fingerprint))
+	full := hex.EncodeToString(sum[:])[:20]
+	if searchCode(fingerprint) != full {
+		t.Fatalf("code %s, want %s", searchCode(fingerprint), full)
+	}
+	// The Kotlin client: the first four bytes of SHA-256 over the fingerprint.
+	if full[:8] != hex.EncodeToString(sum[:4]) {
+		t.Fatal("the short code differs from that of the Kotlin client")
+	}
+	for _, c := range []struct {
+		in, out string
+		ok      bool
+	}{
+		{full[:8] + "-" + full[8:12] + "-" + full[12:16] + "-" + full[16:], full, true},
+		{"A1B2C3D4", "a1b2c3d4", true},
+		{" a1b2 c3d4 ", "a1b2c3d4", true},
+		{"a1b2c3d", "", false},
+		{full + "0", "", false},
+		{"a1b2c3dg", "", false},
+		{"", "", false},
+	} {
+		got, ok := NormalizeSearchCode(c.in)
+		if ok != c.ok || ok && got != c.out {
+			t.Errorf("NormalizeSearchCode(%q) = %q, %v", c.in, got, ok)
+		}
+	}
+	if !codeMatches(fingerprint, full[:8]) || !codeMatches(fingerprint, full) ||
+		codeMatches(fingerprint, full[:7]) || codeMatches(fingerprint, flipLast(full)) {
+		t.Fatal("codeMatches")
+	}
+}
+
+// flipLast changes the last digit of a code.
+func flipLast(code string) string {
+	last := byte('0')
+	if code[len(code)-1] == '0' {
+		last = '1'
+	}
+	return code[:len(code)-1] + string(last)
+}
+
+func reachCode(n *node, target *node, code string) (string, error) {
+	return n.reach(context.Background(), Direct, []string{target.endpoint()}, code)
+}
+
+func quiet(t *testing.T, n *node, what string, match func(Event) bool) {
+	t.Helper()
+	deadline := time.Now().Add(400 * time.Millisecond)
+	for time.Now().Before(deadline) {
+		for _, event := range n.Wait(context.Background(), n.cursor, 100*time.Millisecond, 0) {
+			n.cursor = event.Seq
+			if match(event) {
+				t.Fatalf("%s: unexpected event %+v", what, event)
+			}
+		}
+	}
+}
+
+func request(peer, state string) func(Event) bool {
+	return func(e Event) bool { return e.Kind == KindRequest && e.Peer == peer && e.State == state }
+}
+
+func TestStrangerNeedsDiscoverable(t *testing.T) {
+	a := startNode(t, newSeed(t), t.TempDir())
+	stranger := startNode(t, newSeed(t), t.TempDir())
+	code := searchCode(a.Fingerprint)
+	if _, err := reachCode(stranger, a, code); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("reached a device that may not be found: %v", err)
+	}
+	quiet(t, a, "not discoverable", func(e Event) bool { return e.Peer == stranger.Fingerprint })
+}
+
+func TestRequestPassesNothingUntilAccepted(t *testing.T) {
+	a := startNode(t, newSeed(t), t.TempDir())
+	stranger := startNode(t, newSeed(t), t.TempDir())
+	if err := a.SetDiscoverable(Direct, "alice", noTracker, "", ""); err != nil {
+		t.Fatal(err)
+	}
+	found, err := reachCode(stranger, a, searchCode(a.Fingerprint)[:8])
+	if err != nil || found != a.Fingerprint {
+		t.Fatalf("reach: %q, %v", found, err)
+	}
+	a.expect(t, "request", request(stranger.Fingerprint, "open"))
+	if got := a.Requests(); len(got) != 1 || got[0] != stranger.Fingerprint {
+		t.Fatalf("requests %v", got)
+	}
+	if a.state(stranger.Fingerprint) != "" {
+		t.Fatal("a request is in the snapshot")
+	}
+	id := "0123456789abcdef0123456789abcdef"
+	if err := stranger.Send(a.Fingerprint, preview.DeliveryEvent{ID: id, Text: "hello"}); err != nil {
+		t.Fatal(err)
+	}
+	quiet(t, a, "request", func(e Event) bool { return e.Peer == stranger.Fingerprint && e.Kind != KindRequest })
+
+	if err := a.AllowPairing(stranger.Fingerprint); err != nil {
+		t.Fatal(err)
+	}
+	a.expect(t, "accepted", presence(stranger.Fingerprint, StateOnline))
+	if len(a.Requests()) != 0 {
+		t.Fatal("an accepted request is still open")
+	}
+	if err := stranger.Send(a.Fingerprint, preview.DeliveryEvent{ID: id, Text: "hello"}); err != nil {
+		t.Fatal(err)
+	}
+	a.expect(t, "message", func(e Event) bool { return e.Kind == KindMessage && e.Peer == stranger.Fingerprint })
+}
+
+func TestWrongCodeLeavesNoRequest(t *testing.T) {
+	a := startNode(t, newSeed(t), t.TempDir())
+	other := startNode(t, newSeed(t), t.TempDir())
+	stranger := startNode(t, newSeed(t), t.TempDir())
+	if err := a.SetDiscoverable(Direct, "alice", noTracker, "", ""); err != nil {
+		t.Fatal(err)
+	}
+	// Someone else announced under the same name and short code.
+	if _, err := reachCode(stranger, a, searchCode(other.Fingerprint)); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("reached a device with another code: %v", err)
+	}
+	// The short code matches, the rest does not.
+	if _, err := reachCode(stranger, a, flipLast(searchCode(a.Fingerprint))); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("reached a device whose full code differs: %v", err)
+	}
+	quiet(t, a, "wrong code", request(stranger.Fingerprint, "open"))
+	if stranger.state(a.Fingerprint) == StateOnline {
+		t.Fatal("a session stayed after a wrong code")
+	}
+}
+
+func TestDeclinedStrangerIsRefused(t *testing.T) {
+	a := startNode(t, newSeed(t), t.TempDir())
+	stranger := startNode(t, newSeed(t), t.TempDir())
+	if err := a.SetDiscoverable(Direct, "alice", noTracker, "", ""); err != nil {
+		t.Fatal(err)
+	}
+	code := searchCode(a.Fingerprint)
+	if _, err := reachCode(stranger, a, code); err != nil {
+		t.Fatal(err)
+	}
+	a.expect(t, "request", request(stranger.Fingerprint, "open"))
+	if err := a.DeclineRequest(stranger.Fingerprint); err != nil {
+		t.Fatal(err)
+	}
+	a.expect(t, "declined", request(stranger.Fingerprint, "closed"))
+	if _, err := reachCode(stranger, a, code); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("a declined stranger came back: %v", err)
+	}
+}
+
+func TestHidingEndsRequests(t *testing.T) {
+	a := startNode(t, newSeed(t), t.TempDir())
+	stranger := startNode(t, newSeed(t), t.TempDir())
+	if err := a.SetDiscoverable(Direct, "alice", noTracker, "", ""); err != nil {
+		t.Fatal(err)
+	}
+	code := searchCode(a.Fingerprint)
+	if _, err := reachCode(stranger, a, code); err != nil {
+		t.Fatal(err)
+	}
+	a.expect(t, "request", request(stranger.Fingerprint, "open"))
+	if err := a.SetDiscoverable(Direct, "", nil, "", ""); err != nil {
+		t.Fatal(err)
+	}
+	a.expect(t, "hidden", request(stranger.Fingerprint, "closed"))
+	if _, err := reachCode(stranger, a, code); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("reached a device that hid: %v", err)
+	}
+}
+
+func TestRequestsAreLimited(t *testing.T) {
+	a := startNode(t, newSeed(t), t.TempDir())
+	if err := a.SetDiscoverable(Direct, "alice", noTracker, "", ""); err != nil {
+		t.Fatal(err)
+	}
+	code := searchCode(a.Fingerprint)
+	for i := range maxRequests + 1 {
+		stranger := startNode(t, newSeed(t), t.TempDir())
+		_, err := reachCode(stranger, a, code)
+		if i < maxRequests && err != nil {
+			t.Fatalf("request %d: %v", i, err)
+		}
+		if i == maxRequests && !errors.Is(err, ErrNotFound) {
+			t.Fatalf("request over the limit: %v", err)
+		}
+	}
+}
+
+func TestOwnAddressIsNotSearched(t *testing.T) {
+	a := startNode(t, newSeed(t), t.TempDir())
+	if _, err := a.FindAddress(Direct, noTracker, "alice", a.SearchCode(), "", "", 1); !errors.Is(err, ErrPeer) {
+		t.Fatalf("own address: %v", err)
+	}
+	if _, err := a.FindAddress(Direct, noTracker, "alice", "xyz", "", "", 2); !errors.Is(err, ErrCode) {
+		t.Fatalf("bad code: %v", err)
+	}
+}
+
+// fakeTracker keeps the ports announced under each info hash on loopback.
+func fakeTracker(t *testing.T) (string, func(hash [20]byte) []int) {
+	t.Helper()
+	var mu sync.Mutex
+	ports := map[string][]int{}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		port, err := strconv.Atoi(q.Get("port"))
+		if err != nil {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		hash := q.Get("info_hash")
+		mu.Lock()
+		if !slices.Contains(ports[hash], port) {
+			ports[hash] = append(ports[hash], port)
+		}
+		var peers []byte
+		for _, p := range ports[hash] {
+			peers = binary.BigEndian.AppendUint16(append(peers, 127, 0, 0, 1), uint16(p))
+		}
+		mu.Unlock()
+		_, _ = fmt.Fprintf(w, "d8:intervali60e5:peers%d:%se", len(peers), peers)
+	}))
+	t.Cleanup(server.Close)
+	return server.URL + "/announce", func(hash [20]byte) []int {
+		mu.Lock()
+		defer mu.Unlock()
+		return slices.Clone(ports[string(hash[:])])
+	}
+}
+
+func TestFindAddressThroughTracker(t *testing.T) {
+	tracker, announced := fakeTracker(t)
+	a := startNode(t, newSeed(t), t.TempDir())
+	b := startNode(t, newSeed(t), t.TempDir())
+	if err := a.SetDiscoverable(Direct, "Anna  Smith", []string{tracker}, "", ""); err != nil {
+		t.Fatal(err)
+	}
+	// Under the key of the Kotlin client: the name and the short code.
+	key, err := discovery.DeriveRendezvousKey("anna smith", searchCode(a.Fingerprint)[:8])
+	if err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for !slices.Contains(announced(key), a.port) {
+		if time.Now().After(deadline) {
+			t.Fatal("the device was not announced")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	found, err := b.FindAddress(Direct, []string{tracker}, " anna SMITH ", strings.ToUpper(a.SearchCode()), "", "", 1)
+	if err != nil || found != a.Fingerprint {
+		t.Fatalf("FindAddress: %q, %v", found, err)
+	}
+	a.expect(t, "request", request(b.Fingerprint, "open"))
+	if b.state(a.Fingerprint) != StateOnline {
+		t.Fatal("the searcher has no session")
+	}
+}

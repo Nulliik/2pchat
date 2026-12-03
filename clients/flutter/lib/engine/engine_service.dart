@@ -232,6 +232,15 @@ class FilesChanged extends EngineEvent {
 }
 
 /// The peer's known addresses changed; [endpoints] is the full list, best first.
+/// A stranger who found the search address opened or closed a session.
+class RequestChanged extends EngineEvent {
+  const RequestChanged(super.peer, {required this.open, this.route});
+  final bool open;
+
+  /// The route it came over; null when it closed.
+  final PeerRoute? route;
+}
+
 class EndpointsChanged extends EngineEvent {
   const EndpointsChanged(super.peer, this.route, this.endpoints);
   final PeerRoute route;
@@ -274,11 +283,19 @@ class GroupFileRef {
 }
 
 class EngineService extends ChangeNotifier {
-  EngineService._(this._commands, this._token, this.fingerprint);
+  EngineService._(
+    this._commands,
+    this._token,
+    this.fingerprint,
+    this.searchCode,
+  );
 
   final EngineCommands _commands;
   final int _token;
   final String fingerprint;
+
+  /// The code after the name in this profile's search address.
+  final String searchCode;
   final _peers = <String, PeerState>{};
   final _searches = <String, String>{};
   final _messages = StreamController<EngineEvent>.broadcast();
@@ -316,6 +333,7 @@ class EngineService extends ChangeNotifier {
         commands,
         (reply['token'] as num).toInt(),
         reply['fingerprint'] as String,
+        reply['code'] as String? ?? '',
       );
       await service._resync();
       return service;
@@ -806,6 +824,54 @@ class EngineService extends ChangeNotifier {
               as Map)
           .cast<String, Object?>();
 
+  /// Announces this device under [name] and its search code on [route]'s
+  /// trackers and lets strangers who found it send requests. An empty [name]
+  /// or no trackers stop it.
+  Future<void> setDiscoverable(
+    PeerRoute route,
+    String name,
+    List<String> trackers, {
+    String local = '',
+    String udpRelay = '',
+  }) => _call('discoverable', {
+    'route': route.name,
+    'name': name,
+    'trackers': trackers,
+    'endpoint': local,
+    'udpRelay': udpRelay,
+  });
+
+  /// Finds name#code on [route]'s trackers and connects to the device that has
+  /// the code. Returns its fingerprint, which may then pair.
+  Future<String> findAddress(
+    PeerRoute route,
+    List<String> trackers,
+    String name,
+    String code, {
+    required String local,
+    required String udpRelay,
+    required int searchId,
+  }) async =>
+      (await _call('findAddress', {
+            'route': route.name,
+            'trackers': trackers,
+            'name': name,
+            'code': code,
+            'endpoint': local,
+            'udpRelay': udpRelay,
+            'searchId': searchId,
+          }))['fingerprint']
+          as String;
+
+  /// Strangers whose requests are open.
+  Future<List<String>> requests() async =>
+      ((await _call('requests'))['requests'] as List?)?.cast<String>() ??
+      const [];
+
+  /// Ends a request and refuses the stranger for a day.
+  Future<void> declineRequest(String peer) =>
+      _call('declineRequest', {'peer': peer});
+
   /// The SOCKS5 proxy of Direct connections outside the local network, or
   /// empty.
   Future<void> setProxy(String address) =>
@@ -1093,6 +1159,14 @@ class EngineService extends ChangeNotifier {
           }
         case 'receipt':
           _messages.add(IncomingReceipt(peer, event['id'] as String));
+        case 'request':
+          _messages.add(
+            RequestChanged(
+              peer,
+              open: event['state'] == 'open',
+              route: _route(event['route']),
+            ),
+          );
         case 'endpoint':
           if (_route(event['route']) case final route?) {
             final endpoints =

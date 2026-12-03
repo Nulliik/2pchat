@@ -14,6 +14,7 @@ import '../peer/peer_invite_view.dart';
 import '../peer/peer_route_labels.dart';
 import '../peer/peer_routes.dart';
 import '../profile/peer_invite.dart';
+import 'address_search.dart';
 import 'background_mode.dart';
 import 'hub_search.dart';
 import 'messenger_hub.dart';
@@ -51,6 +52,9 @@ class _PairPageState extends State<PairPage> {
   LanDiscovery? _scan;
   List<NearbyPeer> _nearby = const [];
   String? _pending;
+  // The name of a search address that found _pending.
+  String? _found;
+  PeerRoute? _foundRoute;
   bool _busy = false;
   bool _advancedOptions = false;
   String? _addressSnapshot;
@@ -134,16 +138,23 @@ class _PairPageState extends State<PairPage> {
     final name = await showDialog<String>(
       context: context,
       barrierDismissible: false,
-      builder: (_) => _NameDialog(strings: strings),
+      builder: (_) => _NameDialog(strings: strings, initial: _found ?? ''),
     );
     if (!mounted) return;
+    final found = _found != null;
+    final route = _foundRoute ?? _route;
+    _found = _foundRoute = null;
     try {
       await widget.hub.saveContact(
         peer,
         name ?? '${peer.substring(0, 12)}…',
-        route: _route,
+        route: route,
       );
       if (!mounted) return;
+      if (found) {
+        ScaffoldMessenger.maybeOf(context)
+            ?.showSnackBar(SnackBar(content: Text(strings.searchAddressSent)));
+      }
       final callback = widget.onContactAdded;
       if (callback != null) {
         callback(peer);
@@ -526,6 +537,23 @@ class _PairPageState extends State<PairPage> {
                   ),
                 ),
                 const SizedBox(height: 12),
+                AddressSearchCard(
+                  hub: widget.hub,
+                  searches: [
+                    for (final route in _bitTorrent.keys)
+                      if (widget.hub.routeStatus(route)?.ready ?? false)
+                        _bitTorrent[route]!,
+                  ],
+                  onFound: (peer, address, route) {
+                    setState(() {
+                      _found = address.name;
+                      _foundRoute = route;
+                      _pending = peer;
+                    });
+                    _watch();
+                  },
+                ),
+                const SizedBox(height: 12),
                 if (_route == PeerRoute.direct)
                   Card(
                     margin: EdgeInsets.zero,
@@ -718,16 +746,17 @@ class _SectionCard extends StatelessWidget {
 }
 
 class _NameDialog extends StatefulWidget {
-  const _NameDialog({required this.strings});
+  const _NameDialog({required this.strings, this.initial = ''});
 
   final AppLocalizations strings;
+  final String initial;
 
   @override
   State<_NameDialog> createState() => _NameDialogState();
 }
 
 class _NameDialogState extends State<_NameDialog> {
-  final _name = TextEditingController();
+  late final _name = TextEditingController(text: widget.initial);
 
   @override
   void dispose() {

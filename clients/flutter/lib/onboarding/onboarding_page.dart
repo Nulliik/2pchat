@@ -1,0 +1,268 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:material_ui/material_ui.dart';
+import 'package:path/path.dart' as path;
+
+import '../l10n/app_localizations.dart';
+import '../messenger/messenger_hub.dart';
+import '../profile/preview_profile.dart';
+
+/// The introduction of a new profile: what the application is, where the key
+/// lives, the name, and whether others may find this device by its address.
+class OnboardingPage extends StatefulWidget {
+  const OnboardingPage({super.key, required this.hub, required this.onDone});
+
+  final MessengerHub hub;
+  final VoidCallback onDone;
+
+  static Future<File> _mark(PreviewProfile profile) async =>
+      File(path.join((await profile.directory()).path, 'introduced'));
+
+  /// Whether [profile] was not introduced yet. Erasing the profile removes the
+  /// mark with everything else.
+  static Future<bool> needed(PreviewProfile profile) async =>
+      !await (await _mark(profile)).exists();
+
+  static Future<void> markDone(PreviewProfile profile) async =>
+      (await _mark(profile)).writeAsString('1');
+
+  @override
+  State<OnboardingPage> createState() => _OnboardingPageState();
+}
+
+class _OnboardingPageState extends State<OnboardingPage> {
+  static const _pages = 4;
+  static const _namePage = 2;
+
+  final _pager = PageController();
+  late final _name = TextEditingController(text: widget.hub.ownProfile.name);
+  int _page = 0;
+  bool _discoverable = true;
+  bool _busy = false;
+
+  @override
+  void dispose() {
+    _pager.dispose();
+    _name.dispose();
+    super.dispose();
+  }
+
+  Future<void> _go(int page) async {
+    FocusScope.of(context).unfocus();
+    if (_page == _namePage && page > _page) await _saveName();
+    if (!mounted) return;
+    setState(() => _page = page);
+    final reduce = MediaQuery.disableAnimationsOf(context);
+    if (reduce) {
+      _pager.jumpToPage(page);
+    } else {
+      await _pager.animateToPage(
+        page,
+        duration: const Duration(milliseconds: 250),
+        curve: Curves.easeOutCubic,
+      );
+    }
+  }
+
+  Future<void> _saveName() async {
+    final hub = widget.hub;
+    final name = _name.text.trim();
+    if (name.isEmpty || name == hub.ownProfile.name) return;
+    try {
+      await hub.saveOwnProfile(hub.ownProfile.copyWith(name: name));
+    } catch (_) {
+      // The name can be set in the profile later.
+    }
+  }
+
+  Future<void> _finish() async {
+    setState(() => _busy = true);
+    try {
+      await _saveName();
+      await widget.hub.setDiscoverable(_discoverable);
+      await OnboardingPage.markDone(widget.hub.profile);
+    } catch (_) {
+      // Shown again next time: nothing is lost by that.
+    }
+    if (mounted) widget.onDone();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    final last = _page == _pages - 1;
+    return Scaffold(
+      body: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 560),
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                children: [
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: last
+                        ? const SizedBox(height: 48)
+                        : TextButton(
+                            key: const ValueKey('onboarding-skip'),
+                            onPressed: _busy ? null : () => _go(_pages - 1),
+                            child: Text(strings.onboardingSkip),
+                          ),
+                  ),
+                  Expanded(
+                    child: PageView(
+                      controller: _pager,
+                      physics: const NeverScrollableScrollPhysics(),
+                      children: [
+                        _Step(
+                          icon: Icons.hub_outlined,
+                          title: strings.onboardingWelcomeTitle,
+                          text: strings.onboardingWelcomeText,
+                        ),
+                        _Step(
+                          icon: Icons.key_rounded,
+                          title: strings.onboardingKeysTitle,
+                          text: strings.onboardingKeysText,
+                        ),
+                        _Step(
+                          icon: Icons.badge_outlined,
+                          title: strings.onboardingNameTitle,
+                          text: strings.onboardingNameText,
+                          child: TextField(
+                            key: const ValueKey('onboarding-name'),
+                            controller: _name,
+                            maxLength: 48,
+                            textInputAction: TextInputAction.next,
+                            decoration: InputDecoration(
+                              labelText: strings.contactName,
+                            ),
+                            onChanged: (_) => setState(() {}),
+                            onSubmitted: (_) => _go(_page + 1),
+                          ),
+                        ),
+                        _Step(
+                          icon: Icons.person_search_rounded,
+                          title: strings.onboardingFindTitle,
+                          text: strings.onboardingFindText,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              if (_address() case final address?)
+                                ListTile(
+                                  contentPadding: EdgeInsets.zero,
+                                  title: Text(strings.myAddress),
+                                  subtitle: SelectableText(address),
+                                )
+                              else
+                                Text(strings.myAddressNoName),
+                              SwitchListTile(
+                                key: const ValueKey('onboarding-discoverable'),
+                                contentPadding: EdgeInsets.zero,
+                                title: Text(strings.discoverableTitle),
+                                subtitle: Text(strings.discoverableHint),
+                                value: _discoverable,
+                                onChanged: (on) =>
+                                    setState(() => _discoverable = on),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Row(
+                    children: [
+                      for (var i = 0; i < _pages; i++)
+                        Container(
+                          width: 8,
+                          height: 8,
+                          margin: const EdgeInsets.only(right: 6),
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: i == _page
+                                ? theme.colorScheme.primary
+                                : theme.colorScheme.outlineVariant,
+                          ),
+                        ),
+                      const Spacer(),
+                      if (_page > 0)
+                        TextButton(
+                          key: const ValueKey('onboarding-back'),
+                          onPressed: _busy ? null : () => _go(_page - 1),
+                          child: Text(strings.onboardingBack),
+                        ),
+                      const SizedBox(width: 8),
+                      FilledButton(
+                        key: const ValueKey('onboarding-next'),
+                        onPressed: _busy
+                            ? null
+                            : last
+                            ? _finish
+                            : () => _go(_page + 1),
+                        child: Text(
+                          last
+                              ? strings.onboardingStart
+                              : strings.onboardingNext,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  String? _address() {
+    final name = _name.text.trim();
+    final code = widget.hub.engine.searchCode;
+    return name.isEmpty || code.isEmpty ? null : '$name#$code';
+  }
+}
+
+class _Step extends StatelessWidget {
+  const _Step({
+    required this.icon,
+    required this.title,
+    required this.text,
+    this.child,
+  });
+
+  final IconData icon;
+  final String title;
+  final String text;
+  final Widget? child;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return SingleChildScrollView(
+      padding: const EdgeInsets.symmetric(vertical: 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Icon(icon, size: 56, color: theme.colorScheme.primary),
+          const SizedBox(height: 24),
+          Text(
+            title,
+            style: theme.textTheme.headlineSmall,
+            textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: 12),
+          Text(
+            text,
+            style: theme.textTheme.bodyLarge,
+            textAlign: TextAlign.center,
+          ),
+          if (child case final child?) ...[const SizedBox(height: 24), child],
+        ],
+      ),
+    );
+  }
+}

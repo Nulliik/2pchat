@@ -36,6 +36,9 @@ type peer struct {
 
 	// personal: the session is not that of a member; see members.go.
 	personal bool
+	// request: the session is that of a stranger who found the search address;
+	// see discover.go.
+	request bool
 	// deliveryV1: the peer runs the earlier preview node.
 	deliveryV1 bool
 	// kotlin: the peer announced itself with identity_info in this session and
@@ -431,7 +434,10 @@ func (e *Engine) adopt(s *session.Session, route Route, initiator bool, endpoint
 	}
 	p.session, p.initiator, p.route, p.since = s, initiator, route, time.Now()
 	p.engine = false
-	p.personal = p.contact || !e.members[fingerprint] || e.pairingLocked(fingerprint)
+	// Only a request passes trustedLocked without being any of these.
+	p.request = !initiator && !p.contact && !e.pairingLocked(fingerprint) && !e.members[fingerprint]
+	p.personal = p.contact || e.pairingLocked(fingerprint) || !e.members[fingerprint] && !p.request
+	request := p.request
 	p.introduced, p.presented, p.claimed, p.proven = false, false, nil, false
 	p.kotlin, p.profileFrames, p.forwardFrames, p.wallpaperFrames, p.verifyFrames = false, 0, 0, 0, 0
 	p.upgradeAt = time.Now().Add(upgradeFirst)
@@ -460,6 +466,9 @@ func (e *Engine) adopt(s *session.Session, route Route, initiator bool, endpoint
 		e.bus.publish(Event{Kind: KindEndpoint, Peer: fingerprint, Route: route, Endpoint: endpoint, Endpoints: endpoints})
 	}
 	e.publishPresence(fingerprint)
+	if request {
+		e.bus.publish(Event{Kind: KindRequest, Peer: fingerprint, State: "open", Route: route})
+	}
 	go e.receive(p, s, route)
 	return true
 }
@@ -499,6 +508,7 @@ func (e *Engine) receive(p *peer, s *session.Session, route Route) {
 	}
 	e.mu.Lock()
 	current := p.session == s
+	request := current && p.request && !p.personalLocked()
 	if current {
 		p.session = nil
 		p.files.Expire(false)
@@ -511,6 +521,9 @@ func (e *Engine) receive(p *peer, s *session.Session, route Route) {
 		e.publishFiles(p)
 		e.setTyping(p, s, false)
 		e.publishOfflineLater(p)
+	}
+	if request {
+		e.bus.publish(Event{Kind: KindRequest, Peer: p.fingerprint, State: "closed"})
 	}
 }
 

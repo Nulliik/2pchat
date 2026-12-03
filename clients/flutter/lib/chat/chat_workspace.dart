@@ -14,6 +14,7 @@ import '../network/network_debugger_page.dart';
 import '../network/traffic_page.dart';
 import '../messenger/background_mode.dart';
 import '../messenger/contact_chat_page.dart';
+import '../messenger/contact_requests.dart';
 import '../messenger/messenger_hub.dart';
 import '../messenger/pair_page.dart';
 import '../messenger/profile_dialog.dart';
@@ -266,6 +267,10 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
               activeGroup: group,
               onOpenGroup: _openGroup,
               onInvite: _groupInvite,
+              requests: hub?.requests.keys.toList() ?? const [],
+              onRequest: hub == null
+                  ? null
+                  : (peer) => answerContactRequest(context, hub, peer),
               updates: hub?.updates,
               onUpdate: hub == null
                   ? null

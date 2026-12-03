@@ -14,6 +14,7 @@ import 'lock/lock_screen.dart';
 import 'messenger/file_transfer_files.dart';
 import 'messenger/message_notifier.dart';
 import 'messenger/messenger_hub.dart';
+import 'onboarding/onboarding_page.dart';
 import 'profile/erase_profile.dart';
 import 'profile/preview_profile.dart';
 import 'theme/twopchat_theme.dart';
@@ -36,10 +37,18 @@ void main(List<String> args) {
 }
 
 class TwopchatApp extends StatefulWidget {
-  const TwopchatApp({super.key, this.openStore = _openStore, this.profile});
+  const TwopchatApp({
+    super.key,
+    this.openStore = _openStore,
+    this.profile,
+    this.introduce = true,
+  });
 
   final Future<ChatStore> Function() openStore;
   final PreviewProfile? profile;
+
+  /// Whether a new profile is introduced first. Tests of other screens skip it.
+  final bool introduce;
 
   static Future<ChatStore> _openStore({
     PreviewProfile profile = const PreviewProfile(),
@@ -145,6 +154,7 @@ class _TwopchatAppState extends State<TwopchatApp> {
     home: _OpenWorkspace(
       openStore: widget.openStore,
       profile: widget.profile,
+      introduce: widget.introduce,
       lock: _lock,
       accent: _accent,
       onAccentChanged: (value) => setState(() {
@@ -179,6 +189,7 @@ class _OpenWorkspace extends StatefulWidget {
   const _OpenWorkspace({
     required this.openStore,
     required this.profile,
+    required this.introduce,
     required this.lock,
     required this.accent,
     required this.onAccentChanged,
@@ -194,6 +205,7 @@ class _OpenWorkspace extends StatefulWidget {
 
   final Future<ChatStore> Function() openStore;
   final PreviewProfile? profile;
+  final bool introduce;
   final AppLock? lock;
   final TwopchatAccent accent;
   final ValueChanged<TwopchatAccent> onAccentChanged;
@@ -215,10 +227,13 @@ typedef _Opened = ({
   MessengerHub? hub,
   MessageNotifier? notifier,
   bool hubFailed,
+  bool introduce,
 });
 
 class _OpenWorkspaceState extends State<_OpenWorkspace> {
   late Future<_Opened> _opening;
+  // The introduction ended in this run; an erased profile is introduced again.
+  bool _introduced = false;
 
   @override
   void initState() {
@@ -233,15 +248,36 @@ class _OpenWorkspaceState extends State<_OpenWorkspace> {
     final store = await widget.openStore();
     final profile = widget.profile;
     if (profile == null || !(Platform.isWindows || Platform.isAndroid)) {
-      return (store: store, hub: null, notifier: null, hubFailed: false);
+      return (
+        store: store,
+        hub: null,
+        notifier: null,
+        hubFailed: false,
+        introduce: false,
+      );
     }
     try {
       final hub = await MessengerHub.open(profile);
       final notifier = await MessageNotifier.start(hub);
       unawaited(hub.updates.start());
-      return (store: store, hub: hub, notifier: notifier, hubFailed: false);
+      final introduce =
+          widget.introduce &&
+          await OnboardingPage.needed(profile).catchError((Object _) => false);
+      return (
+        store: store,
+        hub: hub,
+        notifier: notifier,
+        hubFailed: false,
+        introduce: introduce,
+      );
     } catch (_) {
-      return (store: store, hub: null, notifier: null, hubFailed: true);
+      return (
+        store: store,
+        hub: null,
+        notifier: null,
+        hubFailed: true,
+        introduce: false,
+      );
     }
   }
 
@@ -267,6 +303,7 @@ class _OpenWorkspaceState extends State<_OpenWorkspace> {
     final next = reopen();
     setState(() {
       _opening = next;
+      _introduced = false;
     });
     return next;
   }
@@ -290,6 +327,12 @@ class _OpenWorkspaceState extends State<_OpenWorkspace> {
       // The previous value stays in the snapshot while a new one is awaited.
       if (snapshot.data case final opened?
           when snapshot.connectionState == ConnectionState.done) {
+        if (opened.hub case final hub? when opened.introduce && !_introduced) {
+          return OnboardingPage(
+            hub: hub,
+            onDone: () => setState(() => _introduced = true),
+          );
+        }
         return ChatWorkspace(
           store: opened.store,
           profile: widget.profile,

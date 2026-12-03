@@ -64,6 +64,7 @@ func (e *Engine) StopFind(route Route, through uint64) {
 	if finder, _, err := e.finder(route); err == nil {
 		finder.Stop(through)
 	}
+	e.stopAddressSearch(route, through)
 }
 
 type contactSearch struct {

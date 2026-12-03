@@ -63,6 +63,31 @@ class HubBitTorrentSearch implements BitTorrentSearch {
     }
   }
 
+  /// Finds name#code and connects to the device that has the code. Returns
+  /// its fingerprint.
+  Future<String> findAddress(String name, String code) async {
+    if (_route == PeerRoute.direct && _hub.hidesAddress) {
+      throw const PeerFailure('addressHidden');
+    }
+    final id = ++_searchId;
+    _busy = true;
+    try {
+      return await _hub.engine.findAddress(
+        _route,
+        _hub.network.trackers(_route),
+        name,
+        code,
+        local: _local,
+        udpRelay: _hub.udpRelay(_route),
+        searchId: id,
+      );
+    } on EngineFailure catch (failure) {
+      throw PeerFailure(failure.code);
+    } finally {
+      _busy = false;
+    }
+  }
+
   Future<BitTorrentResults> _run(
     Future<Map<String, Object?>> Function(int id) search,
   ) async {

@@ -121,6 +121,8 @@ type engineResponse struct {
 	Posts       []engine.GroupPost       `json:"posts,omitempty"`
 	Changes     []engine.GroupChange     `json:"changes,omitempty"`
 	Update      *update.Release          `json:"update,omitempty"`
+	Code        string                   `json:"code,omitempty"`
+	Requests    []string                 `json:"requests,omitempty"`
 }
 
 func errorCode(err error) string {
@@ -128,7 +130,7 @@ func errorCode(err error) string {
 		return code
 	}
 	for _, known := range []error{engine.ErrClosed, engine.ErrRoute, engine.ErrPeer, engine.ErrOffline,
-		engine.ErrSend, engine.ErrSearch, engine.ErrFile, preview.ErrText, preview.ErrProfile, preview.ErrTracker,
+		engine.ErrSend, engine.ErrSearch, engine.ErrFile, engine.ErrCode, engine.ErrNotFound, preview.ErrText, preview.ErrProfile, preview.ErrTracker,
 		preview.ErrTrackerWait, preview.ErrAttachment, preview.ErrDHT, preview.ErrDHTWait, preview.ErrBusy,
 		update.ErrSignature, update.ErrUpdate} {
 		if errors.Is(err, known) {
@@ -157,7 +159,7 @@ func openEngine(seed []byte, stateDir string) engineResponse {
 	engineToken++
 	token := engineToken
 	engineMu.Unlock()
-	return engineResponse{Token: token, Fingerprint: e.Fingerprint}
+	return engineResponse{Token: token, Fingerprint: e.Fingerprint, Code: e.SearchCode()}
 }
 
 func closeEngine(token uint64) {
@@ -274,6 +276,18 @@ func engineDispatch(req engineRequest) engineResponse {
 		err = e.SetContacts(req.Contacts)
 	case "pair":
 		err = e.AllowPairing(req.Peer)
+	case "discoverable":
+		err = e.SetDiscoverable(req.Route, req.Name, req.Trackers, req.Endpoint, req.UDPRelay)
+	case "findAddress":
+		peer, err := e.FindAddress(req.Route, req.Trackers, req.Name, req.Code, req.Endpoint, req.UDPRelay, req.SearchID)
+		if err != nil {
+			return engineResponse{Error: errorCode(err)}
+		}
+		return engineResponse{Fingerprint: peer}
+	case "requests":
+		return engineResponse{Requests: e.Requests()}
+	case "declineRequest":
+		err = e.DeclineRequest(req.Peer)
 	case "connect":
 		err = e.Connect(context.Background(), req.Peer, req.Route, req.Endpoint)
 	case "send":

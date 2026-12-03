@@ -414,6 +414,7 @@ class MessengerHub extends ChangeNotifier {
       ],
     ];
     await _applyDirect(hidden: hidden);
+    await _applyDiscoverable();
     if (_closed || listEquals(local, _published)) return;
     _published = local;
     try {
@@ -421,6 +422,83 @@ class MessengerHub extends ChangeNotifier {
     } on EngineFailure {
       _published = null;
     }
+  }
+
+  /// What the engine was last told to announce, by route; empty when nothing.
+  final _announced = <PeerRoute, String>{};
+
+  /// The search address of this profile, or null without a name.
+  String? get searchAddress {
+    final name = _ownProfile.name.trim();
+    return name.isEmpty || engine.searchCode.isEmpty
+        ? null
+        : '$name#${engine.searchCode}';
+  }
+
+  /// Whether others can find this device by its search address now.
+  bool get discoverableNow => _announced.values.any((key) => key.isNotEmpty);
+
+  Future<void> setDiscoverable(bool on) async {
+    await network.setDiscoverable(on);
+    await _applyDiscoverable();
+  }
+
+  /// Announces the search address on the trackers of every running route that
+  /// may show this device: Direct only while its address may be known and not
+  /// through the user's proxy, whose address the trackers would publish.
+  Future<void> _applyDiscoverable() async {
+    final name = _ownProfile.name.trim();
+    for (final route in const [PeerRoute.direct, PeerRoute.yggdrasil]) {
+      if (_closed) return;
+      final status = routeStatus(route);
+      final on =
+          network.discoverable &&
+          name.isNotEmpty &&
+          (status?.ready ?? false) &&
+          network.mode.allows(route) &&
+          (route != PeerRoute.direct || !hidesAddress && network.proxy.isEmpty);
+      final trackers = on ? network.trackers(route) : const <String>[];
+      final local = route == PeerRoute.direct ? '' : status?.endpoint ?? '';
+      final relay = udpRelay(route);
+      final key = on && trackers.isNotEmpty
+          ? [name, ...trackers, local, relay].join('|')
+          : '';
+      if ((_announced[route] ?? '') == key) continue;
+      try {
+        await engine.setDiscoverable(
+          route,
+          key.isEmpty ? '' : name,
+          trackers,
+          local: local,
+          udpRelay: relay,
+        );
+        _announced[route] = key;
+        notifyListeners();
+      } on EngineFailure {
+        // The next look at the network tries again.
+      }
+    }
+  }
+
+  /// Strangers who found the search address and wait for an answer, with the
+  /// route they came over.
+  Map<String, PeerRoute> get requests => Map.unmodifiable(_requests);
+  final _requests = <String, PeerRoute>{};
+
+  /// Saves a stranger who sent a request as a contact.
+  Future<void> acceptRequest(String peer, String name) async {
+    final route = _requests[peer] ?? PeerRoute.direct;
+    await engine.allowPairing(peer);
+    await saveContact(peer, name, route: route);
+    _requests.remove(peer);
+    notifyListeners();
+  }
+
+  /// Ends a request; the stranger is refused for a day.
+  Future<void> declineRequest(String peer) async {
+    _requests.remove(peer);
+    notifyListeners();
+    await engine.declineRequest(peer).catchError((Object _) {});
   }
 
   PortMapping _mapping = (state: PortMappingState.off, endpoint: '');
@@ -1161,6 +1239,7 @@ class MessengerHub extends ChangeNotifier {
     await _shown.save(null, profile);
     _ownProfile = profile;
     notifyListeners();
+    await _applyDiscoverable();
   }
 
   /// Emits a peer whose file transfer failed.
@@ -1381,6 +1460,14 @@ class MessengerHub extends ChangeNotifier {
           _profiles[peer] = safe;
           notifyListeners();
           await _shown.save(peer, safe);
+        case RequestChanged(:final peer, :final open, :final route):
+          if (_records.any((record) => record.fingerprint == peer)) return;
+          if (open) {
+            _requests[peer] = route ?? PeerRoute.direct;
+          } else {
+            _requests.remove(peer);
+          }
+          notifyListeners();
         case FilesChanged(:final peer, :final incoming, :final outgoing):
           if (_files.containsKey(peer) ||
               incoming != null ||
