@@ -171,7 +171,7 @@ class _WallpaperPageState extends State<WallpaperPage> {
   });
 
   Future<void> _choose() async {
-    final source = await chooseFile();
+    final source = await chooseProfileImage();
     if (source == null) return;
     try {
       final data = await File(source.path).readAsBytes();
@@ -225,22 +225,25 @@ class _WallpaperPageState extends State<WallpaperPage> {
   Widget build(BuildContext context) {
     final strings = AppLocalizations.of(context);
     final colors = Theme.of(context).colorScheme;
-    Widget tile({required String label, required Widget child, required VoidCallback onTap}) =>
-        Padding(
-          padding: const EdgeInsetsDirectional.only(end: 8),
-          child: Tooltip(
-            message: label,
-            child: Material(
-              color: colors.surfaceContainerHigh,
-              clipBehavior: Clip.antiAlias,
-              borderRadius: BorderRadius.circular(12),
-              child: InkWell(
-                onTap: _busy ? null : onTap,
-                child: SizedBox(width: 56, height: 72, child: child),
-              ),
-            ),
+    Widget tile({
+      required String label,
+      required Widget child,
+      required VoidCallback onTap,
+    }) => Padding(
+      padding: const EdgeInsetsDirectional.only(end: 8),
+      child: Tooltip(
+        message: label,
+        child: Material(
+          color: colors.surfaceContainerHigh,
+          clipBehavior: Clip.antiAlias,
+          borderRadius: BorderRadius.circular(12),
+          child: InkWell(
+            onTap: _busy ? null : onTap,
+            child: SizedBox(width: 56, height: 72, child: child),
           ),
-        );
+        ),
+      ),
+    );
     return Scaffold(
       appBar: AppBar(title: Text(strings.wallpaper)),
       body: SafeArea(
@@ -256,8 +259,22 @@ class _WallpaperPageState extends State<WallpaperPage> {
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.end,
                     children: [
-                      MessageBubble(text: strings.wallpaperSample, outgoing: false),
-                      const MessageBubble(text: '👍', outgoing: true),
+                      MessageBubble(
+                        text: strings.wallpaperSample,
+                        outgoing: false,
+                      ),
+                      MessageBubble(
+                        text: strings.wallpaperSampleReply,
+                        outgoing: true,
+                      ),
+                      MessageBubble(
+                        text: strings.wallpaperSampleFollowup,
+                        outgoing: false,
+                      ),
+                      MessageBubble(
+                        text: strings.wallpaperSampleThanks,
+                        outgoing: true,
+                      ),
                     ],
                   ),
                 ),
@@ -326,13 +343,14 @@ class _WallpaperPageState extends State<WallpaperPage> {
                     spacing: 8,
                     overflowSpacing: 8,
                     children: [
-                      if (widget.apply == null) TextButton(
-                        key: const ValueKey('wallpaper-me'),
-                        onPressed: _busy
-                            ? null
-                            : () => _run(() => _apply(forBoth: false)),
-                        child: Text(strings.wallpaperForMe),
-                      ),
+                      if (widget.apply == null)
+                        TextButton(
+                          key: const ValueKey('wallpaper-me'),
+                          onPressed: _busy
+                              ? null
+                              : () => _run(() => _apply(forBoth: false)),
+                          child: Text(strings.wallpaperForMe),
+                        ),
                       FilledButton(
                         key: const ValueKey('wallpaper-both'),
                         onPressed: _busy

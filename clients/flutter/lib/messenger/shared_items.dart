@@ -9,7 +9,7 @@ import '../peer/peer_message_store.dart';
 import '../stickers/sticker_packs.dart';
 import 'messenger_hub.dart';
 
-enum SharedKind { media, files, links }
+enum SharedKind { media, files, links, voice }
 
 final _webLink = RegExp(r'''https?://[^\s<>"']+''', caseSensitive: false);
 final _punctuation = RegExp(r'[.,;!?)\]}]+$');
@@ -124,7 +124,11 @@ class _SharedItemsState extends State<SharedItems>
     }
     final icon = sharedIcon(file.name);
     final media = icon != Icons.description_outlined;
-    if (media == (widget.kind == SharedKind.media)) {
+    if (widget.kind == SharedKind.voice) {
+      if (isVoice(file.name, file.size)) {
+        yield (message: message, label: file.name, icon: Icons.mic_rounded);
+      }
+    } else if (media == (widget.kind == SharedKind.media)) {
       yield (message: message, label: file.name, icon: icon);
     }
   }
@@ -134,7 +138,66 @@ class _SharedItemsState extends State<SharedItems>
     super.build(context);
     final strings = AppLocalizations.of(context);
     if (_items.isEmpty && !_more) {
-      return Center(child: Text(strings.sharedEmpty));
+      final (icon, title, description) = switch (widget.kind) {
+        SharedKind.media => (
+          Icons.image_outlined,
+          strings.sharedMediaEmptyTitle,
+          strings.sharedMediaEmptyHint,
+        ),
+        SharedKind.files => (
+          Icons.folder_outlined,
+          strings.sharedFilesEmptyTitle,
+          strings.sharedFilesEmptyHint,
+        ),
+        SharedKind.links => (
+          Icons.link_rounded,
+          strings.sharedLinksEmptyTitle,
+          strings.sharedLinksEmptyHint,
+        ),
+        SharedKind.voice => (
+          Icons.mic_none_rounded,
+          strings.sharedVoiceEmptyTitle,
+          strings.sharedVoiceEmptyHint,
+        ),
+      };
+      final theme = Theme.of(context);
+      final colors = theme.colorScheme;
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(28),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 104,
+                height: 104,
+                decoration: BoxDecoration(
+                  color: colors.primaryContainer,
+                  shape: BoxShape.circle,
+                  border: Border.all(color: colors.outlineVariant, width: 2),
+                ),
+                child: Icon(icon, size: 48, color: colors.primary),
+              ),
+              const SizedBox(height: 24),
+              Text(
+                title,
+                textAlign: TextAlign.center,
+                style: theme.textTheme.headlineSmall?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                description,
+                textAlign: TextAlign.center,
+                style: theme.textTheme.bodyLarge?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
     }
     return ListView.builder(
       padding: const EdgeInsets.symmetric(vertical: 8),

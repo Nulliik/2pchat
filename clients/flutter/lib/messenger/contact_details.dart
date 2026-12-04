@@ -1,9 +1,12 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../engine/engine_service.dart';
 import '../l10n/app_localizations.dart';
 import '../peer/peer_message_store.dart';
 import 'contact_menu.dart';
 import 'messenger_hub.dart';
+import 'presence_text.dart';
 import 'profile_dialog.dart';
 import 'shared_items.dart';
 
@@ -29,23 +32,16 @@ class _ContactDetails extends StatelessWidget {
     final thread = hub.thread(peer);
     final title = thread?.title ?? '${peer.substring(0, 12)}…';
     final profile = hub.shownProfile(peer);
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final presence = thread?.presence ?? PeerPresence.offline;
+    final address = hub.searchAddressFor(peer);
     return DefaultTabController(
       length: SharedKind.values.length,
       child: Scaffold(
         appBar: AppBar(
           title: Text(strings.contactDetails),
-          actions: [
-            IconButton(
-              key: const ValueKey('details-fingerprint'),
-              tooltip: strings.contactFingerprint,
-              onPressed: () => showFingerprint(context, hub, peer),
-              icon: Icon(
-                thread?.verified ?? false
-                    ? Icons.verified_rounded
-                    : Icons.fingerprint_rounded,
-              ),
-            ),
-          ],
+          actions: [ContactMenu(hub: hub, peer: peer)],
         ),
         body: SafeArea(
           child: Center(
@@ -53,33 +49,183 @@ class _ContactDetails extends StatelessWidget {
               constraints: const BoxConstraints(maxWidth: 760),
               child: Column(
                 children: [
-                  ListTile(
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 20,
-                      vertical: 8,
-                    ),
-                    leading: ProfileAvatar(
-                      name: title,
-                      avatar: profile.avatar,
-                      radius: 24,
-                    ),
-                    title: Text(title),
-                    subtitle: profile.about.isEmpty
-                        ? null
-                        : Text(
-                            profile.about,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 6),
+                    child: Column(
+                      children: [
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+                          decoration: BoxDecoration(
+                            color: colors.surfaceContainerLow,
+                            borderRadius: BorderRadius.circular(28),
+                            border: Border.all(color: colors.outlineVariant),
                           ),
+                          child: Column(
+                            children: [
+                              ProfileAvatar(
+                                name: title,
+                                avatar: profile.avatar,
+                                radius: 36,
+                              ),
+                              const SizedBox(height: 8),
+                              Text(
+                                title,
+                                textAlign: TextAlign.center,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.headlineSmall?.copyWith(
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+                              Text(
+                                presenceText(
+                                  context,
+                                  presence: presence,
+                                  typing: thread?.typing ?? false,
+                                  lastSeen: hub.engine.peer(peer)?.lastSeen,
+                                ),
+                                style: theme.textTheme.titleMedium?.copyWith(
+                                  color: colors.onSurfaceVariant,
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+                              Wrap(
+                                alignment: WrapAlignment.center,
+                                spacing: 24,
+                                runSpacing: 12,
+                                children: [
+                                  _ProfileAction(
+                                    icon: Icons.chat_bubble_outline_rounded,
+                                    label: strings.peerSend,
+                                    onPressed: () => Navigator.pop(context),
+                                  ),
+                                  _ProfileAction(
+                                    icon: hub.isMuted(peer)
+                                        ? Icons.notifications_active_outlined
+                                        : Icons.notifications_off_outlined,
+                                    label: hub.isMuted(peer)
+                                        ? strings.contactUnmute
+                                        : strings.contactMute,
+                                    onPressed: () =>
+                                        hub.setMuted(peer, !hub.isMuted(peer)),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 10,
+                          ),
+                          decoration: BoxDecoration(
+                            color: colors.surfaceContainerLow,
+                            borderRadius: BorderRadius.circular(28),
+                            border: Border.all(color: colors.outlineVariant),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                strings.profileInformation,
+                                style: theme.textTheme.titleLarge?.copyWith(
+                                  color: colors.primary,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              if (address != null) ...[
+                                const SizedBox(height: 10),
+                                _InfoLine(
+                                  label: strings.searchAddressTitle,
+                                  value: address,
+                                  trailing: IconButton(
+                                    tooltip: MaterialLocalizations.of(context)
+                                        .copyButtonLabel,
+                                    onPressed: () => Clipboard.setData(
+                                      ClipboardData(text: address),
+                                    ),
+                                    icon: const Icon(Icons.copy_rounded),
+                                  ),
+                                ),
+                              ],
+                              if (profile.about.isNotEmpty) ...[
+                                const Divider(height: 16),
+                                _InfoLine(
+                                  label: strings.profileAbout,
+                                  value: profile.about,
+                                ),
+                              ],
+                              const Divider(height: 16),
+                              Row(
+                                crossAxisAlignment: CrossAxisAlignment.center,
+                                children: [
+                                  Icon(
+                                    thread?.verified ?? false
+                                        ? Icons.verified_user_rounded
+                                        : Icons.fingerprint_rounded,
+                                    color: thread?.verified ?? false
+                                        ? Colors.green.shade600
+                                        : colors.onSurfaceVariant,
+                                    size: 28,
+                                  ),
+                                  const SizedBox(width: 14),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(strings.contactFingerprint),
+                                        const SizedBox(height: 4),
+                                        Text(
+                                          thread?.verified ?? false
+                                              ? strings.contactVerified
+                                              : strings.contactNotVerified,
+                                          style: theme.textTheme.titleMedium
+                                              ?.copyWith(
+                                                fontWeight: FontWeight.w600,
+                                              ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  IconButton(
+                                    key: const ValueKey('details-fingerprint'),
+                                    tooltip: strings.contactFingerprint,
+                                    onPressed: () =>
+                                        showFingerprint(context, hub, peer),
+                                    icon: const Icon(
+                                      Icons.chevron_right_rounded,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                  TabBar(
-                    tabs: [
-                      Tab(text: strings.sharedMedia),
-                      Tab(text: strings.sharedFiles),
-                      Tab(text: strings.sharedLinks),
-                    ],
+                  Material(
+                    color: colors.surfaceContainerLow,
+                    child: TabBar(
+                      isScrollable: true,
+                      tabAlignment: TabAlignment.center,
+                      labelPadding: const EdgeInsets.symmetric(horizontal: 14),
+                      indicatorSize: TabBarIndicatorSize.label,
+                      tabs: [
+                        Tab(text: strings.sharedMedia),
+                        Tab(text: strings.sharedFiles),
+                        Tab(text: strings.sharedLinks),
+                        Tab(text: strings.sharedVoice),
+                      ],
+                    ),
                   ),
                   Expanded(
+                    flex: 2,
                     child: TabBarView(
                       children: [
                         for (final kind in SharedKind.values)
@@ -93,6 +239,66 @@ class _ContactDetails extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _ProfileAction extends StatelessWidget {
+  const _ProfileAction({
+    required this.icon,
+    required this.label,
+    required this.onPressed,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 118,
+      child: Column(
+        children: [
+          IconButton.filledTonal(onPressed: onPressed, icon: Icon(icon)),
+          const SizedBox(height: 4),
+          Text(label, textAlign: TextAlign.center, maxLines: 2),
+        ],
+      ),
+    );
+  }
+}
+
+class _InfoLine extends StatelessWidget {
+  const _InfoLine({required this.label, required this.value, this.trailing});
+
+  final String label;
+  final String value;
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                label,
+                style: theme.textTheme.bodyLarge?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: 8),
+              SelectableText(value, style: theme.textTheme.titleMedium),
+            ],
+          ),
+        ),
+        ?trailing,
+      ],
     );
   }
 }

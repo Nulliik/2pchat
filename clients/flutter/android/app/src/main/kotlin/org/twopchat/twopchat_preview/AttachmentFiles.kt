@@ -55,10 +55,10 @@ internal class AttachmentFiles(private val activity: Activity, messenger: Binary
                 type = "image/*"
             }
         } else {
-            // Fallback for Android versions without the built-in Photo Picker.
-            Intent(Intent.ACTION_GET_CONTENT).apply {
+            // Open a gallery app on Android versions without the built-in Photo Picker.
+            Intent(Intent.ACTION_PICK).apply {
                 type = "image/*"
-                addCategory(Intent.CATEGORY_OPENABLE)
+                data = android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
         }

@@ -21,6 +21,7 @@ class _ProfileAvatarCropPageState extends State<ProfileAvatarCropPage> {
   double _startScale = 1;
   Offset _offset = Offset.zero;
   Offset _startOffset = Offset.zero;
+  Offset _startFocalPoint = Offset.zero;
   bool _saving = false;
   double _cropSide = 1;
 
@@ -46,6 +47,7 @@ class _ProfileAvatarCropPageState extends State<ProfileAvatarCropPage> {
     _cropSide = side;
     _startScale = _scale;
     _startOffset = _offset;
+    _startFocalPoint = details.localFocalPoint;
   }
 
   void _onScaleUpdate(ScaleUpdateDetails details, double side) {
@@ -60,8 +62,10 @@ class _ProfileAvatarCropPageState extends State<ProfileAvatarCropPage> {
       _cropSide = side;
       _scale = nextScale;
       _offset = Offset(
-        (_startOffset.dx + details.focalPointDelta.dx).clamp(-maxX, maxX),
-        (_startOffset.dy + details.focalPointDelta.dy).clamp(-maxY, maxY),
+        (_startOffset.dx + details.localFocalPoint.dx - _startFocalPoint.dx)
+            .clamp(-maxX, maxX),
+        (_startOffset.dy + details.localFocalPoint.dy - _startFocalPoint.dy)
+            .clamp(-maxY, maxY),
       );
     });
   }

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as path;
@@ -434,6 +435,16 @@ class MessengerHub extends ChangeNotifier {
     return name.isEmpty || engine.searchCode.isEmpty
         ? null
         : '$name#${engine.searchCode}';
+  }
+
+  /// A contact's advertised search address, when their shared profile has a name.
+  String? searchAddressFor(String peer) {
+    final name = shownProfile(peer).name.trim();
+    if (name.isEmpty || !isPeerFingerprint(peer)) return null;
+    final digest = sha256.convert(utf8.encode(peer)).toString();
+    final code = digest.substring(0, 20);
+    return '$name#${code.substring(0, 8)}-${code.substring(8, 12)}-'
+        '${code.substring(12, 16)}-${code.substring(16)}';
   }
 
   /// Whether others can find this device by its search address now.

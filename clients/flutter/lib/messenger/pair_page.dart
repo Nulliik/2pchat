@@ -52,7 +52,7 @@ class _PairPageState extends State<PairPage> {
   LanDiscovery? _scan;
   List<NearbyPeer> _nearby = const [];
   String? _pending;
-  // The name of a search address that found _pending.
+  // The name advertised by a search address or received profile.
   String? _found;
   PeerRoute? _foundRoute;
   bool _busy = false;
@@ -135,21 +135,18 @@ class _PairPageState extends State<PairPage> {
 
   Future<void> _save(String peer) async {
     final strings = AppLocalizations.of(context);
-    final name = await showDialog<String>(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) => _NameDialog(strings: strings, initial: _found ?? ''),
-    );
+    final advertisedName = widget.hub.shownProfile(peer).name.trim();
+    final name = advertisedName.isNotEmpty
+        ? advertisedName
+        : (_found?.trim().isNotEmpty ?? false)
+        ? _found!.trim()
+        : '${peer.substring(0, 12)}…';
     if (!mounted) return;
     final found = _found != null;
     final route = _foundRoute ?? _route;
     _found = _foundRoute = null;
     try {
-      await widget.hub.saveContact(
-        peer,
-        name ?? '${peer.substring(0, 12)}…',
-        route: route,
-      );
+      await widget.hub.saveContact(peer, name, route: route);
       if (!mounted) return;
       if (found) {
         ScaffoldMessenger.maybeOf(context)
@@ -748,17 +745,16 @@ class _SectionCard extends StatelessWidget {
 }
 
 class _NameDialog extends StatefulWidget {
-  const _NameDialog({required this.strings, this.initial = ''});
+  const _NameDialog({required this.strings});
 
   final AppLocalizations strings;
-  final String initial;
 
   @override
   State<_NameDialog> createState() => _NameDialogState();
 }
 
 class _NameDialogState extends State<_NameDialog> {
-  late final _name = TextEditingController(text: widget.initial);
+  late final _name = TextEditingController();
 
   @override
   void dispose() {
