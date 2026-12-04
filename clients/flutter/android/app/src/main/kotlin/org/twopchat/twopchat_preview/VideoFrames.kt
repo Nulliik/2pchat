@@ -164,20 +164,25 @@ internal class VideoFrames(messenger: BinaryMessenger) : AutoCloseable {
             val outHeight = max(1, (height * scale).toInt())
             val (luma, blue, red) = image.planes
             val (lumas, blues, reds) = image.planes.map(::copy)
-            // Averages of each area keep thin lines; chroma is coarse already.
+            // Averages of each area keep thin lines; chroma is coarse already. At most two by two
+            // samples of an area: a whole one costs seconds a frame for a phone video.
             val out = ByteArray(outWidth * outHeight * 4)
             for (y in 0 until outHeight) {
                 val y0 = y * height / outHeight
                 val y1 = max(y0 + 1, (y + 1) * height / outHeight)
+                val stepY = max(1, (y1 - y0 + 1) / 2)
                 for (x in 0 until outWidth) {
                     val x0 = x * width / outWidth
                     val x1 = max(x0 + 1, (x + 1) * width / outWidth)
+                    val stepX = max(1, (x1 - x0 + 1) / 2)
                     var sum = 0
-                    for (v in y0 until y1) {
-                        for (u in x0 until x1) {
+                    var count = 0
+                    for (v in y0 until y1 step stepY) {
+                        for (u in x0 until x1 step stepX) {
                             val sx = crop.left + sourceX(u, v, crop.width())
                             val sy = crop.top + sourceY(u, v, crop.height())
                             sum += lumas[sy * luma.rowStride + sx * luma.pixelStride].toInt() and 0xff
+                            count++
                         }
                     }
                     val u = (x0 + x1) / 2
@@ -186,7 +191,7 @@ internal class VideoFrames(messenger: BinaryMessenger) : AutoCloseable {
                     val cy = (crop.top + sourceY(min(u, width - 1), min(v, height - 1), crop.height())) / 2
                     val cb = (blues[cy * blue.rowStride + cx * blue.pixelStride].toInt() and 0xff) - 128
                     val cr = (reds[cy * red.rowStride + cx * red.pixelStride].toInt() and 0xff) - 128
-                    val l = 1.164f * (sum / ((y1 - y0) * (x1 - x0)) - 16)
+                    val l = 1.164f * (sum / count - 16)
                     val at = (y * outWidth + x) * 4
                     if (bt709) {
                         out[at] = byte(l + 1.793f * cr)

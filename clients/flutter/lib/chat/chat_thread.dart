@@ -330,52 +330,54 @@ class _ChatThreadState extends State<ChatThread> {
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
-                    IconButton(
-                      tooltip: strings.attachFile,
-                      onPressed: _saving
-                          ? null
-                          : () => _showLocalAttachments(context),
-                      icon: const Icon(Icons.attach_file_rounded),
+                    ComposerSlot(
+                      child: IconButton(
+                        tooltip: strings.attachFile,
+                        onPressed: _saving
+                            ? null
+                            : () => _showLocalAttachments(context),
+                        icon: const Icon(Icons.attach_file_rounded),
+                      ),
                     ),
                     Expanded(
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(minHeight: 60),
-                        child: CallbackShortcuts(
-                          bindings: {
-                            const SingleActivator(
-                              LogicalKeyboardKey.enter,
-                              control: true,
-                            ): _save,
-                          },
-                          child: TextField(
-                            key: const ValueKey('message-input'),
-                            controller: _draft,
-                            onChanged: (text) => widget.preferences
-                                ?.updateDraft(_draftKey, text),
-                            minLines: 1,
-                            maxLines: 4,
-                            maxLength: 4000,
-                            readOnly: _saving,
-                            textCapitalization: TextCapitalization.sentences,
-                            decoration: composerDecoration(
-                              context,
-                              strings.messageHint,
-                            ),
+                      child: CallbackShortcuts(
+                        bindings: {
+                          const SingleActivator(
+                            LogicalKeyboardKey.enter,
+                            control: true,
+                          ): _save,
+                        },
+                        child: TextField(
+                          key: const ValueKey('message-input'),
+                          controller: _draft,
+                          onChanged: (text) =>
+                              widget.preferences?.updateDraft(_draftKey, text),
+                          minLines: 1,
+                          maxLines: 4,
+                          maxLength: 4000,
+                          readOnly: _saving,
+                          textAlignVertical: TextAlignVertical.center,
+                          textCapitalization: TextCapitalization.sentences,
+                          decoration: composerDecoration(
+                            context,
+                            strings.messageHint,
                           ),
                         ),
                       ),
                     ),
                     const SizedBox(width: 4),
-                    IconButton(
-                      tooltip: strings.stickers,
-                      onPressed: _saving
-                          ? null
-                          : () =>
-                                setState(() => _showStickers = !_showStickers),
-                      icon: const Icon(Icons.emoji_emotions_outlined),
+                    ComposerSlot(
+                      child: IconButton(
+                        tooltip: strings.stickers,
+                        onPressed: _saving
+                            ? null
+                            : () => setState(
+                                () => _showStickers = !_showStickers,
+                              ),
+                        icon: const Icon(Icons.emoji_emotions_outlined),
+                      ),
                     ),
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 2),
+                    ComposerSlot(
                       child: ValueListenableBuilder<TextEditingValue>(
                         valueListenable: _draft,
                         builder: (context, draft, _) => IconButton.filled(
@@ -393,7 +395,8 @@ class _ChatThreadState extends State<ChatThread> {
                                 )
                               : const Icon(Icons.arrow_upward_rounded),
                           style: const ButtonStyle(
-                            minimumSize: WidgetStatePropertyAll(Size(48, 48)),
+                            minimumSize: WidgetStatePropertyAll(Size(44, 44)),
+                            maximumSize: WidgetStatePropertyAll(Size(44, 44)),
                           ),
                         ),
                       ),

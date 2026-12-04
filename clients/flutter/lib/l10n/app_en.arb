@@ -77,7 +77,7 @@
   "cancel": "Cancel",
   "create": "Create",
   "saveMessage": "Save message",
-  "messageHint": "Write a message",
+  "messageHint": "Message",
   "emptyThreadHint": "Write your first message below.",
   "loadOlder": "Load earlier messages",
   "storageError": "Couldn’t open local storage.",
@@ -891,5 +891,7 @@
   "pairManualHint": "Devices on this network, or an invitation and device address",
   "presenceOnlineDirect": "Online · direct",
   "presenceOnlineMesh": "Online · via Yggdrasil",
-  "presenceOnlineTor": "Online · via Tor"
+  "presenceOnlineTor": "Online · via Tor",
+  "stickerMaking": "Making a sticker…",
+  "stickerAdded": "Sticker added"
 }

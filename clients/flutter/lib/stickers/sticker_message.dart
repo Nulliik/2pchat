@@ -2,7 +2,7 @@ import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
 
-import '../engine/engine_service.dart';
+import '../chat/haptics.dart';
 import '../l10n/app_localizations.dart';
 import '../messenger/message_actions.dart';
 import '../messenger/messenger_hub.dart';
@@ -79,8 +79,10 @@ class _StickerMessageState extends State<StickerMessage> {
           widget.message,
           label.isEmpty ? '🙂' : label,
         );
+        Haptics.done();
+        messenger.showSnackBar(SnackBar(content: Text(strings.stickerAdded)));
       }
-    } on EngineFailure {
+    } catch (_) {
       messenger.showSnackBar(SnackBar(content: Text(strings.stickerError)));
     }
   }

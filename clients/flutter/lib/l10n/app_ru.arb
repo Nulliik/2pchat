@@ -57,7 +57,7 @@
   "cancel": "Отмена",
   "create": "Создать",
   "saveMessage": "Сохранить сообщение",
-  "messageHint": "Напишите сообщение",
+  "messageHint": "Сообщение",
   "emptyThreadHint": "Напишите первое сообщение в поле ниже.",
   "loadOlder": "Загрузить ранние сообщения",
   "storageError": "Не удалось открыть локальное хранилище.",
@@ -605,5 +605,7 @@
   "pairManualHint": "Устройства в этой сети, приглашение и адрес устройства",
   "presenceOnlineDirect": "в сети · напрямую",
   "presenceOnlineMesh": "в сети · через Yggdrasil",
-  "presenceOnlineTor": "в сети · через Tor"
+  "presenceOnlineTor": "в сети · через Tor",
+  "stickerMaking": "Делаем стикер…",
+  "stickerAdded": "Стикер добавлен"
 }

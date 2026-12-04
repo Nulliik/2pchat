@@ -157,72 +157,70 @@ class ContactComposer extends StatelessWidget {
                   child: VoicePanel(composer: voice, onError: onVoiceError),
                 )
               else ...[
-                IconButton(
-                  key: const ValueKey('contact-attach'),
-                  tooltip: strings.attachFile,
-                  onPressed: onAttach == null
-                      ? null
-                      : () => _showAttachmentOptions(context, strings),
-                  icon: const Icon(Icons.attach_file_rounded),
+                ComposerSlot(
+                  child: IconButton(
+                    key: const ValueKey('contact-attach'),
+                    tooltip: strings.attachFile,
+                    onPressed: onAttach == null
+                        ? null
+                        : () => _showAttachmentOptions(context, strings),
+                    icon: const Icon(Icons.attach_file_rounded),
+                  ),
                 ),
                 const SizedBox(width: 4),
                 Expanded(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(minHeight: 60),
-                    child: CallbackShortcuts(
-                      bindings: {
-                        const SingleActivator(
-                          LogicalKeyboardKey.enter,
-                          control: true,
-                        ): onSend,
-                      },
-                      child: TextField(
-                        key: const ValueKey('contact-draft'),
-                        controller: draft,
-                        focusNode: focus,
-                        onChanged: onChanged,
-                        minLines: 1,
-                        maxLines: 4,
-                        maxLength: 4000,
-                        textCapitalization: TextCapitalization.sentences,
-                        decoration:
-                            composerDecoration(
-                              context,
-                              strings.messageHint,
-                            ).copyWith(
-                              contentPadding: const EdgeInsets.symmetric(
-                                horizontal: 18,
-                                vertical: 18,
-                              ),
-                            ),
+                  child: CallbackShortcuts(
+                    bindings: {
+                      const SingleActivator(
+                        LogicalKeyboardKey.enter,
+                        control: true,
+                      ): onSend,
+                    },
+                    child: TextField(
+                      key: const ValueKey('contact-draft'),
+                      controller: draft,
+                      focusNode: focus,
+                      onChanged: onChanged,
+                      minLines: 1,
+                      maxLines: 4,
+                      maxLength: 4000,
+                      textAlignVertical: TextAlignVertical.center,
+                      textCapitalization: TextCapitalization.sentences,
+                      decoration: composerDecoration(
+                        context,
+                        strings.messageHint,
                       ),
                     ),
                   ),
                 ),
                 const SizedBox(width: 4),
-                IconButton(
-                  key: const ValueKey('contact-sticker'),
-                  tooltip: strings.stickers,
-                  onPressed: onSticker,
-                  icon: const Icon(Icons.emoji_emotions_outlined),
-                ),
-                if (editing || hasText)
-                  IconButton.filled(
-                    key: const ValueKey('contact-send'),
-                    style: IconButton.styleFrom(
-                      minimumSize: const Size.square(48),
-                    ),
-                    onPressed: hasText ? onSend : null,
-                    tooltip: strings.peerSend,
-                    icon: const Icon(Icons.arrow_upward_rounded),
-                  )
-                else
-                  VoiceButton(
-                    composer: voice,
-                    onSend: voice.send,
-                    onError: onVoiceError,
-                    onShort: onVoiceShort,
+                ComposerSlot(
+                  child: IconButton(
+                    key: const ValueKey('contact-sticker'),
+                    tooltip: strings.stickers,
+                    onPressed: onSticker,
+                    icon: const Icon(Icons.emoji_emotions_outlined),
                   ),
+                ),
+                ComposerSlot(
+                  child: editing || hasText
+                      ? IconButton.filled(
+                          key: const ValueKey('contact-send'),
+                          style: IconButton.styleFrom(
+                            minimumSize: const Size.square(44),
+                            maximumSize: const Size.square(44),
+                          ),
+                          onPressed: hasText ? onSend : null,
+                          tooltip: strings.peerSend,
+                          icon: const Icon(Icons.arrow_upward_rounded),
+                        )
+                      : VoiceButton(
+                          composer: voice,
+                          onSend: voice.send,
+                          onError: onVoiceError,
+                          onShort: onVoiceShort,
+                        ),
+                ),
               ],
             ],
           );

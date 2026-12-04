@@ -1,9 +1,11 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../chat/haptics.dart';
 import '../l10n/app_localizations.dart';
 import '../media/media_files.dart';
 import '../messenger/file_transfer_files.dart';
@@ -164,13 +166,28 @@ class _StickerSheetState extends State<StickerSheet> {
   Future<void> _addPicture(StickerPack pack) async {
     final source = await chooseFile();
     if (source == null) return;
+    if (!mounted) {
+      await source.discard();
+      return;
+    }
+    final strings = AppLocalizations.of(context);
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    void tell(String text) =>
+        messenger?.showSnackBar(SnackBar(content: Text(text)));
     try {
-      final animated = isVideoName(source.name)
-          ? await animateVideo(widget.hub.engine, source.path)
-          : await _animated(source.path);
+      // A phone video takes a while: the user sees that something happens.
+      final animated = await _making(
+        isVideoName(source.name)
+            ? animateVideo(widget.hub.engine, source.path)
+            : _animated(source.path),
+      );
       if (animated != null) {
         final emoji = await _askEmoji();
-        if (emoji != null) await _packs.addWebP(pack.key, animated, emoji);
+        if (emoji != null) {
+          await _packs.addWebP(pack.key, animated, emoji);
+          Haptics.done();
+          tell(strings.stickerAdded);
+        }
         return;
       }
       final data = await File(source.path).readAsBytes();
@@ -186,11 +203,51 @@ class _StickerSheetState extends State<StickerSheet> {
           final draw = await cutOut(context, image);
           if (draw == null) return;
           final emoji = await _askEmoji();
-          if (emoji != null) await _packs.addPicture(pack.key, draw, emoji);
+          if (emoji != null) {
+            await _packs.addPicture(pack.key, draw, emoji);
+            Haptics.done();
+            tell(strings.stickerAdded);
+          }
         },
       );
+    } catch (_) {
+      tell(strings.stickerError);
     } finally {
       await source.discard();
+    }
+  }
+
+  /// Runs [work] under a note that a sticker is being made.
+  Future<T> _making<T>(Future<T> work) async {
+    if (!mounted) return work;
+    final strings = AppLocalizations.of(context);
+    final navigator = Navigator.of(context);
+    var shown = true;
+    unawaited(
+      showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: (context) => PopScope(
+          canPop: false,
+          child: AlertDialog(
+            content: Row(
+              children: [
+                const SizedBox.square(
+                  dimension: 24,
+                  child: CircularProgressIndicator(strokeWidth: 3),
+                ),
+                const SizedBox(width: 16),
+                Expanded(child: Text(strings.stickerMaking)),
+              ],
+            ),
+          ),
+        ),
+      ).whenComplete(() => shown = false),
+    );
+    try {
+      return await work;
+    } finally {
+      if (shown) navigator.pop();
     }
   }
 
