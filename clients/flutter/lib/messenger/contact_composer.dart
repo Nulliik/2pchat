@@ -143,7 +143,7 @@ class ContactComposer extends StatelessWidget {
   Widget build(BuildContext context) {
     final strings = AppLocalizations.of(context);
     return Padding(
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
       child: ListenableBuilder(
         listenable: Listenable.merge([voice, draft]),
         builder: (context, _) {
@@ -167,7 +167,7 @@ class ContactComposer extends StatelessWidget {
                     icon: const Icon(Icons.attach_file_rounded),
                   ),
                 ),
-                const SizedBox(width: 4),
+                const SizedBox(width: 2),
                 Expanded(
                   child: CallbackShortcuts(
                     bindings: {

@@ -57,6 +57,7 @@ class SharedItems extends StatefulWidget {
 class _SharedItemsState extends State<SharedItems>
     with AutomaticKeepAliveClientMixin<SharedItems> {
   final _items = <_Item>[];
+  final _scrollController = ScrollController();
   int? _cursor;
   bool _more = true;
   bool _loading = false;
@@ -68,6 +69,23 @@ class _SharedItemsState extends State<SharedItems>
   @override
   void initState() {
     super.initState();
+    _scrollController.addListener(_onScroll);
+    unawaited(_load());
+  }
+
+  @override
+  void dispose() {
+    _scrollController
+      ..removeListener(_onScroll)
+      ..dispose();
+    super.dispose();
+  }
+
+  void _onScroll() {
+    if (!_scrollController.hasClients ||
+        _scrollController.position.extentAfter > 500) {
+      return;
+    }
     unawaited(_load());
   }
 
@@ -123,12 +141,21 @@ class _SharedItemsState extends State<SharedItems>
       return;
     }
     final icon = sharedIcon(file.name);
-    final media = icon != Icons.description_outlined;
     if (widget.kind == SharedKind.voice) {
       if (isVoice(file.name, file.size)) {
         yield (message: message, label: file.name, icon: Icons.mic_rounded);
       }
-    } else if (media == (widget.kind == SharedKind.media)) {
+      return;
+    }
+    if (widget.kind == SharedKind.media) {
+      if (icon == Icons.image_outlined || isVideoName(file.name)) {
+        yield (message: message, label: file.name, icon: icon);
+      }
+      return;
+    }
+    if (widget.kind == SharedKind.files &&
+        icon == Icons.description_outlined &&
+        !isAudioName(file.name)) {
       yield (message: message, label: file.name, icon: icon);
     }
   }
@@ -138,6 +165,39 @@ class _SharedItemsState extends State<SharedItems>
     super.build(context);
     final strings = AppLocalizations.of(context);
     if (_items.isEmpty && !_more) return SharedEmptyNote(kind: widget.kind);
+    if (widget.kind == SharedKind.media) {
+      return GridView.builder(
+        controller: _scrollController,
+        padding: const EdgeInsets.all(2),
+        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: 4,
+          crossAxisSpacing: 2,
+          mainAxisSpacing: 2,
+        ),
+        itemCount: _items.length + (_more ? 1 : 0),
+        itemBuilder: (context, index) {
+          if (index == _items.length) {
+            return Center(
+              child: _loading
+                  ? const CircularProgressIndicator()
+                  : IconButton(
+                      tooltip: _failed ? strings.retry : strings.loadOlder,
+                      onPressed: _load,
+                      icon: const Icon(Icons.more_horiz_rounded),
+                    ),
+            );
+          }
+          final item = _items[index];
+          return _MediaTile(
+            key: ValueKey(item.message.sequence),
+            hub: widget.hub,
+            peer: widget.peer,
+            item: item,
+            onTap: () => Navigator.pop(context, item.message),
+          );
+        },
+      );
+    }
     return ListView.builder(
       padding: const EdgeInsets.symmetric(vertical: 8),
       itemCount: _items.length + (_more ? 1 : 0),
@@ -188,41 +248,6 @@ class _SharedItemsState extends State<SharedItems>
   }
 }
 
-class SharedPhoto extends StatefulWidget {
-  const SharedPhoto({super.key, required this.load});
-
-  final Future<Uint8List?> Function() load;
-
-  @override
-  State<SharedPhoto> createState() => _SharedPhotoState();
-}
-
-class _SharedPhotoState extends State<SharedPhoto> {
-  late final _bytes = widget.load();
-
-  @override
-  Widget build(BuildContext context) => FutureBuilder(
-    future: _bytes,
-    builder: (context, snapshot) {
-      final bytes = snapshot.data;
-      return SizedBox.square(
-        dimension: 48,
-        child: bytes == null
-            ? const Icon(Icons.image_outlined)
-            : ClipRRect(
-                borderRadius: BorderRadius.circular(8),
-                child: Image.memory(
-                  bytes,
-                  cacheWidth: 144,
-                  fit: BoxFit.cover,
-                  errorBuilder: (_, _, _) => const Icon(Icons.image_outlined),
-                ),
-              ),
-      );
-    },
-  );
-}
-
 /// What an empty tab of shared items says.
 class SharedEmptyNote extends StatelessWidget {
   const SharedEmptyNote({super.key, required this.kind});
@@ -256,7 +281,6 @@ class SharedEmptyNote extends StatelessWidget {
     };
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    // A quiet note, not a page of its own: it scrolls when the text is large.
     return Center(
       child: SingleChildScrollView(
         key: const ValueKey('shared-empty'),
@@ -295,4 +319,117 @@ class SharedEmptyNote extends StatelessWidget {
       ),
     );
   }
+}
+
+class _MediaTile extends StatefulWidget {
+  const _MediaTile({
+    super.key,
+    required this.hub,
+    required this.peer,
+    required this.item,
+    required this.onTap,
+  });
+
+  final MessengerHub hub;
+  final String peer;
+  final _Item item;
+  final VoidCallback onTap;
+
+  @override
+  State<_MediaTile> createState() => _MediaTileState();
+}
+
+class _MediaTileState extends State<_MediaTile> {
+  late final Future<Uint8List?> _preview = _load();
+
+  Future<Uint8List?> _load() {
+    final file = widget.item.message.file;
+    if (file == null || file.state != FileState.ready) {
+      return Future.value(null);
+    }
+    return widget.hub.previews.of(
+      widget.peer,
+      file.meta,
+      outgoing: widget.item.message.outgoing,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => Material(
+    color: Theme.of(context).colorScheme.surfaceContainerLow,
+    child: InkWell(
+      onTap: widget.onTap,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          FutureBuilder<Uint8List?>(
+            future: _preview,
+            builder: (context, snapshot) {
+              final bytes = snapshot.data;
+              if (bytes == null) {
+                return Icon(
+                  widget.item.icon,
+                  size: 36,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                );
+              }
+              return Image.memory(
+                bytes,
+                fit: BoxFit.cover,
+                cacheWidth: 240,
+                errorBuilder: (_, _, _) => Icon(widget.item.icon),
+              );
+            },
+          ),
+          if (isVideoName(widget.item.label))
+            const Align(
+              alignment: Alignment.bottomRight,
+              child: Padding(
+                padding: EdgeInsets.all(5),
+                child: Icon(
+                  Icons.play_arrow_rounded,
+                  color: Colors.white,
+                  shadows: [Shadow(blurRadius: 4, color: Colors.black87)],
+                ),
+              ),
+            ),
+        ],
+      ),
+    ),
+  );
+}
+
+class SharedPhoto extends StatefulWidget {
+  const SharedPhoto({super.key, required this.load});
+
+  final Future<Uint8List?> Function() load;
+
+  @override
+  State<SharedPhoto> createState() => _SharedPhotoState();
+}
+
+class _SharedPhotoState extends State<SharedPhoto> {
+  late final _bytes = widget.load();
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder(
+    future: _bytes,
+    builder: (context, snapshot) {
+      final bytes = snapshot.data;
+      return SizedBox.square(
+        dimension: 48,
+        child: bytes == null
+            ? const Icon(Icons.image_outlined)
+            : ClipRRect(
+                borderRadius: BorderRadius.circular(8),
+                child: Image.memory(
+                  bytes,
+                  cacheWidth: 144,
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, _, _) => const Icon(Icons.image_outlined),
+                ),
+              ),
+      );
+    },
+  );
 }
