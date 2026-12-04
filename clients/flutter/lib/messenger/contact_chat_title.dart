@@ -15,6 +15,7 @@ class ContactChatTitle extends StatelessWidget {
     required this.onTap,
     this.thread,
     this.missing,
+    this.route,
   });
 
   final String title;
@@ -23,6 +24,9 @@ class ContactChatTitle extends StatelessWidget {
 
   /// The only route to the contact, if it does not run.
   final PeerRoute? missing;
+
+  /// What the session with the contact goes over, shown while it is online.
+  final PeerRoute? route;
 
   @override
   Widget build(BuildContext context) {
@@ -86,6 +90,7 @@ class ContactChatTitle extends StatelessWidget {
                           presence: presence,
                           typing: typing,
                           lastSeen: thread?.lastSeen,
+                          route: route,
                         ),
                       },
                       maxLines: 1,

@@ -128,7 +128,7 @@ class _SettingsPageState extends State<SettingsPage> {
   @override
   Widget build(BuildContext context) {
     final strings = AppLocalizations.of(context);
-    return Scaffold(
+    final page = Scaffold(
       appBar: AppBar(
         leading: IconButton(
           tooltip: MaterialLocalizations.of(context).backButtonTooltip,
@@ -231,7 +231,10 @@ class _SettingsPageState extends State<SettingsPage> {
                               color: Color(0xff7e57c2),
                             ),
                             title: Text(strings.language),
-                            subtitle: Text(_localeName(widget.locale)),
+                            // The language shown, also when it follows the system.
+                            subtitle: Text(
+                              _localeName(Localizations.localeOf(context)),
+                            ),
                             trailing: const Icon(Icons.chevron_right_rounded),
                             onTap: () =>
                                 _chooseLocale(context, change, strings),
@@ -406,6 +409,17 @@ class _SettingsPageState extends State<SettingsPage> {
         ),
       ),
     );
+    // Every row as high as the others, with room around its icon: a row
+    // without a subtitle is otherwise only as high as the icon.
+    return ListTileTheme(
+      data: const ListTileThemeData(
+        minTileHeight: settingsRowHeight,
+        minVerticalPadding: 8,
+        visualDensity: VisualDensity.standard,
+        contentPadding: EdgeInsets.symmetric(horizontal: 16),
+      ),
+      child: page,
+    );
   }
 }
 
@@ -519,6 +533,9 @@ class _SectionLabel extends StatelessWidget {
   );
 }
 
+/// The least height of a settings row.
+const settingsRowHeight = 64.0;
+
 class _SettingsIcon extends StatelessWidget {
   const _SettingsIcon({required this.icon, required this.color});
 
@@ -528,14 +545,14 @@ class _SettingsIcon extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      width: 48,
-      height: 48,
+      width: 40,
+      height: 40,
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.14),
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(12),
       ),
       alignment: Alignment.center,
-      child: Icon(icon, color: color),
+      child: Icon(icon, color: color, size: 22),
     );
   }
 }

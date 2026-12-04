@@ -9,6 +9,7 @@ import '../peer/peer_route_labels.dart';
 import '../peer/peer_routes.dart';
 import 'hub_search.dart';
 import 'messenger_hub.dart';
+import '../chat/haptics.dart';
 
 /// A search address: a profile name and a code after the last '#'.
 typedef SearchAddress = ({String name, String code});
@@ -114,6 +115,7 @@ class _AddressSearchCardState extends State<AddressSearchCard> {
         try {
           final peer = await search.findAddress(address.name, address.code);
           if (mounted && !_stopped) {
+            Haptics.done();
             widget.onFound(peer, address, search.activeRoute!);
           }
           return;
@@ -170,61 +172,57 @@ class _AddressSearchCardState extends State<AddressSearchCard> {
   Widget build(BuildContext context) {
     final strings = AppLocalizations.of(context);
     final theme = Theme.of(context);
-    final hub = widget.hub;
-    final own = hub.searchAddress;
     final typed = parseSearchAddress(_address.text);
     return Card(
       margin: EdgeInsets.zero,
       child: Padding(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(20),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(
-              strings.searchAddressTitle,
-              style: theme.textTheme.titleMedium,
-            ),
+            Text(strings.searchAddressTitle, style: theme.textTheme.titleLarge),
             const SizedBox(height: 4),
-            Text(strings.searchAddressHint),
-            const SizedBox(height: 12),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: TextField(
-                    key: const ValueKey('search-address'),
-                    controller: _address,
-                    enabled: !_busy,
-                    maxLength: 300,
-                    decoration: InputDecoration(
-                      labelText: strings.searchAddressField,
-                      counterText: '',
-                    ),
-                    onChanged: (_) => setState(() => _error = null),
-                    onSubmitted: (_) => unawaited(_find()),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: _busy
-                      ? OutlinedButton.icon(
-                          key: const ValueKey('search-address-stop'),
-                          onPressed: _stopped ? null : _stop,
-                          icon: const Icon(Icons.stop_circle_outlined),
-                          label: Text(strings.stopSearch),
-                        )
-                      : FilledButton.icon(
-                          key: const ValueKey('search-address-find'),
-                          onPressed: _find,
-                          icon: const Icon(Icons.person_search_rounded),
-                          label: Text(strings.searchAddressFind),
-                        ),
-                ),
-              ],
+            Text(
+              strings.searchAddressHint,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
             ),
+            const SizedBox(height: 16),
+            TextField(
+              key: const ValueKey('search-address'),
+              controller: _address,
+              enabled: !_busy,
+              maxLength: 300,
+              autocorrect: false,
+              enableSuggestions: false,
+              textInputAction: TextInputAction.search,
+              decoration: InputDecoration(
+                labelText: strings.searchAddressField,
+                hintText: strings.searchAddressExample,
+                prefixIcon: const Icon(Icons.alternate_email_rounded),
+                counterText: '',
+              ),
+              onChanged: (_) => setState(() => _error = null),
+              onSubmitted: (_) => unawaited(_find()),
+            ),
+            const SizedBox(height: 12),
+            if (_busy)
+              OutlinedButton.icon(
+                key: const ValueKey('search-address-stop'),
+                onPressed: _stopped ? null : _stop,
+                icon: const Icon(Icons.stop_circle_outlined),
+                label: Text(strings.stopSearch),
+              )
+            else
+              FilledButton.icon(
+                key: const ValueKey('search-address-find'),
+                onPressed: _find,
+                icon: const Icon(Icons.person_search_rounded),
+                label: Text(strings.searchAddressFind),
+              ),
             if (_busy) ...[
-              const SizedBox(height: 8),
+              const SizedBox(height: 12),
               const LinearProgressIndicator(),
               const SizedBox(height: 4),
               Text(switch (_trying) {
@@ -247,21 +245,70 @@ class _AddressSearchCardState extends State<AddressSearchCard> {
                 style: theme.textTheme.bodySmall,
               ),
             ],
-            const Divider(height: 32),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// This device's address to give to friends, and whether they may find it.
+class MyAddressCard extends StatelessWidget {
+  const MyAddressCard({super.key, required this.hub});
+
+  final MessengerHub hub;
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    final own = hub.searchAddress;
+    return Card(
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 16, 12, 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(strings.myAddress, style: theme.textTheme.titleMedium),
+            const SizedBox(height: 4),
             if (own == null)
               Text(strings.myAddressNoName)
-            else
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                title: Text(strings.myAddress),
-                subtitle: SelectableText(own),
-                trailing: IconButton(
-                  key: const ValueKey('my-address-copy'),
-                  icon: const Icon(Icons.copy_rounded),
-                  tooltip: MaterialLocalizations.of(context).copyButtonLabel,
-                  onPressed: () => Clipboard.setData(ClipboardData(text: own)),
+            else ...[
+              Text(
+                strings.myAddressHint,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
                 ),
               ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                    child: SelectableText(
+                      own,
+                      key: const ValueKey('my-address'),
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        color: theme.colorScheme.primary,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    key: const ValueKey('my-address-copy'),
+                    icon: const Icon(Icons.copy_rounded),
+                    tooltip: MaterialLocalizations.of(context).copyButtonLabel,
+                    onPressed: () async {
+                      await Clipboard.setData(ClipboardData(text: own));
+                      Haptics.select();
+                      if (!context.mounted) return;
+                      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+                        SnackBar(content: Text(strings.myAddressCopied)),
+                      );
+                    },
+                  ),
+                ],
+              ),
+            ],
             SwitchListTile(
               key: const ValueKey('discoverable'),
               contentPadding: EdgeInsets.zero,
@@ -272,10 +319,7 @@ class _AddressSearchCardState extends State<AddressSearchCard> {
                     : strings.discoverableHint,
               ),
               value: hub.network.discoverable,
-              onChanged: (on) async {
-                await hub.setDiscoverable(on);
-                if (mounted) setState(() {});
-              },
+              onChanged: (on) => unawaited(hub.setDiscoverable(on)),
             ),
           ],
         ),

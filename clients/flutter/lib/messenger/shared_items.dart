@@ -137,68 +137,7 @@ class _SharedItemsState extends State<SharedItems>
   Widget build(BuildContext context) {
     super.build(context);
     final strings = AppLocalizations.of(context);
-    if (_items.isEmpty && !_more) {
-      final (icon, title, description) = switch (widget.kind) {
-        SharedKind.media => (
-          Icons.image_outlined,
-          strings.sharedMediaEmptyTitle,
-          strings.sharedMediaEmptyHint,
-        ),
-        SharedKind.files => (
-          Icons.folder_outlined,
-          strings.sharedFilesEmptyTitle,
-          strings.sharedFilesEmptyHint,
-        ),
-        SharedKind.links => (
-          Icons.link_rounded,
-          strings.sharedLinksEmptyTitle,
-          strings.sharedLinksEmptyHint,
-        ),
-        SharedKind.voice => (
-          Icons.mic_none_rounded,
-          strings.sharedVoiceEmptyTitle,
-          strings.sharedVoiceEmptyHint,
-        ),
-      };
-      final theme = Theme.of(context);
-      final colors = theme.colorScheme;
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(28),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 104,
-                height: 104,
-                decoration: BoxDecoration(
-                  color: colors.primaryContainer,
-                  shape: BoxShape.circle,
-                  border: Border.all(color: colors.outlineVariant, width: 2),
-                ),
-                child: Icon(icon, size: 48, color: colors.primary),
-              ),
-              const SizedBox(height: 24),
-              Text(
-                title,
-                textAlign: TextAlign.center,
-                style: theme.textTheme.headlineSmall?.copyWith(
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(height: 12),
-              Text(
-                description,
-                textAlign: TextAlign.center,
-                style: theme.textTheme.bodyLarge?.copyWith(
-                  color: colors.onSurfaceVariant,
-                ),
-              ),
-            ],
-          ),
-        ),
-      );
-    }
+    if (_items.isEmpty && !_more) return SharedEmptyNote(kind: widget.kind);
     return ListView.builder(
       padding: const EdgeInsets.symmetric(vertical: 8),
       itemCount: _items.length + (_more ? 1 : 0),
@@ -282,4 +221,78 @@ class _SharedPhotoState extends State<SharedPhoto> {
       );
     },
   );
+}
+
+/// What an empty tab of shared items says.
+class SharedEmptyNote extends StatelessWidget {
+  const SharedEmptyNote({super.key, required this.kind});
+
+  final SharedKind kind;
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = AppLocalizations.of(context);
+    final (icon, title, description) = switch (kind) {
+      SharedKind.media => (
+        Icons.image_outlined,
+        strings.sharedMediaEmptyTitle,
+        strings.sharedMediaEmptyHint,
+      ),
+      SharedKind.files => (
+        Icons.folder_outlined,
+        strings.sharedFilesEmptyTitle,
+        strings.sharedFilesEmptyHint,
+      ),
+      SharedKind.links => (
+        Icons.link_rounded,
+        strings.sharedLinksEmptyTitle,
+        strings.sharedLinksEmptyHint,
+      ),
+      SharedKind.voice => (
+        Icons.mic_none_rounded,
+        strings.sharedVoiceEmptyTitle,
+        strings.sharedVoiceEmptyHint,
+      ),
+    };
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    // A quiet note, not a page of its own: it scrolls when the text is large.
+    return Center(
+      child: SingleChildScrollView(
+        key: const ValueKey('shared-empty'),
+        padding: const EdgeInsets.all(24),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 360),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 56,
+                height: 56,
+                decoration: BoxDecoration(
+                  color: colors.surfaceContainerHighest,
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(icon, size: 28, color: colors.onSurfaceVariant),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                title,
+                textAlign: TextAlign.center,
+                style: theme.textTheme.titleSmall,
+              ),
+              const SizedBox(height: 4),
+              Text(
+                description,
+                textAlign: TextAlign.center,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }

@@ -386,6 +386,64 @@ class _PairPageState extends State<PairPage> {
     ];
   }
 
+  /// An invitation or fingerprint, the friend's address, and the buttons that
+  /// check it and connect or wait.
+  Widget _connectFields(AppLocalizations strings, bool routeReady) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      TextField(
+        key: const ValueKey('pair-peer'),
+        controller: _peer,
+        readOnly: _busy,
+        autocorrect: false,
+        enableSuggestions: false,
+        maxLength: maxPeerInviteLength,
+        decoration: InputDecoration(
+          labelText: strings.fingerprintOrInvite,
+          counterText: '',
+          prefixIcon: const Icon(Icons.link_rounded),
+        ),
+      ),
+      const SizedBox(height: 8),
+      TextField(
+        key: const ValueKey('pair-endpoint'),
+        controller: _endpoint,
+        readOnly: _busy,
+        autocorrect: false,
+        enableSuggestions: false,
+        decoration: InputDecoration(
+          labelText: strings.peerRemoteAddress,
+          prefixIcon: const Icon(Icons.lan_outlined),
+        ),
+      ),
+      const SizedBox(height: 12),
+      ValueListenableBuilder(
+        valueListenable: _endpoint,
+        builder: (_, endpoint, _) => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            FilledButton.icon(
+              key: const ValueKey('pair-connect'),
+              onPressed: _busy || !routeReady || endpoint.text.trim().isEmpty
+                  ? null
+                  : () => _verify(dial: true),
+              icon: const Icon(Icons.verified_user_outlined),
+              label: Text(strings.pairConnect),
+            ),
+            const SizedBox(height: 4),
+            TextButton(
+              key: const ValueKey('pair-wait'),
+              onPressed: _busy || !routeReady
+                  ? null
+                  : () => _verify(dial: false),
+              child: Text(strings.pairAccept),
+            ),
+          ],
+        ),
+      ),
+    ],
+  );
+
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: Listenable.merge([widget.hub, widget.hub.network]),
@@ -448,92 +506,6 @@ class _PairPageState extends State<PairPage> {
             padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
             children: [
               if (!_advancedOptions) ...[
-                Card(
-                  margin: EdgeInsets.zero,
-                  child: Padding(
-                    padding: const EdgeInsets.all(20),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        CircleAvatar(
-                          radius: 30,
-                          backgroundImage: widget.hub.ownProfile.avatar == null
-                              ? null
-                              : MemoryImage(widget.hub.ownProfile.avatar!),
-                          child: widget.hub.ownProfile.avatar == null
-                              ? Text(
-                                  ownName.isEmpty
-                                      ? '2P'
-                                      : ownName.characters.first.toUpperCase(),
-                                )
-                              : null,
-                        ),
-                        const SizedBox(width: 16),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                ownName.isEmpty ? '2PChat' : ownName,
-                                style: theme.textTheme.titleMedium,
-                              ),
-                              if (ownAbout.isNotEmpty) ...[
-                                const SizedBox(height: 2),
-                                Text(ownAbout),
-                              ],
-                              const SizedBox(height: 6),
-                              _CopyLine(
-                                label: strings.peerLocalFingerprint,
-                                value: fingerprint,
-                              ),
-                              if (_route == PeerRoute.direct && routeReady)
-                                if (_addresses.isNotEmpty) ...[
-                                  const SizedBox(height: 4),
-                                  for (final address in _addresses)
-                                    _CopyLine(
-                                      label:
-                                          address ==
-                                                  widget
-                                                      .hub
-                                                      .publicDirectAddress &&
-                                              widget.hub.portMapping ==
-                                                  PortMappingState.open
-                                          ? strings.peerPublicAddress
-                                          : strings.peerLocalNetworkAddress,
-                                      value: address,
-                                    ),
-                                  Padding(
-                                    padding: const EdgeInsets.symmetric(
-                                      vertical: 4,
-                                    ),
-                                    child: Text(
-                                      strings.peerDirectAddressHint,
-                                      style: theme.textTheme.bodySmall,
-                                    ),
-                                  ),
-                                ] else
-                                  Padding(
-                                    padding: const EdgeInsets.only(top: 8),
-                                    child: Text(strings.peerAddressUnavailable),
-                                  ),
-                              if (_route != PeerRoute.direct &&
-                                  inviteAddress != null)
-                                _CopyLine(
-                                  label: strings.peerLocalAddress,
-                                  value: inviteAddress.endpoint,
-                                ),
-                              SharePeerInvite(
-                                fingerprint: fingerprint,
-                                address: inviteAddress,
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 12),
                 AddressSearchCard(
                   hub: widget.hub,
                   searches: [
@@ -553,52 +525,181 @@ class _PairPageState extends State<PairPage> {
                   },
                 ),
                 const SizedBox(height: 12),
-                if (_route == PeerRoute.direct)
-                  Card(
-                    margin: EdgeInsets.zero,
-                    child: Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                MyAddressCard(hub: widget.hub),
+                const SizedBox(height: 24),
+                Text(strings.pairOtherWays, style: theme.textTheme.titleSmall),
+                const SizedBox(height: 8),
+                Card(
+                  margin: EdgeInsets.zero,
+                  clipBehavior: Clip.antiAlias,
+                  child: Column(
+                    children: [
+                      ExpansionTile(
+                        key: const ValueKey('pair-invite'),
+                        leading: const Icon(Icons.qr_code_rounded),
+                        title: Text(strings.pairInviteTitle),
+                        subtitle: Text(strings.pairInviteHint),
+                        childrenPadding: const EdgeInsets.fromLTRB(
+                          16,
+                          0,
+                          16,
+                          16,
+                        ),
                         children: [
-                          Text(
-                            strings.nearbyDevices,
-                            style: theme.textTheme.titleMedium,
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            _scan == null
-                                ? strings.nearbyHint
-                                : strings.nearbySearching,
-                          ),
-                          for (final peer in _nearby)
-                            ListTile(
-                              contentPadding: EdgeInsets.zero,
-                              leading: const Icon(Icons.devices_rounded),
-                              title: Text(peer.code),
-                              subtitle: Text(peer.endpoint),
-                              onTap: () => _endpoint.text = peer.endpoint,
-                            ),
-                          OutlinedButton.icon(
-                            onPressed: widget.hub.directPort == null
-                                ? null
-                                : _toggleNearby,
-                            icon: Icon(
-                              _scan == null
-                                  ? Icons.radar_rounded
-                                  : Icons.stop_circle_outlined,
-                            ),
-                            label: Text(
-                              _scan == null
-                                  ? strings.startSearch
-                                  : strings.stopSearch,
-                            ),
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              CircleAvatar(
+                                radius: 30,
+                                backgroundImage:
+                                    widget.hub.ownProfile.avatar == null
+                                    ? null
+                                    : MemoryImage(
+                                        widget.hub.ownProfile.avatar!,
+                                      ),
+                                child: widget.hub.ownProfile.avatar == null
+                                    ? Text(
+                                        ownName.isEmpty
+                                            ? '2P'
+                                            : ownName.characters.first
+                                                  .toUpperCase(),
+                                      )
+                                    : null,
+                              ),
+                              const SizedBox(width: 16),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      ownName.isEmpty ? '2PChat' : ownName,
+                                      style: theme.textTheme.titleMedium,
+                                    ),
+                                    if (ownAbout.isNotEmpty) ...[
+                                      const SizedBox(height: 2),
+                                      Text(ownAbout),
+                                    ],
+                                    const SizedBox(height: 6),
+                                    _CopyLine(
+                                      label: strings.peerLocalFingerprint,
+                                      value: fingerprint,
+                                    ),
+                                    if (_route == PeerRoute.direct &&
+                                        routeReady)
+                                      if (_addresses.isNotEmpty) ...[
+                                        const SizedBox(height: 4),
+                                        for (final address in _addresses)
+                                          _CopyLine(
+                                            label:
+                                                address ==
+                                                        widget
+                                                            .hub
+                                                            .publicDirectAddress &&
+                                                    widget.hub.portMapping ==
+                                                        PortMappingState.open
+                                                ? strings.peerPublicAddress
+                                                : strings
+                                                      .peerLocalNetworkAddress,
+                                            value: address,
+                                          ),
+                                        Padding(
+                                          padding: const EdgeInsets.symmetric(
+                                            vertical: 4,
+                                          ),
+                                          child: Text(
+                                            strings.peerDirectAddressHint,
+                                            style: theme.textTheme.bodySmall,
+                                          ),
+                                        ),
+                                      ] else
+                                        Padding(
+                                          padding: const EdgeInsets.only(
+                                            top: 8,
+                                          ),
+                                          child: Text(
+                                            strings.peerAddressUnavailable,
+                                          ),
+                                        ),
+                                    if (_route != PeerRoute.direct &&
+                                        inviteAddress != null)
+                                      _CopyLine(
+                                        label: strings.peerLocalAddress,
+                                        value: inviteAddress.endpoint,
+                                      ),
+                                    SharePeerInvite(
+                                      fingerprint: fingerprint,
+                                      address: inviteAddress,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
                           ),
                         ],
                       ),
-                    ),
+                      const Divider(height: 1),
+                      ExpansionTile(
+                        key: const ValueKey('pair-manual'),
+                        leading: const Icon(Icons.lan_outlined),
+                        title: Text(strings.pairManualTitle),
+                        subtitle: Text(strings.pairManualHint),
+                        childrenPadding: const EdgeInsets.fromLTRB(
+                          16,
+                          0,
+                          16,
+                          16,
+                        ),
+                        expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          if (_route == PeerRoute.direct) ...[
+                            Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Text(
+                                  strings.nearbyDevices,
+                                  style: theme.textTheme.titleMedium,
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  _scan == null
+                                      ? strings.nearbyHint
+                                      : strings.nearbySearching,
+                                ),
+                                for (final peer in _nearby)
+                                  ListTile(
+                                    contentPadding: EdgeInsets.zero,
+                                    leading: const Icon(Icons.devices_rounded),
+                                    title: Text(peer.code),
+                                    subtitle: Text(peer.endpoint),
+                                    onTap: () => _endpoint.text = peer.endpoint,
+                                  ),
+                                OutlinedButton.icon(
+                                  onPressed: widget.hub.directPort == null
+                                      ? null
+                                      : _toggleNearby,
+                                  icon: Icon(
+                                    _scan == null
+                                        ? Icons.radar_rounded
+                                        : Icons.stop_circle_outlined,
+                                  ),
+                                  label: Text(
+                                    _scan == null
+                                        ? strings.startSearch
+                                        : strings.stopSearch,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const Divider(height: 32),
+                          ],
+                          Text(strings.pairConnectHint),
+                          const SizedBox(height: 12),
+                          _connectFields(strings, routeReady),
+                        ],
+                      ),
+                    ],
                   ),
-                const SizedBox(height: 12),
+                ),
               ],
               if (_advancedOptions) ...[
                 Text(strings.pairHint),
@@ -629,68 +730,12 @@ class _PairPageState extends State<PairPage> {
                     onChoose: (endpoint) => _endpoint.text = endpoint,
                   ),
                 ],
-              _SectionCard(
-                title: strings.pairConnectTitle,
-                hint: strings.pairConnectHint,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    TextField(
-                      key: const ValueKey('pair-peer'),
-                      controller: _peer,
-                      readOnly: _busy,
-                      autocorrect: false,
-                      enableSuggestions: false,
-                      maxLength: maxPeerInviteLength,
-                      decoration: InputDecoration(
-                        labelText: strings.fingerprintOrInvite,
-                        counterText: '',
-                        prefixIcon: const Icon(Icons.link_rounded),
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    TextField(
-                      key: const ValueKey('pair-endpoint'),
-                      controller: _endpoint,
-                      readOnly: _busy,
-                      autocorrect: false,
-                      enableSuggestions: false,
-                      decoration: InputDecoration(
-                        labelText: strings.peerRemoteAddress,
-                        prefixIcon: const Icon(Icons.lan_outlined),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    ValueListenableBuilder(
-                      valueListenable: _endpoint,
-                      builder: (_, endpoint, _) => Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          FilledButton.icon(
-                            key: const ValueKey('pair-connect'),
-                            onPressed:
-                                _busy ||
-                                    !routeReady ||
-                                    endpoint.text.trim().isEmpty
-                                ? null
-                                : () => _verify(dial: true),
-                            icon: const Icon(Icons.verified_user_outlined),
-                            label: Text(strings.pairConnect),
-                          ),
-                          const SizedBox(height: 4),
-                          TextButton(
-                            key: const ValueKey('pair-wait'),
-                            onPressed: _busy || !routeReady
-                                ? null
-                                : () => _verify(dial: false),
-                            child: Text(strings.pairAccept),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
+              if (_advancedOptions)
+                _SectionCard(
+                  title: strings.pairConnectTitle,
+                  hint: strings.pairConnectHint,
+                  child: _connectFields(strings, routeReady),
                 ),
-              ),
               if (_pending != null) ...[
                 const SizedBox(height: 12),
                 Row(

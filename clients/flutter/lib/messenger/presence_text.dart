@@ -2,18 +2,26 @@ import 'package:material_ui/material_ui.dart';
 
 import '../engine/engine_service.dart';
 import '../l10n/app_localizations.dart';
+import '../peer/peer_routes.dart';
 
-/// The status line for a peer: typing wins over presence.
+/// The status line for a peer: typing wins over presence. [route], when
+/// given, says what the session goes over.
 String presenceText(
   BuildContext context, {
   required PeerPresence presence,
   required bool typing,
   DateTime? lastSeen,
+  PeerRoute? route,
 }) {
   final strings = AppLocalizations.of(context);
   if (typing && presence == PeerPresence.online) return strings.typing;
   return switch (presence) {
-    PeerPresence.online => strings.presenceOnline,
+    PeerPresence.online => switch (route) {
+      PeerRoute.direct => strings.presenceOnlineDirect,
+      PeerRoute.yggdrasil => strings.presenceOnlineMesh,
+      PeerRoute.tor => strings.presenceOnlineTor,
+      null => strings.presenceOnline,
+    },
     PeerPresence.connecting => strings.presenceConnecting,
     PeerPresence.offline when lastSeen != null => strings.presenceLastSeen(
       MaterialLocalizations.of(context).formatTimeOfDay(

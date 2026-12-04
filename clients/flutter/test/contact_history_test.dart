@@ -28,13 +28,11 @@ void main() {
         ),
       ),
     );
-    final dismissibles = tester.widgetList<Dismissible>(
-      find.byType(Dismissible),
-    );
-    expect(dismissibles.map((item) => item.direction), [
-      DismissDirection.startToEnd,
-      DismissDirection.endToStart,
-    ]);
+    // The other way does nothing.
+    await tester.drag(find.text('Incoming'), const Offset(-250, 0));
+    await tester.drag(find.text('Outgoing'), const Offset(250, 0));
+    await tester.pumpAndSettle();
+    expect(replies, 0);
 
     await tester.drag(find.text('Incoming'), const Offset(250, 0));
     await tester.pumpAndSettle();

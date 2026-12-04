@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'haptics.dart';
+
 class MessageBubble extends StatelessWidget {
   const MessageBubble({
     super.key,
@@ -81,7 +83,12 @@ class MessageBubble extends StatelessWidget {
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 520),
         child: GestureDetector(
-          onLongPress: onActions,
+          onLongPress: onActions == null
+              ? null
+              : () {
+                  Haptics.press();
+                  onActions!();
+                },
           onSecondaryTap: onActions,
           child: Container(
             margin: EdgeInsetsDirectional.only(

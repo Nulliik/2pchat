@@ -39,6 +39,7 @@ import 'message_notifier.dart';
 import 'message_search.dart';
 import 'messenger_hub.dart';
 import 'rendezvous_sheet.dart';
+import '../chat/haptics.dart';
 
 /// A conversation with one peer. Leaving this page keeps the session; the
 /// hub owns delivery and reconnects.
@@ -457,6 +458,7 @@ class _ContactChatPageState extends State<ContactChatPage> {
     if (choice == null || !mounted) return;
     try {
       if (choice.emoji case final emoji?) {
+        Haptics.select();
         await widget.hub.react(widget.peer, message, emoji);
         return;
       }
@@ -467,6 +469,7 @@ class _ContactChatPageState extends State<ContactChatPage> {
           await _file(() => _save(message));
         case MessageAction.copy:
           await Clipboard.setData(ClipboardData(text: message.text));
+          Haptics.select();
         case MessageAction.forward:
           final to = await chooseRecipient(
             context,
@@ -477,6 +480,7 @@ class _ContactChatPageState extends State<ContactChatPage> {
           await _file(() => widget.hub.forward(widget.peer, message, to));
         case MessageAction.pin:
           await widget.hub.pin(widget.peer, message);
+          Haptics.select();
         case MessageAction.edit:
           if (_editing == null) _beforeEditing = _draft.text;
           setState(() {
@@ -487,8 +491,10 @@ class _ContactChatPageState extends State<ContactChatPage> {
           _composerFocus.requestFocus();
         case MessageAction.delete:
           await widget.hub.deleteMessage(widget.peer, message);
+          Haptics.press();
         case MessageAction.deleteForAll:
           await widget.hub.deleteMessage(widget.peer, message, forPeer: true);
+          Haptics.press();
       }
     } catch (_) {
       if (mounted) _notice(AppLocalizations.of(context).peerHistoryError);
@@ -656,6 +662,19 @@ class _ContactChatPageState extends State<ContactChatPage> {
     }
   }
 
+  /// Shows the message that [reply] answers, as the Kotlin client does.
+  Future<void> _openQuote(PeerMessage reply) async {
+    Haptics.select();
+    final strings = AppLocalizations.of(context);
+    final original = await widget.hub.quoted(widget.peer, reply);
+    if (!mounted) return;
+    if (original == null) {
+      _notice(strings.messageUnavailable);
+      return;
+    }
+    await _jumpTo(original);
+  }
+
   Future<void> _searchHistory() async {
     final selected = await showMessageSearch(
       context,
@@ -694,6 +713,7 @@ class _ContactChatPageState extends State<ContactChatPage> {
               : (id: reply.id, text: messagePreview(strings, reply)),
         );
         widget.preferences.clearDraftIf(_draftKey, submitted);
+        Haptics.done();
       }
       if (!mounted) return;
       if (editing != null) {
@@ -787,6 +807,7 @@ class _ContactChatPageState extends State<ContactChatPage> {
           : MessageBubble(
               text: message.text,
               quote: message.reply?.text,
+              onQuote: message.reply == null ? null : () => _openQuote(message),
               reactions: [
                 for (final reaction in message.reactions) reaction.emoji,
               ],
@@ -851,6 +872,7 @@ class _ContactChatPageState extends State<ContactChatPage> {
               title: title,
               thread: thread,
               missing: widget.hub.missingRoute(widget.peer),
+              route: widget.hub.engine.peer(widget.peer)?.route,
               onTap: _openContactDetails,
             ),
             actions: [

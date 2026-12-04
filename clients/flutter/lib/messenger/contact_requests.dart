@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../l10n/app_localizations.dart';
 import 'messenger_hub.dart';
+import '../chat/haptics.dart';
 
 /// Asks what to do with the request of a stranger who found the search
 /// address: accept it under a name, decline it, or leave it open.
@@ -19,6 +20,7 @@ Future<void> answerContactRequest(
     await hub.declineRequest(peer);
   } else {
     await hub.acceptRequest(peer, answer);
+    Haptics.done();
   }
 }
 

@@ -38,6 +38,7 @@ import 'group_person.dart';
 import 'group_poll.dart';
 import 'group_text.dart';
 import 'groups.dart';
+import '../chat/haptics.dart';
 
 /// A conversation of several people.
 class GroupPage extends StatefulWidget {
@@ -371,6 +372,7 @@ class _GroupPageState extends State<GroupPage> {
       } else {
         await _groups.sendText(widget.group, text, replyTo: _replyTo?.id ?? '');
         widget.preferences.clearDraftIf(_draftKey, submitted);
+        Haptics.done();
         if (!mounted) return;
         setState(() => _replyTo = null);
         if (_draft.text == submitted) _draft.clear();
@@ -662,6 +664,7 @@ class _GroupPageState extends State<GroupPage> {
     final (action, emoji) = choice;
     switch (action) {
       case 'react':
+        Haptics.select();
         await _react(post, emoji);
       case 'reply':
         _startReply(post);
@@ -669,6 +672,7 @@ class _GroupPageState extends State<GroupPage> {
         await _forward(post);
       case 'copy':
         await Clipboard.setData(ClipboardData(text: post.text));
+        Haptics.select();
       case 'pin' || 'unpin':
         await _try(
           () => _groups.run(widget.group, 'pin', {

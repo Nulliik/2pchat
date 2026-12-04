@@ -1002,6 +1002,16 @@ class MessengerHub extends ChangeNotifier {
     await _changed(peer);
   }
 
+  /// The message that [reply] quotes; null when it was deleted or never came.
+  /// A reply to a message of the other side is tried there first.
+  Future<PeerMessage?> quoted(String peer, PeerMessage reply) async {
+    final id = reply.reply?.id;
+    if (id == null || id.isEmpty) return null;
+    final first = !reply.outgoing;
+    return await store.message(peer, id, outgoing: first) ??
+        await store.message(peer, id, outgoing: !first);
+  }
+
   Future<PeerMessage?> pinned(String peer) async =>
       (await store.pinned(peer)).message;
 
