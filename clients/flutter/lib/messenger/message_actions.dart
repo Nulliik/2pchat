@@ -10,7 +10,88 @@ import '../stickers/sticker_packs.dart';
 import 'messenger_hub.dart';
 import 'profile_dialog.dart';
 
-const messageReactions = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
+/// The reactions offered first, and the rest behind a button.
+const messageReactions = ['👍', '❤️', '😂', '😮', '😢', '🙏', '🔥', '👎'];
+const moreReactions = [
+  '🥰', '😍', '😁', '🤣', '😊', '😎', '🤔', '😐', //
+  '😴', '🤯', '😱', '😡', '🥺', '😭', '🤗', '🤝', //
+  '👏', '🙌', '💪', '👌', '✌️', '🤞', '👀', '🎉', //
+  '💯', '✅', '❌', '⚡', '💔', '💩', '🤡', '👻', //
+  '🌚', '🍌', '🍓', '☕', '🍾', '🏆', '❤️‍🔥', '🫡', //
+];
+
+/// Reactions to choose from; those in [selected] are this user's already, and
+/// choosing one of them takes it back.
+class ReactionPicker extends StatefulWidget {
+  const ReactionPicker({
+    super.key,
+    required this.selected,
+    required this.onPick,
+  });
+
+  final Set<String> selected;
+  final ValueChanged<String> onPick;
+
+  @override
+  State<ReactionPicker> createState() => _ReactionPickerState();
+}
+
+class _ReactionPickerState extends State<ReactionPicker> {
+  bool _more = false;
+
+  Widget _emoji(String emoji) {
+    final colors = Theme.of(context).colorScheme;
+    final chosen = widget.selected.contains(emoji);
+    return IconButton(
+      key: ValueKey('reaction-$emoji'),
+      tooltip: emoji,
+      isSelected: chosen,
+      style: IconButton.styleFrom(
+        backgroundColor: chosen ? colors.primaryContainer : null,
+      ),
+      onPressed: () => widget.onPick(emoji),
+      icon: Text(emoji, style: const TextStyle(fontSize: 24)),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = MaterialLocalizations.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Wrap(
+          spacing: 4,
+          runSpacing: 4,
+          children: [
+            for (final emoji in messageReactions) _emoji(emoji),
+            // Chosen from the others earlier: shown here too, to take back.
+            for (final emoji in widget.selected)
+              if (!messageReactions.contains(emoji) && !_more) _emoji(emoji),
+            IconButton(
+              key: const ValueKey('reaction-more'),
+              tooltip: _more
+                  ? strings.collapsedHint
+                  : strings.expandedHint,
+              onPressed: () => setState(() => _more = !_more),
+              icon: Icon(
+                _more ? Icons.expand_less_rounded : Icons.add_reaction_outlined,
+              ),
+            ),
+          ],
+        ),
+        if (_more) ...[
+          const SizedBox(height: 4),
+          Wrap(
+            spacing: 4,
+            runSpacing: 4,
+            children: [for (final emoji in moreReactions) _emoji(emoji)],
+          ),
+        ],
+      ],
+    );
+  }
+}
 
 /// What a message is called where it is not shown itself.
 String messagePreview(AppLocalizations strings, PeerMessage message) {
@@ -67,17 +148,13 @@ Future<MessageChoice?> showMessageActions(
           children: [
             Padding(
               padding: const EdgeInsets.all(12),
-              child: Wrap(
-                spacing: 4,
-                children: [
-                  for (final emoji in messageReactions)
-                    IconButton(
-                      tooltip: emoji,
-                      onPressed: () =>
-                          Navigator.pop(context, (action: null, emoji: emoji)),
-                      icon: Text(emoji, style: const TextStyle(fontSize: 24)),
-                    ),
-                ],
+              child: ReactionPicker(
+                selected: {
+                  for (final reaction in message.reactions)
+                    if (reaction.mine) reaction.emoji,
+                },
+                onPick: (emoji) =>
+                    Navigator.pop(context, (action: null, emoji: emoji)),
               ),
             ),
             item(MessageAction.reply, Icons.reply_rounded, strings.messageReply),

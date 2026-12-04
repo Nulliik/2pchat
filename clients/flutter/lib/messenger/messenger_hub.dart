@@ -758,16 +758,26 @@ class MessengerHub extends ChangeNotifier {
     }
   }
 
+  /// Puts this user's [emoji] on [message], or takes it back if it is there.
+  /// Several can be on one message at once.
   Future<void> react(String peer, PeerMessage message, String emoji) async {
-    if (await store.react(
-      peer,
-      message.id,
-      emoji,
-      mine: true,
-      outgoing: message.outgoing,
-    )) {
-      await _changed(peer);
-    }
+    final there = message.reactions.contains((emoji: emoji, mine: true));
+    final changed = there
+        ? await store.unreact(
+            peer,
+            message.id,
+            emoji,
+            mine: true,
+            outgoing: message.outgoing,
+          )
+        : await store.react(
+            peer,
+            message.id,
+            emoji,
+            mine: true,
+            outgoing: message.outgoing,
+          );
+    if (changed) await _changed(peer);
   }
 
   /// Sends a copy of a message to another contact or to a group. The copy does
@@ -1655,6 +1665,8 @@ class MessengerHub extends ChangeNotifier {
         }
       case ControlKind.reaction:
         changed = await store.react(peer, id, text, mine: false);
+      case ControlKind.unreact:
+        changed = await store.unreact(peer, id, text, mine: false);
       case ControlKind.pin || ControlKind.unpin || ControlKind.pinAck:
         return;
     }
@@ -1685,8 +1697,10 @@ class MessengerHub extends ChangeNotifier {
               outgoing: control.outgoing,
             ))?.text ??
             '';
-      } else if (kind == ControlKind.reaction) {
-        text = control.id.substring('reaction:${control.messageId}:'.length);
+      } else if (kind == ControlKind.reaction || kind == ControlKind.unreact) {
+        text = control.id.substring(
+          '${control.kind}:${control.messageId}:'.length,
+        );
       }
       if (kind == null || kind == ControlKind.edit && text.isEmpty) {
         await store.removeControl(peer, control.id);
@@ -1700,7 +1714,9 @@ class MessengerHub extends ChangeNotifier {
           kind,
           id: control.messageId,
           text: text,
-          control: kind == ControlKind.reaction ? '' : control.id,
+          control: kind == ControlKind.reaction || kind == ControlKind.unreact
+              ? ''
+              : control.id,
         );
         if (!confirmed || control.tries + 1 >= _maxControlTries) {
           await store.removeControl(peer, control.id);

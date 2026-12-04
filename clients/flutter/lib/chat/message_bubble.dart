@@ -2,6 +2,24 @@ import 'package:material_ui/material_ui.dart';
 
 import 'haptics.dart';
 
+/// One reaction under a message: how many put it there, and whether this user
+/// is one of them.
+typedef ReactionChip = ({String emoji, int count, bool mine});
+
+/// [reactions] counted by emoji, in the order they first came.
+List<ReactionChip> reactionChips(Iterable<({String emoji, bool mine})> all) {
+  final chips = <String, ReactionChip>{};
+  for (final reaction in all) {
+    final known = chips[reaction.emoji];
+    chips[reaction.emoji] = (
+      emoji: reaction.emoji,
+      count: (known?.count ?? 0) + 1,
+      mine: (known?.mine ?? false) || reaction.mine,
+    );
+  }
+  return [...chips.values];
+}
+
 class MessageBubble extends StatelessWidget {
   const MessageBubble({
     super.key,
@@ -11,6 +29,8 @@ class MessageBubble extends StatelessWidget {
     this.status,
     this.quote,
     this.reactions = const [],
+    this.chips = const [],
+    this.onReaction,
     this.onActions,
     this.body,
     this.plain = false,
@@ -38,6 +58,11 @@ class MessageBubble extends StatelessWidget {
   /// The text this message answers.
   final String? quote;
   final List<String> reactions;
+
+  /// Reactions to show as chips instead of [reactions]; a tap on one gives
+  /// [onReaction] its emoji, to put it there too or take it back.
+  final List<ReactionChip> chips;
+  final ValueChanged<String>? onReaction;
 
   /// Opens message actions on a long press or a secondary click.
   final VoidCallback? onActions;
@@ -178,7 +203,26 @@ class MessageBubble extends StatelessWidget {
                   SelectableText(text, style: messageStyle)
                 else
                   Text.rich(markedText(text, marks), style: messageStyle),
-                if (reactions.isNotEmpty) ...[
+                if (chips.isNotEmpty) ...[
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 4,
+                    runSpacing: 4,
+                    children: [
+                      for (final chip in chips)
+                        _Reaction(
+                          chip: chip,
+                          foreground: foreground,
+                          onTap: onReaction == null
+                              ? null
+                              : () {
+                                  Haptics.select();
+                                  onReaction!(chip.emoji);
+                                },
+                        ),
+                    ],
+                  ),
+                ] else if (reactions.isNotEmpty) ...[
                   const SizedBox(height: 4),
                   Text(
                     reactions.join(' '),
@@ -243,6 +287,45 @@ class _Footer extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
         child: label,
+      ),
+    );
+  }
+}
+
+class _Reaction extends StatelessWidget {
+  const _Reaction({
+    required this.chip,
+    required this.foreground,
+    required this.onTap,
+  });
+
+  final ReactionChip chip;
+  final Color foreground;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Material(
+      key: ValueKey('reaction-chip-${chip.emoji}'),
+      color: chip.mine
+          ? colors.primary.withValues(alpha: .22)
+          : foreground.withValues(alpha: .08),
+      shape: StadiumBorder(
+        side: BorderSide(
+          color: chip.mine ? colors.primary : Colors.transparent,
+        ),
+      ),
+      child: InkWell(
+        customBorder: const StadiumBorder(),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+          child: Text(
+            chip.count > 1 ? '${chip.emoji} ${chip.count}' : chip.emoji,
+            style: TextStyle(color: foreground, fontSize: 15),
+          ),
+        ),
       ),
     );
   }

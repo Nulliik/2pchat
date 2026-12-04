@@ -57,6 +57,7 @@ func TestReplyAndControlsReachThePeer(t *testing.T) {
 		{Control{Kind: "edit", ID: id, Text: "new", Control: "edit:" + id}, Event{Kind: KindEdit, ID: id, Text: "new", Control: "edit:" + id}},
 		{Control{Kind: "delete", ID: id, Control: "delete:" + id}, Event{Kind: KindDelete, ID: id, Control: "delete:" + id}},
 		{Control{Kind: "reaction", ID: id, Text: "👍"}, Event{Kind: KindReaction, ID: id, Text: "👍"}},
+		{Control{Kind: "unreact", ID: id, Text: "👍"}, Event{Kind: KindUnreact, ID: id, Text: "👍"}},
 		{Control{Kind: "pin", ID: id, Text: "quoted", Version: 3, Own: true, Control: "pin:3"}, Event{Kind: KindPin, ID: id, Control: "pin:3"}},
 		{Control{Kind: "unpin", Version: 4, Control: "pin:4"}, Event{Kind: KindPin, Control: "pin:4"}},
 		{Control{Kind: "pinAck", Control: "pin:4"}, Event{Kind: KindAck, Control: "pin:4"}},
@@ -70,7 +71,7 @@ func TestReplyAndControlsReachThePeer(t *testing.T) {
 			t.Fatalf("%s event %+v", c.control.Kind, got)
 		}
 	}
-	for _, bad := range []Control{{Kind: "edit", ID: id}, {Kind: "reaction", ID: id, Text: "a\nb"}, {Kind: "delete", ID: "a/b"},
+	for _, bad := range []Control{{Kind: "edit", ID: id}, {Kind: "reaction", ID: id, Text: "a\nb"}, {Kind: "unreact", ID: id, Text: " x"}, {Kind: "delete", ID: "a/b"},
 		{Kind: "x", ID: id}, {Kind: "ack"}, {Kind: "pin", ID: id}, {Kind: "unpin", Version: maxPinVersion + 1}, {Kind: "read", ID: strings.Repeat("a", 65)}} {
 		if err := a.SendControl(b.Fingerprint, bad); err == nil {
 			t.Fatalf("accepted %+v", bad)
@@ -208,4 +209,21 @@ func TestFileNeedsConsentAndSurvivesOnlyWhenComplete(t *testing.T) {
 		t.Fatal(err)
 	}
 	b.expect(t, "discarded", func(e Event) bool { return e.Kind == KindFile && e.Incoming == nil })
+}
+
+// The Kotlin client would show any reaction frame as an added reaction: it
+// is never told that one is taken back.
+func TestKotlinIsNotToldOfRemovedReactions(t *testing.T) {
+	a, b := pair(t)
+	const id = "0123456789abcdef0123456789abcdef"
+	a.mu.Lock()
+	a.peers[b.Fingerprint].engine, a.peers[b.Fingerprint].kotlin = false, true
+	a.mu.Unlock()
+	if err := a.SendControl(b.Fingerprint, Control{Kind: "unreact", ID: id, Text: "👍"}); err == nil {
+		t.Fatal("a removed reaction went to the Kotlin client")
+	}
+	if err := a.SendControl(b.Fingerprint, Control{Kind: "reaction", ID: id, Text: "👍"}); err != nil {
+		t.Fatal(err)
+	}
+	quiet(t, b, "removal", kind(KindUnreact))
 }

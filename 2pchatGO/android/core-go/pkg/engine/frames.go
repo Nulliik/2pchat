@@ -24,6 +24,9 @@ const (
 	typeEdit     = "edit_message"
 	typeDelete   = "delete_message"
 	typeReaction = "reaction"
+	// typeUnreact takes a reaction back. The Kotlin client knows no such
+	// frame and would show any other one as an added reaction, so it gets none.
+	typeUnreact = "reaction_remove"
 	typeAck      = "edit_ack"
 	typePin      = "pin_message"
 	typeUnpin    = "unpin_message"
@@ -162,6 +165,9 @@ func (e *Engine) SendControl(fingerprint string, c Control) error {
 	case "reaction":
 		fields["type"], fields["emoji"] = typeReaction, c.Text
 		ok = ok && validEmoji(c.Text)
+	case "unreact":
+		fields["type"], fields["emoji"] = typeUnreact, c.Text
+		ok = ok && validEmoji(c.Text) && !e.isKotlin(fingerprint)
 	case "ack", "pinAck":
 		fields = map[string]any{"type": typeAck, "control_id": c.Control}
 		if c.Kind == "pinAck" {
@@ -191,6 +197,14 @@ func (e *Engine) SendControl(fingerprint string, c Control) error {
 func validControl(id string) bool {
 	return len(id) <= 2*maxFrameID && validID(id[:min(len(id), maxFrameID)]) &&
 		(len(id) <= maxFrameID || validID(id[maxFrameID:]))
+}
+
+// isKotlin reports whether the peer announced the Kotlin client.
+func (e *Engine) isKotlin(fingerprint string) bool {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	p := e.peers[fingerprint]
+	return p != nil && p.kotlin
 }
 
 func (e *Engine) usesDeliveryV1(fingerprint string) bool {
@@ -248,7 +262,7 @@ func (e *Engine) receiveChat(p *peer, s *session.Session, msg map[string]any) bo
 		}
 		e.traffic.add(e.routeNow(p), TrafficMessages, 0, frameSize(msg), 0, 1)
 		e.bus.publish(event)
-	case typeReceived, typeRead, typeEdit, typeDelete, typeReaction:
+	case typeReceived, typeRead, typeEdit, typeDelete, typeReaction, typeUnreact:
 		event := Event{Peer: p.fingerprint, ID: id}
 		if control := str("control_id"); control != "" && validControl(control) {
 			event.Control = control
@@ -266,6 +280,9 @@ func (e *Engine) receiveChat(p *peer, s *session.Session, msg map[string]any) bo
 			ok = ok && validFrameText(event.Text)
 		case typeReaction:
 			event.Kind, event.Text = KindReaction, str("emoji")
+			ok = ok && validEmoji(event.Text)
+		case typeUnreact:
+			event.Kind, event.Text = KindUnreact, str("emoji")
 			ok = ok && validEmoji(event.Text)
 		}
 		if ok {

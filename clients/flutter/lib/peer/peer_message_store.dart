@@ -482,6 +482,75 @@ class PeerMessageStore {
     return true;
   });
 
+  /// Takes a reaction back: one of this device, which the peer is told, or
+  /// one of the peer.
+  Future<bool> unreact(
+    String peer,
+    String id,
+    String emoji, {
+    required bool mine,
+    bool? outgoing,
+  }) => _history.database.transaction((db) async {
+    for (final side in outgoing == null ? [true, false] : [outgoing]) {
+      final row = await _find(db, peer, id, outgoing: side);
+      if (row == null || row['deleted'] == 1) continue;
+      final message = await _decode(row);
+      final reaction = (emoji: emoji, mine: mine);
+      if (!message.reactions.contains(reaction)) return false;
+      await _sealReactions(db, peer, id, side, row, [
+        for (final r in message.reactions)
+          if (r != reaction) r,
+      ]);
+      if (mine) {
+        // A reaction the peer was not sent yet need not be taken back.
+        final waiting = await _dropControl(db, peer, 'reaction', id, emoji);
+        if (!waiting) {
+          await _queue(db, peer, 'unreact', id, outgoing: side, suffix: emoji);
+        }
+      }
+      return true;
+    }
+    return false;
+  });
+
+  Future<void> _sealReactions(
+    DatabaseExecutor db,
+    String peer,
+    String id,
+    bool side,
+    Map<String, Object?> row,
+    List<PeerReaction> reactions,
+  ) async {
+    final sealed = await _cipher.seal(
+      '${_scope(peer, id, side)}/reactions',
+      jsonEncode([
+        for (final r in reactions) {'emoji': r.emoji, 'mine': r.mine},
+      ]),
+      create: false,
+    );
+    await db.update(
+      'peer_message',
+      {'sealed_reactions': sealed},
+      where: 'sequence = ?',
+      whereArgs: [row['sequence']],
+    );
+  }
+
+  /// Removes a waiting action on a reaction; whether there was one.
+  Future<bool> _dropControl(
+    DatabaseExecutor db,
+    String peer,
+    String kind,
+    String id,
+    String emoji,
+  ) async =>
+      await db.delete(
+        'peer_control',
+        where: 'peer = ? AND control_id = ?',
+        whereArgs: [_id(peer), '$kind:$id:$emoji'],
+      ) >
+      0;
+
   /// Adds a reaction. The peer's reactions apply to messages of either side.
   Future<bool> react(
     String peer,
@@ -500,22 +569,16 @@ class PeerMessageStore {
               _maxReactions) {
         return false;
       }
-      final sealed = await _cipher.seal(
-        '${_scope(peer, id, side)}/reactions',
-        jsonEncode([
-          for (final r in [...message.reactions, reaction])
-            {'emoji': r.emoji, 'mine': r.mine},
-        ]),
-        create: false,
-      );
-      await db.update(
-        'peer_message',
-        {'sealed_reactions': sealed},
-        where: 'sequence = ?',
-        whereArgs: [row['sequence']],
-      );
+      await _sealReactions(db, peer, id, side, row, [
+        ...message.reactions,
+        reaction,
+      ]);
       if (mine) {
-        await _queue(db, peer, 'reaction', id, outgoing: side, suffix: emoji);
+        // Taken back and given again before the peer heard: nothing to say.
+        final waiting = await _dropControl(db, peer, 'unreact', id, emoji);
+        if (!waiting) {
+          await _queue(db, peer, 'reaction', id, outgoing: side, suffix: emoji);
+        }
       }
       return true;
     }

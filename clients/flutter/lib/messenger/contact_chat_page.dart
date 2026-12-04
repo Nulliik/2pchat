@@ -662,6 +662,14 @@ class _ContactChatPageState extends State<ContactChatPage> {
     }
   }
 
+  Future<void> _toggleReaction(PeerMessage message, String emoji) async {
+    try {
+      await widget.hub.react(widget.peer, message, emoji);
+    } catch (_) {
+      if (mounted) _notice(AppLocalizations.of(context).peerHistoryError);
+    }
+  }
+
   /// Shows the message that [reply] answers, as the Kotlin client does.
   Future<void> _openQuote(PeerMessage reply) async {
     Haptics.select();
@@ -808,9 +816,8 @@ class _ContactChatPageState extends State<ContactChatPage> {
               text: message.text,
               quote: message.reply?.text,
               onQuote: message.reply == null ? null : () => _openQuote(message),
-              reactions: [
-                for (final reaction in message.reactions) reaction.emoji,
-              ],
+              chips: reactionChips(message.reactions),
+              onReaction: (emoji) => unawaited(_toggleReaction(message, emoji)),
               onActions: () => _actions(message),
               body: _body(message, thread),
               plain: _isSticker(message),

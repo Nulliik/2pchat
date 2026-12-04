@@ -18,6 +18,7 @@ const (
 	KindEdit     = "edit"     // ID, Text, Control
 	KindDelete   = "delete"   // ID, Control
 	KindReaction = "reaction" // ID, Text: emoji
+	KindUnreact  = "unreact"  // ID, Text: the emoji the peer takes back
 	KindPin      = "pin"      // State: pin or unpin, ID, Version, Own: written by the peer, Control
 	KindAck      = "ack"      // Control: the peer applied this device's control
 	// Endpoints changed; Endpoint is set when it completed an outbound handshake.

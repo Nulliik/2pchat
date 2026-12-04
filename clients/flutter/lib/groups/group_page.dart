@@ -606,20 +606,13 @@ class _GroupPageState extends State<GroupPage> {
                 if (details.canReact && !post.deleted)
                   Padding(
                     padding: const EdgeInsets.all(12),
-                    child: Wrap(
-                      spacing: 4,
-                      children: [
-                        for (final emoji in messageReactions)
-                          IconButton(
-                            tooltip: emoji,
-                            onPressed: () =>
-                                Navigator.pop(context, ('react', emoji)),
-                            icon: Text(
-                              emoji,
-                              style: const TextStyle(fontSize: 24),
-                            ),
-                          ),
-                      ],
+                    child: ReactionPicker(
+                      selected: {
+                        for (final reaction in post.reactions)
+                          if (reaction.mine) reaction.emoji,
+                      },
+                      onPick: (emoji) =>
+                          Navigator.pop(context, ('react', emoji)),
                     ),
                   ),
                 if (!post.deleted) ...[
@@ -915,12 +908,17 @@ class _GroupPageState extends State<GroupPage> {
         time: post.time,
         quote: post.deleted ? null : quote,
         onQuote: post.replyTo.isEmpty ? null : () => _jumpTo(post.replyTo),
-        reactions: [
+        chips: [
           for (final reaction in post.reactions)
-            reaction.by.length == 1
-                ? reaction.emoji
-                : '${reaction.emoji} ${reaction.by.length}',
+            (
+              emoji: reaction.emoji,
+              count: reaction.by.length,
+              mine: reaction.mine,
+            ),
         ],
+        onReaction: post.deleted
+            ? null
+            : (emoji) => unawaited(_react(post, emoji)),
         status: _status(post, strings),
         body: _body(post),
         plain: _isSticker(post) && !post.deleted,

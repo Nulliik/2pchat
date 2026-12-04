@@ -101,7 +101,19 @@ class IncomingReceipt extends EngineEvent {
   final String id;
 }
 
-enum ControlKind { read, edit, delete, reaction, ack, pin, unpin, pinAck }
+enum ControlKind {
+  read,
+  edit,
+  delete,
+  reaction,
+
+  /// Takes a reaction back; the Kotlin client is never sent one.
+  unreact,
+  ack,
+  pin,
+  unpin,
+  pinAck,
+}
 
 /// The peer's action on a message, or its confirmation of this device's one.
 /// [text] is the new text or the emoji.
@@ -1092,7 +1104,7 @@ class EngineService extends ChangeNotifier {
                 replyTo: event['replyTo'] as String?,
                 replyText: event['replyText'] as String? ?? ''),
           );
-        case 'read' || 'edit' || 'delete' || 'reaction' || 'ack':
+        case 'read' || 'edit' || 'delete' || 'reaction' || 'unreact' || 'ack':
           _messages.add(
             IncomingControl(
               peer,
