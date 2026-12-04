@@ -1,6 +1,9 @@
+import 'dart:io';
+
 import 'package:flutter/foundation.dart';
 
 import 'chat_store.dart';
+import 'local_files.dart';
 
 class ChatViewModel extends ChangeNotifier {
   ChatViewModel(this._store);
@@ -139,10 +142,31 @@ class ChatViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Seals the attachments that an earlier version kept in the clear, and
+  /// removes the clear copies. One that fails stays for the next time.
+  Future<void> sealLegacyAttachments(LocalFileStore files) async {
+    var sealed = false;
+    for (final item in await _store.legacyAttachments()) {
+      final clear = File(item.path);
+      try {
+        final meta = await clear.exists()
+            ? await files.sealFile(item.path, item.name)
+            : null;
+        await _store.sealAttachment(item.messageId, meta);
+        sealed = true;
+        if (meta != null) await clear.delete();
+      } catch (_) {
+        // Tried again at the next start.
+      }
+    }
+    final active = _activeId;
+    if (sealed && !_disposed && active != null) await select(active);
+  }
+
   Future<void> saveAttachment(
     int conversationId, {
     required String body,
-    required String attachmentPath,
+    required String attachmentMeta,
     required String attachmentName,
     required String attachmentMimeType,
     required int attachmentSize,
@@ -150,7 +174,7 @@ class ChatViewModel extends ChangeNotifier {
     final message = await _store.appendAttachment(
       conversationId,
       body: body,
-      attachmentPath: attachmentPath,
+      attachmentMeta: attachmentMeta,
       attachmentName: attachmentName,
       attachmentMimeType: attachmentMimeType,
       attachmentSize: attachmentSize,

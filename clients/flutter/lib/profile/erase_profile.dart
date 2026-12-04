@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as path;
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'preview_profile.dart';
 
@@ -19,6 +20,7 @@ Future<void> eraseProfile(PreviewProfile profile) async {
     return;
   }
   final directory = await profile.directory();
+  await _removeClearAttachments(directory);
   final entries = [
     await for (final entry in directory.list(followLinks: false))
       // Named profiles live inside the folder of the unnamed one.
@@ -38,6 +40,37 @@ Future<void> eraseProfile(PreviewProfile profile) async {
         await Future<void>.delayed(const Duration(milliseconds: 250));
       }
     }
+  }
+}
+
+/// Removes the clear copies of local chat attachments that an earlier version
+/// kept outside the profile and that were not sealed yet.
+Future<void> _removeClearAttachments(Directory profile) async {
+  final file = File(path.join(profile.path, 'local_chats.sqlite3'));
+  if (!await file.exists()) return;
+  Database? database;
+  try {
+    sqfliteFfiInit();
+    database = await databaseFactoryFfi.openDatabase(
+      file.path,
+      options: OpenDatabaseOptions(readOnly: true),
+    );
+    final rows = await database.query(
+      'message',
+      columns: ['attachment_path'],
+      where: 'attachment_path IS NOT NULL',
+    );
+    for (final row in rows) {
+      try {
+        await File(row['attachment_path'] as String).delete();
+      } on FileSystemException {
+        // Gone already.
+      }
+    }
+  } catch (_) {
+    // The profile goes all the same.
+  } finally {
+    await database?.close();
   }
 }
 

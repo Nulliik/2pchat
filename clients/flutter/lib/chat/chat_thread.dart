@@ -3,7 +3,6 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as path;
-import 'package:path_provider/path_provider.dart';
 
 import '../messenger/file_transfer_files.dart';
 import '../stickers/builtin_stickers.dart';
@@ -15,6 +14,7 @@ import 'chat_store.dart';
 import 'chat_view_model.dart';
 import 'composer_style.dart';
 import 'conversation_preferences.dart';
+import 'local_files.dart';
 import 'message_bubble.dart';
 
 class ChatThread extends StatefulWidget {
@@ -24,12 +24,17 @@ class ChatThread extends StatefulWidget {
     required this.model,
     required this.onBack,
     this.preferences,
+    this.files,
   });
 
   final Conversation conversation;
   final ChatViewModel model;
   final VoidCallback? onBack;
   final ConversationPreferences? preferences;
+
+  /// Where attachments are sealed; without the engine there is none, and
+  /// nothing is attached.
+  final LocalFileStore? files;
 
   @override
   State<ChatThread> createState() => _ChatThreadState();
@@ -94,26 +99,23 @@ class _ChatThreadState extends State<ChatThread> {
   Future<void> _attach({String mimeType = '*/*'}) async {
     if (_saving) return;
     final submitted = _draft.text;
+    final store = widget.files;
+    if (store == null) {
+      showChatError(context, AppLocalizations.of(context).attachmentError);
+      return;
+    }
     setState(() => _saving = true);
-    final pendingPaths = <String>[];
-    final committedPaths = <String>{};
+    // Sealed but not recorded: removed again when saving fails.
+    final pending = <String>[];
     var files = <ChosenFile>[];
     try {
       files = await chooseFiles(mimeType: mimeType);
       if (files.isEmpty) return;
-      final directory = await getApplicationSupportDirectory();
-      final attachmentDirectory = Directory(
-        path.join(directory.path, 'local-attachments'),
-      );
-      await attachmentDirectory.create(recursive: true);
       for (final (index, file) in files.indexed) {
         final extension = path.extension(file.name);
-        final targetPath = path.join(
-          attachmentDirectory.path,
-          '${widget.conversation.id}-${DateTime.now().microsecondsSinceEpoch}-$index$extension',
-        );
-        final stored = await File(file.path).copy(targetPath);
-        pendingPaths.add(stored.path);
+        final size = await File(file.path).length();
+        final meta = await store.sealFile(file.path, file.name);
+        pending.add(meta);
         final mime = switch (mimeType) {
           'image/*' => 'image/${extension.replaceFirst('.', '').toLowerCase()}',
           'video/*' => 'video/${extension.replaceFirst('.', '').toLowerCase()}',
@@ -122,12 +124,12 @@ class _ChatThreadState extends State<ChatThread> {
         await widget.model.saveAttachment(
           widget.conversation.id,
           body: index == 0 ? submitted.trim() : '',
-          attachmentPath: stored.path,
+          attachmentMeta: meta,
           attachmentName: file.name,
           attachmentMimeType: mime,
-          attachmentSize: await stored.length(),
+          attachmentSize: size,
         );
-        committedPaths.add(stored.path);
+        pending.remove(meta);
       }
       widget.preferences?.clearDraftIf(_draftKey, submitted);
       if (!mounted) return;
@@ -136,14 +138,9 @@ class _ChatThreadState extends State<ChatThread> {
         if (mounted && _scroll.hasClients) _scroll.jumpTo(0);
       });
     } on Exception {
-      for (final storedPath in pendingPaths.where(
-        (storedPath) => !committedPaths.contains(storedPath),
-      )) {
-        try {
-          await File(storedPath).delete();
-        } on FileSystemException {
-          // A failed local save should not leave an orphan copy.
-        }
+      for (final meta in pending) {
+        // A failed local save should not leave an orphan copy.
+        await store.delete(meta).catchError((Object _) {});
       }
       if (mounted) {
         showChatError(context, AppLocalizations.of(context).attachmentError);
@@ -196,41 +193,35 @@ class _ChatThreadState extends State<ChatThread> {
 
   Future<void> _saveSticker(BuiltinSticker sticker) async {
     final submitted = _draft.text;
+    final store = widget.files;
+    if (store == null) {
+      showChatError(context, AppLocalizations.of(context).attachmentError);
+      return;
+    }
     setState(() => _saving = true);
-    String? pendingPath;
+    String? pending;
     try {
-      final directory = await getApplicationSupportDirectory();
-      final attachmentDirectory = Directory(
-        path.join(directory.path, 'local-attachments'),
-      );
-      await attachmentDirectory.create(recursive: true);
-      pendingPath = path.join(
-        attachmentDirectory.path,
-        '${widget.conversation.id}-${DateTime.now().microsecondsSinceEpoch}.png',
-      );
       final bytes = await drawBuiltinSticker(sticker);
-      final file = await File(pendingPath).writeAsBytes(bytes, flush: true);
+      final name = '${sticker.id}.png';
+      pending = await store.sealData(bytes, name);
       await widget.model.saveAttachment(
         widget.conversation.id,
         body: submitted.trim(),
-        attachmentPath: file.path,
-        attachmentName: '${sticker.id}.png',
+        attachmentMeta: pending,
+        attachmentName: name,
         attachmentMimeType: 'image/png',
         attachmentSize: bytes.length,
       );
-      pendingPath = null;
+      pending = null;
       widget.preferences?.clearDraftIf(_draftKey, submitted);
       if (mounted && _draft.text == submitted) _draft.clear();
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && _scroll.hasClients) _scroll.jumpTo(0);
       });
     } on Exception {
-      if (pendingPath != null) {
-        try {
-          await File(pendingPath).delete();
-        } on FileSystemException {
-          // A failed local save should not leave an orphan copy.
-        }
+      if (pending case final meta?) {
+        // A failed local save should not leave an orphan copy.
+        await store.delete(meta).catchError((Object _) {});
       }
       if (mounted) {
         showChatError(context, AppLocalizations.of(context).attachmentError);
@@ -484,22 +475,28 @@ class _ChatThreadState extends State<ChatThread> {
           );
         }
         final message = messages[index];
-        final attachment = message.attachmentPath;
         final mime = message.attachmentMimeType ?? '';
-        final body = attachment == null
+        final name = Text(message.attachmentName ?? strings.attachmentError);
+        final picture = switch ((message.attachmentMeta, widget.files)) {
+          (final meta?, final files?) => _SealedPicture(
+            key: ValueKey(meta),
+            load: () => files.read(meta),
+            fallback: name,
+          ),
+          // Not sealed yet: an earlier version's clear copy.
+          _ when message.attachmentPath != null => Image.file(
+            File(message.attachmentPath!),
+            width: 220,
+            height: 180,
+            fit: BoxFit.cover,
+            errorBuilder: (_, _, _) => name,
+          ),
+          _ => name,
+        };
+        final body = !message.hasAttachment
             ? null
             : mime.startsWith('image/')
-            ? ClipRRect(
-                borderRadius: BorderRadius.circular(12),
-                child: Image.file(
-                  File(attachment),
-                  width: 220,
-                  height: 180,
-                  fit: BoxFit.cover,
-                  errorBuilder: (_, _, _) =>
-                      Text(message.attachmentName ?? strings.attachmentError),
-                ),
-              )
+            ? ClipRRect(borderRadius: BorderRadius.circular(12), child: picture)
             : Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -522,6 +519,39 @@ class _ChatThreadState extends State<ChatThread> {
       },
     );
   }
+}
+
+/// A sealed picture, decoded at the size it is shown.
+class _SealedPicture extends StatefulWidget {
+  const _SealedPicture({super.key, required this.load, required this.fallback});
+
+  final Future<Uint8List> Function() load;
+  final Widget fallback;
+
+  @override
+  State<_SealedPicture> createState() => _SealedPictureState();
+}
+
+class _SealedPictureState extends State<_SealedPicture> {
+  late final Future<Uint8List> _bytes = widget.load();
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder(
+    future: _bytes,
+    builder: (context, snapshot) {
+      if (snapshot.hasError) return widget.fallback;
+      final bytes = snapshot.data;
+      if (bytes == null) return const SizedBox(width: 220, height: 180);
+      return Image.memory(
+        bytes,
+        width: 220,
+        height: 180,
+        fit: BoxFit.cover,
+        cacheWidth: (220 * MediaQuery.devicePixelRatioOf(context)).ceil(),
+        errorBuilder: (_, _, _) => widget.fallback,
+      );
+    },
+  );
 }
 
 class _LocalAttachmentAction extends StatelessWidget {

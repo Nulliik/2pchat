@@ -18,6 +18,7 @@ class ChatMessage {
     required this.id,
     required this.body,
     required this.time,
+    this.attachmentMeta,
     this.attachmentPath,
     this.attachmentName,
     this.attachmentMimeType,
@@ -27,15 +28,26 @@ class ChatMessage {
   final int id;
   final String body;
   final DateTime time;
+
+  /// The engine's metadata of the sealed copy, with its key.
+  final String? attachmentMeta;
+
+  /// A clear copy that an earlier version kept; sealed once the engine runs.
   final String? attachmentPath;
   final String? attachmentName;
   final String? attachmentMimeType;
   final int? attachmentSize;
 
-  bool get hasAttachment => attachmentPath != null;
+  bool get hasAttachment =>
+      attachmentMeta != null ||
+      attachmentPath != null ||
+      attachmentName != null;
 }
 
 typedef MessagePage = ({List<ChatMessage> messages, bool hasMore});
+
+/// An attachment still kept in the clear by an earlier version.
+typedef LegacyAttachment = ({int messageId, String path, String name});
 
 abstract interface class ChatStore {
   Future<List<Conversation>> listConversations();
@@ -45,10 +57,16 @@ abstract interface class ChatStore {
   Future<ChatMessage> appendAttachment(
     int conversationId, {
     required String body,
-    required String attachmentPath,
+    required String attachmentMeta,
     required String attachmentName,
     required String attachmentMimeType,
     required int attachmentSize,
   });
+
+  /// Attachments that are still clear copies.
+  Future<List<LegacyAttachment>> legacyAttachments();
+
+  /// Records the sealed copy of a clear one, or with null that it is gone.
+  Future<void> sealAttachment(int messageId, String? meta);
   Future<void> close();
 }

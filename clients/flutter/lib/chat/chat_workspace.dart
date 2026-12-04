@@ -28,6 +28,7 @@ import 'chat_sidebar.dart';
 import 'chat_store.dart';
 import 'chat_thread.dart';
 import 'chat_view_model.dart';
+import 'local_files.dart';
 import 'conversation_preferences.dart';
 
 class ChatWorkspace extends StatefulWidget {
@@ -83,6 +84,10 @@ class ChatWorkspace extends StatefulWidget {
 
 class _ChatWorkspaceState extends State<ChatWorkspace> {
   late final ChatViewModel _model;
+  late final LocalFileStore? _files = switch (widget.hub) {
+    final hub? => EngineLocalFiles(hub.engine),
+    null => null,
+  };
   late final ConversationPreferences _preferences;
   late final AppLifecycleListener _lifecycle;
   String? _activePeer;
@@ -117,7 +122,14 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
       },
     );
     unawaited(_preferences.load());
-    unawaited(_model.loadConversations());
+    unawaited(
+      _model.loadConversations().then((_) async {
+        // Clear copies of an earlier version, sealed now that the engine runs.
+        if (_files case final files? when mounted) {
+          await _model.sealLegacyAttachments(files);
+        }
+      }),
+    );
     if (widget.hubFailed) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
@@ -413,6 +425,7 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
                                   conversation: active,
                                   model: _model,
                                   preferences: _preferences,
+                                  files: _files,
                                   onBack: onBack,
                                 ),
                         ),

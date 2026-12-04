@@ -52,11 +52,17 @@ class _FailOnceStore implements ChatStore {
   Future<ChatMessage> appendAttachment(
     int conversationId, {
     required String body,
-    required String attachmentPath,
+    required String attachmentMeta,
     required String attachmentName,
     required String attachmentMimeType,
     required int attachmentSize,
   }) => throw UnsupportedError('Attachments are not used by this test');
+
+  @override
+  Future<List<LegacyAttachment>> legacyAttachments() async => const [];
+
+  @override
+  Future<void> sealAttachment(int messageId, String? meta) async {}
 
   @override
   Future<Conversation> createConversation(String title) =>
