@@ -7,42 +7,61 @@ import '../media/voice_composer.dart';
 
 class _AttachmentAction extends StatelessWidget {
   const _AttachmentAction({
-    required this.width,
     required this.icon,
     required this.label,
     required this.onTap,
   });
-  final double width;
+
   final IconData icon;
   final String label;
   final VoidCallback? onTap;
+
   @override
-  Widget build(BuildContext context) => SizedBox(
-    width: width,
-    child: InkWell(
-      onTap: onTap == null
-          ? null
-          : () {
-              Navigator.pop(context);
-              onTap!();
-            },
-      borderRadius: BorderRadius.circular(16),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 12),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            CircleAvatar(radius: 28, child: Icon(icon)),
-            const SizedBox(height: 8),
-            Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
-          ],
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Semantics(
+      button: true,
+      enabled: onTap != null,
+      label: label,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(14),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 1, horizontal: 2),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 52,
+                height: 52,
+                decoration: BoxDecoration(
+                  color: colors.primaryContainer.withValues(alpha: 0.36),
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: colors.primary.withValues(alpha: 0.28),
+                  ),
+                ),
+                child: Icon(icon, color: colors.primary, size: 27),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.labelLarge
+                    ?.copyWith(fontWeight: FontWeight.w600),
+              ),
+            ],
+          ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }
 
-class ContactComposer extends StatelessWidget {
+class ContactComposer extends StatefulWidget {
   const ContactComposer({
     super.key,
     required this.draft,
@@ -55,7 +74,6 @@ class ContactComposer extends StatelessWidget {
     required this.onVoiceShort,
     this.onSticker,
     this.onAttach,
-    this.onCamera,
     this.onGallery,
     this.onVideo,
     this.onFile,
@@ -72,7 +90,6 @@ class ContactComposer extends StatelessWidget {
   final VoidCallback onVoiceShort;
   final VoidCallback? onSticker;
   final VoidCallback? onAttach;
-  final VoidCallback? onCamera;
   final VoidCallback? onGallery;
   final VoidCallback? onVideo;
   final VoidCallback? onFile;
@@ -80,152 +97,178 @@ class ContactComposer extends StatelessWidget {
   /// Shown in groups.
   final VoidCallback? onPoll;
 
-  Future<void> _showAttachmentOptions(
-    BuildContext context,
-    AppLocalizations strings,
-  ) async {
-    await showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      builder: (context) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 8, 12, 20),
-          child: Wrap(
-            alignment: WrapAlignment.spaceAround,
-            runSpacing: 8,
+  @override
+  State<ContactComposer> createState() => _ContactComposerState();
+}
+
+class _ContactComposerState extends State<ContactComposer> {
+  bool _attachmentsOpen = false;
+
+  void _toggleAttachments() =>
+      setState(() => _attachmentsOpen = !_attachmentsOpen);
+
+  void _chooseAttachment(VoidCallback? action) {
+    setState(() => _attachmentsOpen = false);
+    action?.call();
+  }
+
+  Widget _attachmentPanel(BuildContext context, AppLocalizations strings) {
+    final actions = [
+      (
+        Icons.photo_library_outlined,
+        strings.attachmentGallery,
+        widget.onGallery ?? widget.onAttach,
+      ),
+      (
+        Icons.videocam_outlined,
+        strings.video,
+        widget.onVideo ?? widget.onAttach,
+      ),
+      (
+        Icons.emoji_emotions_outlined,
+        strings.attachmentGif,
+        widget.onGallery ?? widget.onAttach,
+      ),
+      (
+        Icons.insert_drive_file_outlined,
+        strings.attachmentFile,
+        widget.onFile ?? widget.onAttach,
+      ),
+      if (widget.onPoll != null)
+        (Icons.poll_outlined, strings.groupPoll, widget.onPoll),
+    ];
+    return AnimatedCrossFade(
+      duration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : const Duration(milliseconds: 180),
+      crossFadeState: _attachmentsOpen
+          ? CrossFadeState.showFirst
+          : CrossFadeState.showSecond,
+      firstChild: Padding(
+        key: const ValueKey('attachment-panel'),
+        padding: const EdgeInsets.fromLTRB(8, 4, 8, 2),
+        child: SizedBox(
+          height: 82,
+          child: Row(
             children: [
-              _AttachmentAction(
-                width: 76,
-                icon: Icons.photo_library_outlined,
-                label: strings.attachmentGallery,
-                onTap: onGallery ?? onAttach,
-              ),
-              if (onCamera != null)
-                _AttachmentAction(
-                  width: 76,
-                  icon: Icons.photo_camera_outlined,
-                  label: strings.attachmentCamera,
-                  onTap: onCamera,
-                ),
-              _AttachmentAction(
-                width: 76,
-                icon: Icons.videocam_outlined,
-                label: strings.video,
-                onTap: onVideo ?? onAttach,
-              ),
-              _AttachmentAction(
-                width: 76,
-                icon: Icons.gif_box_outlined,
-                label: strings.attachmentGif,
-                onTap: onGallery ?? onAttach,
-              ),
-              _AttachmentAction(
-                width: 76,
-                icon: Icons.insert_drive_file_outlined,
-                label: strings.attachmentFile,
-                onTap: onFile ?? onAttach,
-              ),
-              if (onPoll != null)
-                _AttachmentAction(
-                  width: 76,
-                  icon: Icons.poll_outlined,
-                  label: strings.groupPoll,
-                  onTap: onPoll,
+              for (final (icon, label, onTap) in actions)
+                Expanded(
+                  child: _AttachmentAction(
+                    icon: icon,
+                    label: label,
+                    onTap: onTap == null
+                        ? null
+                        : () => _chooseAttachment(onTap),
+                  ),
                 ),
             ],
           ),
         ),
       ),
+      secondChild: const SizedBox(key: ValueKey('attachment-panel-closed')),
     );
   }
 
   @override
   Widget build(BuildContext context) {
     final strings = AppLocalizations.of(context);
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-      child: ListenableBuilder(
-        listenable: Listenable.merge([voice, draft]),
-        builder: (context, _) {
-          final idle = voice.phase == VoicePhase.idle;
-          final hasText = draft.text.trim().isNotEmpty;
-          return Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              if (!idle)
-                Expanded(
-                  child: VoicePanel(composer: voice, onError: onVoiceError),
-                )
-              else ...[
-                ComposerSlot(
-                  child: IconButton(
-                    key: const ValueKey('contact-attach'),
-                    tooltip: strings.attachFile,
-                    onPressed: onAttach == null
-                        ? null
-                        : () => _showAttachmentOptions(context, strings),
-                    icon: const Icon(Icons.attach_file_rounded),
-                  ),
-                ),
-                const SizedBox(width: 2),
-                Expanded(
-                  child: CallbackShortcuts(
-                    bindings: {
-                      const SingleActivator(
-                        LogicalKeyboardKey.enter,
-                        control: true,
-                      ): onSend,
-                    },
-                    child: TextField(
-                      key: const ValueKey('contact-draft'),
-                      controller: draft,
-                      focusNode: focus,
-                      onChanged: onChanged,
-                      minLines: 1,
-                      maxLines: 4,
-                      maxLength: 4000,
-                      textAlignVertical: TextAlignVertical.center,
-                      textCapitalization: TextCapitalization.sentences,
-                      decoration: composerDecoration(
-                        context,
-                        strings.messageHint,
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _attachmentPanel(context, strings),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+          child: ListenableBuilder(
+            listenable: Listenable.merge([widget.voice, widget.draft]),
+            builder: (context, _) {
+              final idle = widget.voice.phase == VoicePhase.idle;
+              final hasText = widget.draft.text.trim().isNotEmpty;
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  if (!idle)
+                    Expanded(
+                      child: VoicePanel(
+                        composer: widget.voice,
+                        onError: widget.onVoiceError,
+                      ),
+                    )
+                  else ...[
+                    ComposerSlot(
+                      child: IconButton(
+                        key: const ValueKey('contact-attach'),
+                        tooltip: strings.attachFile,
+                        onPressed: widget.onAttach == null
+                            ? null
+                            : _toggleAttachments,
+                        icon: Icon(
+                          _attachmentsOpen
+                              ? Icons.close_rounded
+                              : Icons.attach_file_rounded,
+                        ),
                       ),
                     ),
-                  ),
-                ),
-                const SizedBox(width: 4),
-                ComposerSlot(
-                  child: IconButton(
-                    key: const ValueKey('contact-sticker'),
-                    tooltip: strings.stickers,
-                    onPressed: onSticker,
-                    icon: const Icon(Icons.emoji_emotions_outlined),
-                  ),
-                ),
-                ComposerSlot(
-                  child: editing || hasText
-                      ? IconButton.filled(
-                          key: const ValueKey('contact-send'),
-                          style: IconButton.styleFrom(
-                            minimumSize: const Size.square(44),
-                            maximumSize: const Size.square(44),
+                    const SizedBox(width: 2),
+                    Expanded(
+                      child: CallbackShortcuts(
+                        bindings: {
+                          const SingleActivator(
+                            LogicalKeyboardKey.enter,
+                            control: true,
+                          ): widget.onSend,
+                        },
+                        child: TextField(
+                          key: const ValueKey('contact-draft'),
+                          controller: widget.draft,
+                          focusNode: widget.focus,
+                          onChanged: widget.onChanged,
+                          minLines: 1,
+                          maxLines: 4,
+                          maxLength: 4000,
+                          textAlignVertical: TextAlignVertical.center,
+                          textCapitalization: TextCapitalization.sentences,
+                          decoration: composerDecoration(
+                            context,
+                            strings.messageHint,
                           ),
-                          onPressed: hasText ? onSend : null,
-                          tooltip: strings.peerSend,
-                          icon: const Icon(Icons.arrow_upward_rounded),
-                        )
-                      : VoiceButton(
-                          composer: voice,
-                          onSend: voice.send,
-                          onError: onVoiceError,
-                          onShort: onVoiceShort,
                         ),
-                ),
-              ],
-            ],
-          );
-        },
-      ),
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    ComposerSlot(
+                      child: IconButton(
+                        key: const ValueKey('contact-sticker'),
+                        tooltip: strings.stickers,
+                        onPressed: widget.onSticker,
+                        icon: const Icon(Icons.emoji_emotions_outlined),
+                      ),
+                    ),
+                    ComposerSlot(
+                      child: widget.editing || hasText
+                          ? IconButton.filled(
+                              key: const ValueKey('contact-send'),
+                              style: IconButton.styleFrom(
+                                minimumSize: const Size.square(44),
+                                maximumSize: const Size.square(44),
+                              ),
+                              onPressed: hasText ? widget.onSend : null,
+                              tooltip: strings.peerSend,
+                              icon: const Icon(Icons.arrow_upward_rounded),
+                            )
+                          : VoiceButton(
+                              composer: widget.voice,
+                              onSend: widget.voice.send,
+                              onError: widget.onVoiceError,
+                              onShort: widget.onVoiceShort,
+                            ),
+                    ),
+                  ],
+                ],
+              );
+            },
+          ),
+        ),
+      ],
     );
   }
 }

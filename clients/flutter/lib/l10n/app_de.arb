@@ -512,5 +512,8 @@
   "pairShowAdvanced": "Weitere Suchoptionen anzeigen",
   "pairHideAdvanced": "Weitere Suchoptionen ausblenden",
   "profileCropTitle": "Profilbild zuschneiden",
-  "profileCropDone": "Fertig"
+  "profileCropDone": "Fertig",
+  "notificationShowText": "Nachrichtentext anzeigen",
+  "notificationQuickReply": "Schnellantwort erlauben",
+  "notificationReply": "Antworten"
 }

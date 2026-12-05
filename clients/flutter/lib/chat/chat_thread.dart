@@ -45,6 +45,7 @@ class _ChatThreadState extends State<ChatThread> {
   final _scroll = ScrollController();
   bool _saving = false;
   bool _showStickers = false;
+  bool _showAttachments = false;
   String get _draftKey =>
       ConversationPreferences.localKey(widget.conversation.id);
 
@@ -153,40 +154,45 @@ class _ChatThreadState extends State<ChatThread> {
     }
   }
 
-  Future<void> _showLocalAttachments(BuildContext context) async {
+  Widget _localAttachmentPanel(BuildContext context) {
     final strings = AppLocalizations.of(context);
-    await showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      builder: (context) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Wrap(
-            alignment: WrapAlignment.spaceAround,
+    final actions = [
+      (Icons.photo_library_outlined, strings.attachmentGallery, 'image/*'),
+      (Icons.videocam_outlined, strings.video, 'video/*'),
+      (Icons.emoji_emotions_outlined, strings.attachmentGif, 'image/*'),
+      (Icons.insert_drive_file_outlined, strings.attachmentFile, '*/*'),
+    ];
+    return AnimatedCrossFade(
+      duration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : const Duration(milliseconds: 180),
+      crossFadeState: _showAttachments
+          ? CrossFadeState.showFirst
+          : CrossFadeState.showSecond,
+      firstChild: Padding(
+        key: const ValueKey('local-attachment-panel'),
+        padding: const EdgeInsets.fromLTRB(8, 4, 8, 2),
+        child: SizedBox(
+          height: 82,
+          child: Row(
             children: [
-              _LocalAttachmentAction(
-                icon: Icons.photo_library_outlined,
-                label: strings.attachmentGallery,
-                onTap: () => _attach(mimeType: 'image/*'),
-              ),
-              _LocalAttachmentAction(
-                icon: Icons.videocam_outlined,
-                label: strings.video,
-                onTap: () => _attach(mimeType: 'video/*'),
-              ),
-              _LocalAttachmentAction(
-                icon: Icons.gif_box_outlined,
-                label: strings.attachmentGif,
-                onTap: () => _attach(mimeType: 'image/*'),
-              ),
-              _LocalAttachmentAction(
-                icon: Icons.insert_drive_file_outlined,
-                label: strings.attachmentFile,
-                onTap: _attach,
-              ),
+              for (final (icon, label, mimeType) in actions)
+                Expanded(
+                  child: _LocalAttachmentAction(
+                    icon: icon,
+                    label: label,
+                    onTap: () {
+                      setState(() => _showAttachments = false);
+                      _attach(mimeType: mimeType);
+                    },
+                  ),
+                ),
             ],
           ),
         ),
+      ),
+      secondChild: const SizedBox(
+        key: ValueKey('local-attachment-panel-closed'),
       ),
     );
   }
@@ -246,39 +252,42 @@ class _ChatThreadState extends State<ChatThread> {
     final isReady = !model.loadingMessages && !model.messagesFailed;
     return Column(
       children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-          child: Row(
-            children: [
-              if (widget.onBack != null)
-                BackButton(
-                  key: const ValueKey('back-to-chats'),
-                  onPressed: widget.onBack,
-                ),
-              ChatAvatar(conversation: widget.conversation),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      widget.conversation.title ?? strings.savedMessages,
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
+        Material(
+          color: colors.surface,
+          child: Padding(
+            padding: const EdgeInsetsDirectional.fromSTEB(12, 8, 16, 8),
+            child: Row(
+              children: [
+                if (widget.onBack != null)
+                  BackButton(
+                    key: const ValueKey('back-to-chats'),
+                    onPressed: widget.onBack,
+                  ),
+                ChatAvatar(conversation: widget.conversation),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        widget.conversation.title ?? strings.savedMessages,
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                       ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    Text(
-                      strings.localOnly,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: colors.onSurfaceVariant,
+                      Text(
+                        strings.localOnly,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colors.onSurfaceVariant,
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
         const Divider(height: 1),
@@ -309,93 +318,113 @@ class _ChatThreadState extends State<ChatThread> {
             ),
           ),
         if (isReady)
-          Container(
-            decoration: BoxDecoration(
-              border: Border(top: BorderSide(color: colors.outlineVariant)),
-            ),
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            child: Center(
-              heightFactor: 1,
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 720),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    ComposerSlot(
-                      child: IconButton(
-                        tooltip: strings.attachFile,
-                        onPressed: _saving
-                            ? null
-                            : () => _showLocalAttachments(context),
-                        icon: const Icon(Icons.attach_file_rounded),
-                      ),
-                    ),
-                    Expanded(
-                      child: CallbackShortcuts(
-                        bindings: {
-                          const SingleActivator(
-                            LogicalKeyboardKey.enter,
-                            control: true,
-                          ): _save,
-                        },
-                        child: TextField(
-                          key: const ValueKey('message-input'),
-                          controller: _draft,
-                          onChanged: (text) =>
-                              widget.preferences?.updateDraft(_draftKey, text),
-                          minLines: 1,
-                          maxLines: 4,
-                          maxLength: 4000,
-                          readOnly: _saving,
-                          textAlignVertical: TextAlignVertical.center,
-                          textCapitalization: TextCapitalization.sentences,
-                          decoration: composerDecoration(
-                            context,
-                            strings.messageHint,
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 4),
-                    ComposerSlot(
-                      child: IconButton(
-                        tooltip: strings.stickers,
-                        onPressed: _saving
-                            ? null
-                            : () => setState(
-                                () => _showStickers = !_showStickers,
-                              ),
-                        icon: const Icon(Icons.emoji_emotions_outlined),
-                      ),
-                    ),
-                    ComposerSlot(
-                      child: ValueListenableBuilder<TextEditingValue>(
-                        valueListenable: _draft,
-                        builder: (context, draft, _) => IconButton.filled(
-                          key: const ValueKey('save-message'),
-                          tooltip: strings.saveMessage,
-                          onPressed: !_saving && draft.text.trim().isNotEmpty
-                              ? _save
-                              : null,
-                          icon: _saving
-                              ? const SizedBox.square(
-                                  dimension: 18,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
+          Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _localAttachmentPanel(context),
+              Container(
+                decoration: BoxDecoration(
+                  border: Border(top: BorderSide(color: colors.outlineVariant)),
+                ),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 12,
+                ),
+                child: Center(
+                  heightFactor: 1,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 720),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        ComposerSlot(
+                          child: IconButton(
+                            tooltip: strings.attachFile,
+                            onPressed: _saving
+                                ? null
+                                : () => setState(
+                                    () => _showAttachments = !_showAttachments,
                                   ),
-                                )
-                              : const Icon(Icons.arrow_upward_rounded),
-                          style: const ButtonStyle(
-                            minimumSize: WidgetStatePropertyAll(Size(44, 44)),
-                            maximumSize: WidgetStatePropertyAll(Size(44, 44)),
+                            icon: Icon(
+                              _showAttachments
+                                  ? Icons.close_rounded
+                                  : Icons.attach_file_rounded,
+                            ),
                           ),
                         ),
-                      ),
+                        Expanded(
+                          child: CallbackShortcuts(
+                            bindings: {
+                              const SingleActivator(
+                                LogicalKeyboardKey.enter,
+                                control: true,
+                              ): _save,
+                            },
+                            child: TextField(
+                              key: const ValueKey('message-input'),
+                              controller: _draft,
+                              onChanged: (text) => widget.preferences
+                                  ?.updateDraft(_draftKey, text),
+                              minLines: 1,
+                              maxLines: 4,
+                              maxLength: 4000,
+                              readOnly: _saving,
+                              textAlignVertical: TextAlignVertical.center,
+                              textCapitalization: TextCapitalization.sentences,
+                              decoration: composerDecoration(
+                                context,
+                                strings.messageHint,
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 4),
+                        ComposerSlot(
+                          child: IconButton(
+                            tooltip: strings.stickers,
+                            onPressed: _saving
+                                ? null
+                                : () => setState(
+                                    () => _showStickers = !_showStickers,
+                                  ),
+                            icon: const Icon(Icons.emoji_emotions_outlined),
+                          ),
+                        ),
+                        ComposerSlot(
+                          child: ValueListenableBuilder<TextEditingValue>(
+                            valueListenable: _draft,
+                            builder: (context, draft, _) => IconButton.filled(
+                              key: const ValueKey('save-message'),
+                              tooltip: strings.saveMessage,
+                              onPressed:
+                                  !_saving && draft.text.trim().isNotEmpty
+                                  ? _save
+                                  : null,
+                              icon: _saving
+                                  ? const SizedBox.square(
+                                      dimension: 18,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                      ),
+                                    )
+                                  : const Icon(Icons.arrow_upward_rounded),
+                              style: const ButtonStyle(
+                                minimumSize: WidgetStatePropertyAll(
+                                  Size(44, 44),
+                                ),
+                                maximumSize: WidgetStatePropertyAll(
+                                  Size(44, 44),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
-                  ],
+                  ),
                 ),
               ),
-            ),
+            ],
           ),
       ],
     );
@@ -566,27 +595,47 @@ class _LocalAttachmentAction extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => SizedBox(
-    width: 82,
-    child: InkWell(
-      onTap: () {
-        Navigator.pop(context);
-        onTap();
-      },
-      borderRadius: BorderRadius.circular(16),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 12),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            CircleAvatar(radius: 28, child: Icon(icon)),
-            const SizedBox(height: 8),
-            Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
-          ],
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Semantics(
+      button: true,
+      label: label,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(14),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 1, horizontal: 2),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 52,
+                height: 52,
+                decoration: BoxDecoration(
+                  color: colors.primaryContainer.withValues(alpha: 0.36),
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: colors.primary.withValues(alpha: 0.28),
+                  ),
+                ),
+                child: Icon(icon, color: colors.primary, size: 27),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.labelLarge
+                    ?.copyWith(fontWeight: FontWeight.w600),
+              ),
+            ],
+          ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 class ChatAvatar extends StatelessWidget {

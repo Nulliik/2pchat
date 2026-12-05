@@ -512,5 +512,8 @@
   "pairShowAdvanced": "Mostrar opções avançadas",
   "pairHideAdvanced": "Ocultar opções avançadas",
   "profileCropTitle": "Cortar foto do perfil",
-  "profileCropDone": "Concluir"
+  "profileCropDone": "Concluir",
+  "notificationShowText": "Mostrar o texto da mensagem",
+  "notificationQuickReply": "Permitir resposta rápida",
+  "notificationReply": "Responder"
 }

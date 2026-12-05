@@ -38,18 +38,19 @@ class ConversationRow extends StatelessWidget {
     final colors = theme.colorScheme;
     final time = activity?.toLocal();
     return Padding(
-      padding: const EdgeInsets.only(bottom: 4),
+      padding: const EdgeInsets.only(bottom: 2),
       child: GestureDetector(
         onSecondaryTapUp: onActions == null
             ? null
             : (event) => onActions!(context, event.globalPosition),
         child: ListTile(
-          contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+          contentPadding: const EdgeInsets.symmetric(horizontal: 10),
+          minVerticalPadding: 8,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(16),
           ),
           selected: selected,
-          selectedTileColor: colors.primaryContainer,
+          selectedTileColor: colors.primaryContainer.withValues(alpha: 0.72),
           leading: avatar,
           title: Row(
             children: [
@@ -58,7 +59,9 @@ class ConversationRow extends StatelessWidget {
                   title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontWeight: FontWeight.w600),
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ),
               if (pinned) ...[

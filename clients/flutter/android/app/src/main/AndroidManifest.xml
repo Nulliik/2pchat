@@ -39,6 +39,9 @@
         <receiver
             android:name=".UpdateStatusReceiver"
             android:exported="false" />
+        <receiver
+            android:name=".NotificationReplyReceiver"
+            android:exported="false" />
         <service
             android:name=".EngineKeeperService"
             android:exported="false"

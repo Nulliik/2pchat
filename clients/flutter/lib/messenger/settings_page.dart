@@ -264,7 +264,7 @@ class _SettingsPageState extends State<SettingsPage> {
                     clipBehavior: Clip.antiAlias,
                     child: Column(
                       children: [
-                        if (widget.notifications case final notifications?)
+                        if (widget.notifications case final notifications?) ...[
                           SwitchListTile(
                             key: const ValueKey('settings-notifications'),
                             secondary: const _SettingsIcon(
@@ -281,6 +281,29 @@ class _SettingsPageState extends State<SettingsPage> {
                                 : (value) =>
                                       _setNotifications(notifications, value),
                           ),
+                          if (notifications.enabled) ...[
+                            SwitchListTile(
+                              key: const ValueKey('settings-notification-text'),
+                              title: Text(strings.notificationShowText),
+                              value: notifications.showMessageText,
+                              onChanged: (value) async {
+                                await notifications.setShowMessageText(value);
+                                if (mounted) setState(() {});
+                              },
+                            ),
+                            SwitchListTile(
+                              key: const ValueKey(
+                                'settings-notification-reply',
+                              ),
+                              title: Text(strings.notificationQuickReply),
+                              value: notifications.quickReply,
+                              onChanged: (value) async {
+                                await notifications.setQuickReply(value);
+                                if (mounted) setState(() {});
+                              },
+                            ),
+                          ],
+                        ],
                         if (_background case final background?)
                           SwitchListTile(
                             key: const ValueKey('settings-background'),

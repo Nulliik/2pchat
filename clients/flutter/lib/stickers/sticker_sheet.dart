@@ -30,10 +30,8 @@ Future<StickerChoice?> chooseSticker(BuildContext context, MessengerHub hub) =>
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      builder: (_) => FractionallySizedBox(
-        heightFactor: .7,
-        child: StickerSheet(hub: hub),
-      ),
+      builder: (_) =>
+          FractionallySizedBox(heightFactor: .7, child: StickerSheet(hub: hub)),
     );
 
 /// The picture of a sticker of a pack.
@@ -76,6 +74,8 @@ class _StickerSheetState extends State<StickerSheet> {
   /// A built-in pack's name, or the key of a pack.
   String _open = builtinPackTitles.keys.first;
   bool _busy = false;
+  int _batchTotal = 0;
+  int _batchDone = 0;
 
   Future<void> _run(Future<void> Function() action) async {
     final strings = AppLocalizations.of(context);
@@ -113,7 +113,10 @@ class _StickerSheetState extends State<StickerSheet> {
     );
     if (title == null) return;
     final key = await widget.hub.createStickerPack(title);
-    if (mounted) setState(() => _open = key);
+    if (!mounted) return;
+    setState(() => _open = key);
+    final pack = _packs.pack(key);
+    if (pack != null) await _addPictures(pack);
   }
 
   Future<void> _import() async {
@@ -163,9 +166,64 @@ class _StickerSheetState extends State<StickerSheet> {
     await _packs.remove(pack.key);
   }
 
-  Future<void> _addPicture(StickerPack pack) async {
-    final source = await chooseFile();
-    if (source == null) return;
+  Future<void> _addPictures(StickerPack pack) async {
+    final sources = await chooseFiles(mimeType: 'image/*');
+    final supported = <ChosenFile>[];
+    for (final source in sources) {
+      if (_isStickerSource(source.name)) {
+        supported.add(source);
+      } else {
+        await source.discard();
+      }
+    }
+    if (supported.isEmpty) return;
+    if (!mounted) {
+      for (final source in supported) {
+        await source.discard();
+      }
+      return;
+    }
+    setState(() {
+      _batchTotal = supported.length;
+      _batchDone = 0;
+    });
+    try {
+      for (final source in supported) {
+        if (!mounted) {
+          await source.discard();
+          continue;
+        }
+        await _addPicture(pack, source);
+        if (mounted) setState(() => _batchDone++);
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _batchTotal = 0;
+          _batchDone = 0;
+        });
+      }
+    }
+  }
+
+  bool _isStickerSource(String name) {
+    if (isVideoName(name)) return true;
+    final extension = name.contains('.')
+        ? name.substring(name.lastIndexOf('.')).toLowerCase()
+        : '';
+    return const {
+      '.png',
+      '.jpg',
+      '.jpeg',
+      '.webp',
+      '.gif',
+      '.bmp',
+      '.heic',
+      '.heif',
+    }.contains(extension);
+  }
+
+  Future<void> _addPicture(StickerPack pack, ChosenFile source) async {
     if (!mounted) {
       await source.discard();
       return;
@@ -237,7 +295,13 @@ class _StickerSheetState extends State<StickerSheet> {
                   child: CircularProgressIndicator(strokeWidth: 3),
                 ),
                 const SizedBox(width: 16),
-                Expanded(child: Text(strings.stickerMaking)),
+                Expanded(
+                  child: Text(
+                    _batchTotal > 1
+                        ? '${strings.stickerMaking} ($_batchDone/$_batchTotal)'
+                        : strings.stickerMaking,
+                  ),
+                ),
               ],
             ),
           ),
@@ -259,12 +323,9 @@ class _StickerSheetState extends State<StickerSheet> {
   }
 
   Future<String?> _askEmoji([String initial = '🙂']) async => mounted
-      ? askText(
-          context,
-          title: AppLocalizations.of(context).sticker,
-          label: AppLocalizations.of(context).stickerEmoji,
-          initial: initial,
-          max: 8,
+      ? showDialog<String>(
+          context: context,
+          builder: (_) => _AskEmoji(initial: initial),
         )
       : null;
 
@@ -288,7 +349,11 @@ class _StickerSheetState extends State<StickerSheet> {
           actions: [
             button('left', Icons.arrow_back_rounded, strings.moveEarlier),
             button('right', Icons.arrow_forward_rounded, strings.moveLater),
-            button('emoji', Icons.emoji_emotions_outlined, strings.stickerEmoji),
+            button(
+              'emoji',
+              Icons.emoji_emotions_outlined,
+              strings.stickerEmoji,
+            ),
             if (still)
               button('cut', Icons.auto_fix_high_rounded, strings.cutout),
             button(
@@ -410,7 +475,9 @@ class _StickerSheetState extends State<StickerSheet> {
                     IconButton(
                       key: const ValueKey('pack-add'),
                       tooltip: strings.stickerFromPicture,
-                      onPressed: _busy ? null : () => _run(() => _addPicture(pack)),
+                      onPressed: _busy
+                          ? null
+                          : () => _run(() => _addPictures(pack)),
                       icon: const Icon(Icons.add_photo_alternate_outlined),
                     ),
                     IconButton(
@@ -432,9 +499,34 @@ class _StickerSheetState extends State<StickerSheet> {
                   ? Center(
                       child: Padding(
                         padding: const EdgeInsets.all(24),
-                        child: Text(
-                          strings.stickerPackEmpty,
-                          textAlign: TextAlign.center,
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.add_photo_alternate_outlined,
+                              size: 40,
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .onSurfaceVariant,
+                            ),
+                            const SizedBox(height: 12),
+                            Text(
+                              strings.stickerPackEmpty,
+                              textAlign: TextAlign.center,
+                              style: Theme.of(context).textTheme.bodyLarge,
+                            ),
+                            const SizedBox(height: 16),
+                            FilledButton.icon(
+                              key: const ValueKey('pack-add-first'),
+                              onPressed: _busy
+                                  ? null
+                                  : () => _run(() => _addPictures(pack)),
+                              icon: const Icon(
+                                Icons.add_photo_alternate_outlined,
+                              ),
+                              label: Text(strings.stickerFromPicture),
+                            ),
+                          ],
                         ),
                       ),
                     )
@@ -449,11 +541,10 @@ class _StickerSheetState extends State<StickerSheet> {
                             child: InkWell(
                               key: ValueKey('sticker-${sticker.id}'),
                               borderRadius: BorderRadius.circular(16),
-                              onTap: () => Navigator.pop<StickerChoice>(context, (
-                                pack: null,
-                                sticker: null,
-                                builtin: sticker,
-                              )),
+                              onTap: () => Navigator.pop<StickerChoice>(
+                                context,
+                                (pack: null, sticker: null, builtin: sticker),
+                              ),
                               child: CustomPaint(
                                 painter: _BuiltinPainter(sticker),
                               ),
@@ -662,6 +753,84 @@ class _AskText extends StatefulWidget {
 
   @override
   State<_AskText> createState() => _AskTextState();
+}
+
+class _AskEmoji extends StatefulWidget {
+  const _AskEmoji({required this.initial});
+
+  final String initial;
+
+  @override
+  State<_AskEmoji> createState() => _AskEmojiState();
+}
+
+class _AskEmojiState extends State<_AskEmoji> {
+  static const _common = ['🙂', '😀', '😂', '❤️', '👍', '👎', '🎉', '🔥'];
+  late final _text = TextEditingController(text: widget.initial);
+
+  void _submit() {
+    final emoji = _text.text.trim();
+    if (emoji.isNotEmpty) Navigator.pop(context, emoji);
+  }
+
+  @override
+  void dispose() {
+    _text.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: Text(AppLocalizations.of(context).sticker),
+    content: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        TextField(
+          key: const ValueKey('ask-emoji'),
+          controller: _text,
+          autofocus: true,
+          maxLength: 8,
+          decoration: InputDecoration(
+            labelText: AppLocalizations.of(context).stickerEmoji,
+          ),
+          onSubmitted: (_) => _submit(),
+        ),
+        const SizedBox(height: 8),
+        Wrap(
+          alignment: WrapAlignment.center,
+          spacing: 4,
+          runSpacing: 4,
+          children: [
+            for (final emoji in _common)
+              Semantics(
+                button: true,
+                label: emoji,
+                child: IconButton(
+                  key: ValueKey('emoji-$emoji'),
+                  tooltip: emoji,
+                  onPressed: () {
+                    _text.text = emoji;
+                    _submit();
+                  },
+                  icon: Text(emoji, style: const TextStyle(fontSize: 24)),
+                ),
+              ),
+          ],
+        ),
+      ],
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: Text(AppLocalizations.of(context).cancel),
+      ),
+      FilledButton(
+        key: const ValueKey('ask-emoji-ok'),
+        onPressed: _submit,
+        child: Text(MaterialLocalizations.of(context).okButtonLabel),
+      ),
+    ],
+  );
 }
 
 class _AskTextState extends State<_AskText> {

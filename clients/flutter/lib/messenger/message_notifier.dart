@@ -13,6 +13,11 @@ class MessageNotifier {
   MessageNotifier._(this._hub, this.settings) {
     _hub.onIncoming = _onIncoming;
     _hub.groups.onIncoming = (_) => _notify();
+    settings.replyHandler = (peer, text) async {
+      if (_hub.thread(peer) == null) return false;
+      await _hub.send(peer, text);
+      return true;
+    };
     _lifecycle = AppLifecycleListener(onStateChange: _onState);
   }
 
@@ -34,21 +39,39 @@ class MessageNotifier {
   }
 
   void _onIncoming(String peer) {
-    if (!_hub.isMuted(peer)) _notify();
+    if (_hub.isMuted(peer)) return;
+    final thread = _hub.thread(peer);
+    _notify(
+      peer: peer,
+      title: thread?.title ?? '2PChat',
+      message: thread?.last?.text ?? '',
+    );
   }
 
-  void _notify() {
+  void _notify({
+    String peer = '',
+    String title = '2PChat',
+    String message = '',
+  }) {
     if (inForeground(WidgetsBinding.instance.lifecycleState)) return;
     final locale = basicLocaleListResolution(
       WidgetsBinding.instance.platformDispatcher.locales,
       AppLocalizations.supportedLocales,
     );
-    unawaited(settings.show(lookupAppLocalizations(locale).notificationBody));
+    unawaited(
+      settings.show(
+        genericMessage: lookupAppLocalizations(locale).notificationBody,
+        peer: peer,
+        title: title,
+        message: message,
+      ),
+    );
   }
 
   void close() {
     _hub.onIncoming = null;
     _hub.groups.onIncoming = null;
+    settings.close();
     _lifecycle.dispose();
   }
 }

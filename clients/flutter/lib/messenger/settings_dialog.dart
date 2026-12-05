@@ -117,7 +117,7 @@ class _SettingsDialogState extends State<SettingsDialog> {
               trailing: const Icon(Icons.chevron_right_rounded),
               onTap: open,
             ),
-          if (widget.notifications case final notifications?)
+          if (widget.notifications case final notifications?) ...[
             SwitchListTile(
               key: const ValueKey('settings-notifications'),
               contentPadding: EdgeInsets.zero,
@@ -130,6 +130,29 @@ class _SettingsDialogState extends State<SettingsDialog> {
                   ? null
                   : (value) => _setNotifications(notifications, value),
             ),
+            if (notifications.enabled) ...[
+              SwitchListTile(
+                key: const ValueKey('settings-notification-text'),
+                contentPadding: EdgeInsets.zero,
+                value: notifications.showMessageText,
+                title: Text(strings.notificationShowText),
+                onChanged: (value) async {
+                  await notifications.setShowMessageText(value);
+                  if (mounted) setState(() {});
+                },
+              ),
+              SwitchListTile(
+                key: const ValueKey('settings-notification-reply'),
+                contentPadding: EdgeInsets.zero,
+                value: notifications.quickReply,
+                title: Text(strings.notificationQuickReply),
+                onChanged: (value) async {
+                  await notifications.setQuickReply(value);
+                  if (mounted) setState(() {});
+                },
+              ),
+            ],
+          ],
           if (background != null)
             SwitchListTile(
               key: const ValueKey('settings-background'),

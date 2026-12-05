@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="notification_reply">Ответить</string>
     <string name="background_channel">Связь в фоне</string>
     <string name="background_title">2PChat на связи</string>
     <string name="background_text">Принимает сообщения от контактов. Отключается в настройках приложения.</string>

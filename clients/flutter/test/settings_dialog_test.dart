@@ -14,6 +14,7 @@ import 'package:twopchat_preview/update/update_service.dart';
 
 void main() {
   const channel = MethodChannel('2pchat/preview_notifications');
+  const replyChannel = MethodChannel('2pchat/notification_reply');
 
   for (final granted in [true, false]) {
     testWidgets('notification switch follows the system answer: $granted', (
@@ -22,6 +23,10 @@ void main() {
       tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
         channel,
         (call) async => call.method == 'enable' ? granted : null,
+      );
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        replyChannel,
+        (_) async => null,
       );
       final directory = Directory.systemTemp.createTempSync('2pchat-settings-');
       addTearDown(() => directory.deleteSync(recursive: true));
