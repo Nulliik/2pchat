@@ -8,20 +8,29 @@ import (
 	"time"
 )
 
+var testToken = []byte("0123456789abcdef")
+
 func TestYUDPValidation(t *testing.T) {
 	valid := udpFrame("[200::1]:6969", "tracker")
-	target, payload := parseYUDP(valid)
+	target, payload := parseYUDP(valid, testToken)
 	if target.String() != "[200::1]:6969" || string(payload) != "tracker" {
 		t.Fatalf("unexpected frame result: %s %q", target, payload)
 	}
+	wrong := append([]byte(nil), valid...)
+	wrong[4] ^= 1
+	ip := netip.MustParseAddr("200::1").As16()
+	plain := binary.BigEndian.AppendUint16(append([]byte("YUDP"), ip[:]...), 6969)
 	for _, malformed := range [][]byte{
-		valid[:22],
+		valid[:yudpHeader],
 		append([]byte("NOPE"), valid[4:]...),
+		// Another program on the device does not know the secret.
+		wrong,
+		append(plain, "tracker"...),
 		udpFrame("[2001:db8::1]:6969", "tracker"),
 		udpFrame("[200::1]:0", "tracker"),
 		udpFrame("[200::1]:6969", string(make([]byte, maxUDPPayload+1))),
 	} {
-		if destination, _ := parseYUDP(malformed); destination.IsValid() {
+		if destination, _ := parseYUDP(malformed, testToken); destination.IsValid() {
 			t.Errorf("accepted malformed or out-of-route datagram to %s", destination)
 		}
 	}
@@ -33,7 +42,7 @@ func TestUDPRelayReusesFlowAcrossDatagrams(t *testing.T) {
 	_ = tracker.SetDeadline(time.Now().Add(2 * time.Second))
 	finished := make(chan error, 1)
 	go func() {
-		finished <- serveUDPRelay(relay, func(target netip.AddrPort) (net.Conn, error) {
+		finished <- serveUDPRelay(relay, testToken, func(target netip.AddrPort) (net.Conn, error) {
 			if target.String() != "[200::1]:6969" {
 				t.Errorf("unexpected mesh destination: %s", target)
 			}
@@ -81,7 +90,7 @@ func listenUDP(t *testing.T) *net.UDPConn {
 func udpFrame(address, data string) []byte {
 	target := netip.MustParseAddrPort(address)
 	ip := target.Addr().As16()
-	frame := append([]byte("YUDP"), ip[:]...)
+	frame := append(append([]byte("YUDK"), testToken...), ip[:]...)
 	frame = binary.BigEndian.AppendUint16(frame, target.Port())
 	return append(frame, data...)
 }

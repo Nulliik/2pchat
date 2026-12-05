@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"crypto/ed25519"
+	"crypto/rand"
 	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
@@ -29,11 +30,12 @@ import (
 
 const packetMTU = 1280
 
+// routeInfo tells the application where the node is. The proxy and the relay
+// carry the secret of this run: "user:secret@host:port" and "token@host:port".
 type routeInfo struct {
 	Endpoint string `json:"endpoint"`
 	Proxy    string `json:"proxy"`
 	UDPRelay string `json:"udpRelay,omitempty"`
-	MeshPort int    `json:"meshPort"`
 }
 
 func main() {
@@ -162,10 +164,7 @@ func run(port uint16, peers []*url.URL, key ed25519.PrivateKey, stdin io.Reader)
 	if err != nil {
 		return err
 	}
-	peering, err := node.Listen(&url.URL{Scheme: "tcp", Host: "127.0.0.1:0"}, "")
-	if err != nil {
-		return err
-	}
+	// No listener for other nodes: on loopback any program could peer with it.
 	for _, peer := range peers {
 		if err := node.AddPeer(peer, ""); err != nil {
 			return err
@@ -190,12 +189,17 @@ func run(port uint16, peers []*url.URL, key ed25519.PrivateKey, stdin io.Reader)
 	if err != nil {
 		return err
 	}
+	token := make([]byte, tokenSize)
+	if _, err := rand.Read(token); err != nil {
+		return err
+	}
+	secret := hex.EncodeToString(token)
 	var udpRelay string
 	if udp, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)}); err == nil {
 		defer udp.Close()
-		udpRelay = udp.LocalAddr().String()
+		udpRelay = secret + "@" + udp.LocalAddr().String()
 		go func() {
-			_ = serveUDPRelay(udp, func(target netip.AddrPort) (net.Conn, error) {
+			_ = serveUDPRelay(udp, token, func(target netip.AddrPort) (net.Conn, error) {
 				return stack.DialUDPAddrPort(netip.AddrPortFrom(address, 0), target)
 			})
 		}()
@@ -208,7 +212,7 @@ func run(port uint16, peers []*url.URL, key ed25519.PrivateKey, stdin io.Reader)
 	}()
 	go func() { done <- readPackets(packets, device, port) }()
 	go func() { done <- writePackets(packets, device) }()
-	go func() { done <- serve(socks, func(conn net.Conn) { serveSocks(conn, stack) }) }()
+	go func() { done <- serve(socks, func(conn net.Conn) { serveSocks(conn, stack, secret) }) }()
 	go func() {
 		dialer := net.Dialer{Timeout: 3 * time.Second}
 		target := net.JoinHostPort("127.0.0.1", strconv.Itoa(int(port)))
@@ -219,8 +223,7 @@ func run(port uint16, peers []*url.URL, key ed25519.PrivateKey, stdin io.Reader)
 		})
 	}()
 	if err := json.NewEncoder(os.Stdout).Encode(routeInfo{
-		Endpoint: meshAddress.String(), Proxy: socks.Addr().String(), UDPRelay: udpRelay,
-		MeshPort: peering.Addr().(*net.TCPAddr).Port,
+		Endpoint: meshAddress.String(), Proxy: socksUser + ":" + secret + "@" + socks.Addr().String(), UDPRelay: udpRelay,
 	}); err != nil {
 		return err
 	}

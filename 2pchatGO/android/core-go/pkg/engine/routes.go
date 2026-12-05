@@ -14,6 +14,7 @@ import (
 
 	"twopchat/core/pkg/preview"
 	"twopchat/core/pkg/session"
+	"twopchat/core/pkg/transport"
 )
 
 const portsFile = "engine-ports.json"
@@ -309,6 +310,7 @@ func overMesh(conn net.Conn) bool {
 }
 
 func loopbackAddress(address string) bool {
+	address, _ = transport.SplitProxyAuth(address)
 	host, port, err := net.SplitHostPort(address)
 	if err != nil || host != "127.0.0.1" {
 		return false

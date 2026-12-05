@@ -50,6 +50,9 @@ type peer struct {
 	// Of this session; see identity.go.
 	introduced bool
 	presented  bool              // the peer has the introduction
+	// answered: this session's first addresses from the peer were answered
+	// with these, as the peer may have dropped them while it was a request.
+	answered bool
 	claimed    ed25519.PublicKey // named by the peer
 	proven     bool              // claimed also signed the handshake
 
@@ -439,6 +442,7 @@ func (e *Engine) adopt(s *session.Session, route Route, initiator bool, endpoint
 	p.personal = p.contact || e.pairingLocked(fingerprint) || !e.members[fingerprint] && !p.request
 	request := p.request
 	p.introduced, p.presented, p.claimed, p.proven = false, false, nil, false
+	p.answered = false
 	p.kotlin, p.profileFrames, p.forwardFrames, p.wallpaperFrames, p.verifyFrames = false, 0, 0, 0, 0
 	p.upgradeAt = time.Now().Add(upgradeFirst)
 	p.retryAt(time.Time{})

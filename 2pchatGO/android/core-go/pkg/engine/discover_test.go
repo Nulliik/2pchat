@@ -293,6 +293,10 @@ func TestAcceptedSearcherIsReachable(t *testing.T) {
 	if err := b.SetLocalEndpoints([]string{testLAN}); err != nil {
 		t.Fatal(err)
 	}
+	// As in the application, where each side has an address of its own.
+	if err := a.SetLocalEndpoints([]string{otherLAN}); err != nil {
+		t.Fatal(err)
+	}
 	if err := a.SetDiscoverable(Direct, "anna", []string{tracker}, "", ""); err != nil {
 		t.Fatal(err)
 	}
@@ -311,6 +315,11 @@ func TestAcceptedSearcherIsReachable(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.expect(t, "request", request(b.Fingerprint, "open"))
+	// The searcher's addresses come now, while it is a request, which takes none.
+	time.Sleep(300 * time.Millisecond)
+	if got := a.known(b.Fingerprint); slices.Contains(got, testLAN) {
+		t.Fatalf("a request's addresses were kept: %v", got)
+	}
 	// Accepting it.
 	if err := a.AllowPairing(b.Fingerprint); err != nil {
 		t.Fatal(err)

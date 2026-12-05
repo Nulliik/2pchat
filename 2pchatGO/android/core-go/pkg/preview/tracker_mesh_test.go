@@ -1,8 +1,10 @@
 package preview
 
 import (
+	"bytes"
 	"context"
 	"encoding/binary"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"net"
@@ -36,7 +38,7 @@ func TestMeshUDPTrackerUsesYUDPAndReadsIPv6Peers(t *testing.T) {
 	defer loopback.Close()
 	_ = loopback.SetDeadline(time.Now().Add(2 * time.Second))
 	result := make(chan error, 1)
-	go func() { result <- emulateUDPTrackerRelay(loopback, first.Port) }()
+	go func() { result <- emulateUDPTrackerRelay(loopback, first.Port, nil) }()
 	peers, err := first.FindTrackers([]string{"udp://[200::1]:6969/announce"}, "contact", "fixture", "",
 		TrackerProxies{UDP: loopback.LocalAddr().String()}, 1)
 	if err != nil || peers.Responded != 1 || len(peers.Peers) != 1 || peers.Peers[0] != "[200::2]:41300" {
@@ -47,7 +49,38 @@ func TestMeshUDPTrackerUsesYUDPAndReadsIPv6Peers(t *testing.T) {
 	}
 }
 
-func emulateUDPTrackerRelay(local *net.UDPConn, port int) error {
+// The relay of the application asks for its secret in each datagram.
+func TestMeshUDPTrackerSendsTheRelaySecret(t *testing.T) {
+	first, _ := pairedPreview(t, Mesh)
+	loopback, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer loopback.Close()
+	_ = loopback.SetDeadline(time.Now().Add(2 * time.Second))
+	token := []byte("0123456789abcdef")
+	result := make(chan error, 1)
+	go func() { result <- emulateUDPTrackerRelay(loopback, first.Port, token) }()
+	relay := hex.EncodeToString(token) + "@" + loopback.LocalAddr().String()
+	peers, err := first.FindTrackers([]string{"udp://[200::1]:6969/announce"}, "contact", "fixture", "",
+		TrackerProxies{UDP: relay}, 1)
+	if err != nil || peers.Responded != 1 || len(peers.Peers) != 1 {
+		t.Fatalf("unexpected tracker result: %+v (%v)", peers, err)
+	}
+	if err := <-result; err != nil {
+		t.Fatal(err)
+	}
+	// A malformed secret is never sent in the clear instead.
+	if _, err := parseTracker(Mesh, "udp://[200::1]:6969/announce", TrackerProxies{UDP: "zz@" + loopback.LocalAddr().String()}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := first.FindTrackers([]string{"udp://[200::1]:6969/announce"}, "contact", "fixture", "",
+		TrackerProxies{UDP: "zz@" + loopback.LocalAddr().String()}, 2); err == nil {
+		t.Fatal("a malformed relay secret was accepted")
+	}
+}
+
+func emulateUDPTrackerRelay(local *net.UDPConn, port int, token []byte) error {
 	var packet [256]byte
 	expected := netip.MustParseAddrPort("[200::1]:6969")
 	var client netip.AddrPort
@@ -56,11 +89,16 @@ func emulateUDPTrackerRelay(local *net.UDPConn, port int) error {
 		if err != nil {
 			return err
 		}
-		if n != 22+length || string(packet[:4]) != "YUDP" ||
-			netip.AddrPortFrom(netip.AddrFrom16([16]byte(packet[4:20])), binary.BigEndian.Uint16(packet[20:22])) != expected {
+		magic, header := "YUDP", 4
+		if token != nil {
+			magic, header = "YUDK", 4+len(token)
+		}
+		if n != header+18+length || string(packet[:4]) != magic || !bytes.Equal(packet[4:header], token) ||
+			netip.AddrPortFrom(netip.AddrFrom16([16]byte(packet[header:header+16])),
+				binary.BigEndian.Uint16(packet[header+16:header+18])) != expected {
 			return errors.New("invalid UDP relay envelope")
 		}
-		query := packet[22:n]
+		query := packet[header+18 : n]
 		action := binary.BigEndian.Uint32(query[8:12])
 		response := binary.BigEndian.AppendUint32(nil, action)
 		response = append(response, query[12:16]...)

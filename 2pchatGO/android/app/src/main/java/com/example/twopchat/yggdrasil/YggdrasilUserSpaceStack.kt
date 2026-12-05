@@ -87,6 +87,11 @@ internal class YggdrasilUserSpaceStack(
     private val tracePackets: Boolean = false,
     private val udpRelayPort: Int = socksPort + 1,
     private val lifecycleLog: (String) -> Unit = {},
+    /**
+     * When set, the SOCKS proxy asks for user "2pchat" and this password (RFC 1929):
+     * other apps reach loopback ports too and must not use this node's address.
+     */
+    private val socksSecret: String? = null,
 ) {
     private val running = AtomicBoolean(false)
     private var socksServer: ServerSocket? = null
@@ -309,6 +314,19 @@ internal class YggdrasilUserSpaceStack(
         }
     }
 
+    /** Reads a user/password request (RFC 1929) and checks it in constant time. */
+    private fun socksLogin(input: InputStream, secret: String): Boolean {
+        if (input.read() != 0x01) return false
+        val userSize = input.read()
+        if (userSize !in 0..255) return false
+        val user = ByteArray(userSize).also { input.readFully(it) }
+        val passwordSize = input.read()
+        if (passwordSize !in 0..255) return false
+        val password = ByteArray(passwordSize).also { input.readFully(it) }
+        return java.security.MessageDigest.isEqual(user, "2pchat".toByteArray(Charsets.US_ASCII)) and
+            java.security.MessageDigest.isEqual(password, secret.toByteArray(Charsets.US_ASCII))
+    }
+
     private fun handleSocksClient(client: Socket) {
         var session: StreamSession? = null
         var sessionKey: String? = null
@@ -331,9 +349,26 @@ internal class YggdrasilUserSpaceStack(
             val methods = ByteArray(nMethods)
             input.readFully(methods)
 
-            // Reply: No Auth Required (0x05, 0x00)
-            output.write(byteArrayOf(0x05, 0x00))
-            output.flush()
+            val secret = socksSecret
+            if (secret == null) {
+                // Reply: No Auth Required (0x05, 0x00)
+                output.write(byteArrayOf(0x05, 0x00))
+                output.flush()
+            } else if (0x02.toByte() !in methods) {
+                output.write(byteArrayOf(0x05, 0xff.toByte()))
+                client.close()
+                return
+            } else {
+                output.write(byteArrayOf(0x05, 0x02))
+                output.flush()
+                if (!socksLogin(input, secret)) {
+                    output.write(byteArrayOf(0x01, 0x01))
+                    client.close()
+                    return
+                }
+                output.write(byteArrayOf(0x01, 0x00))
+                output.flush()
+            }
 
             // 2. Read SOCKS5 Request
             val req = ByteArray(4)

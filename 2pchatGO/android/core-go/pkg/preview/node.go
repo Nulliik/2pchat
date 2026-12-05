@@ -279,6 +279,7 @@ func routeDialer(route Route, endpoint, localProxy string) (*transport.AdaptiveD
 }
 
 func isLoopbackProxy(address string) bool {
+	address, _ = transport.SplitProxyAuth(address)
 	host, port, err := net.SplitHostPort(address)
 	return err == nil && host == "127.0.0.1" && validPort(port)
 }

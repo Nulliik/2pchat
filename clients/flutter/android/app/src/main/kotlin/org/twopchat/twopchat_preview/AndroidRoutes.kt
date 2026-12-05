@@ -227,9 +227,14 @@ private class MeshRoute(
 ) : RunningRoute {
     private val mesh = Yggdrasil()
     private val socksPort = localPort()
-    private val peeringPort = localPort()
+
+    // Other apps reach loopback ports too: the proxy asks for the secret of this run.
+    private val socksSecret = ByteArray(16).also(java.security.SecureRandom()::nextBytes)
+        .joinToString("") { "%02x".format(it) }
     private val stack =
-        if (vpn) null else YggdrasilUserSpaceStack(GomobileMeshTransport(mesh), socksPort, port, udpRelayPort = 0)
+        if (vpn) null else YggdrasilUserSpaceStack(
+            GomobileMeshTransport(mesh), socksPort, port, udpRelayPort = 0, socksSecret = socksSecret,
+        )
     private var tunnel: MeshTunnel? = null
     private var system: SystemMeshProxy? = null
 
@@ -246,7 +251,8 @@ private class MeshRoute(
         }
         val config = JSONObject(String(Mobile.generateConfigJSON(), Charsets.UTF_8))
             .put("Peers", peers)
-            .put("Listen", JSONArray().put("tcp://127.0.0.1:$peeringPort"))
+            // No listener for other nodes: on loopback any app could peer with this one.
+            .put("Listen", JSONArray())
             .put("AdminListen", "none")
             .put("IfName", "none")
             .put("NodeInfoPrivacy", true)
@@ -291,10 +297,9 @@ private class MeshRoute(
         }
         put("ready", true)
         put("endpoint", "[${mesh.addressString}]:$port")
-        put("proxy", "127.0.0.1:${system?.socksPort ?: socksPort}")
-        put("meshPort", peeringPort)
+        put("proxy", system?.socksAddress ?: "2pchat:$socksSecret@127.0.0.1:$socksPort")
         links()?.let { put("links", it) }
-        (system?.relayPort ?: stack?.boundUdpPort)?.let { put("udpRelay", "127.0.0.1:$it") }
+        system?.relayAddress?.let { put("udpRelay", it) }
     }
 
     /** To how many nodes this one is connected. */

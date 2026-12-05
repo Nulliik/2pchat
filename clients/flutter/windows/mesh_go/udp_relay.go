@@ -1,6 +1,7 @@
 package main
 
 import (
+	"crypto/subtle"
 	"encoding/binary"
 	"net"
 	"net/netip"
@@ -8,8 +9,11 @@ import (
 	"time"
 )
 
+// A datagram is "YUDK", the secret of this run, the tracker's address and port,
+// then the payload: other programs reach loopback ports too.
 const (
-	yudpHeader    = 22
+	tokenSize     = 16
+	yudpHeader    = 4 + tokenSize + 18
 	maxUDPPayload = packetMTU - 40 - 8
 	maxUDPFlows   = 32
 	udpLifetime   = 8 * time.Second
@@ -22,7 +26,7 @@ type udpFlow struct {
 
 // The local client keeps the same mesh-side UDP source port for BEP 15
 // connect and announce. Each socket receives only from its own tracker.
-func serveUDPRelay(local *net.UDPConn, dial func(netip.AddrPort) (net.Conn, error)) error {
+func serveUDPRelay(local *net.UDPConn, token []byte, dial func(netip.AddrPort) (net.Conn, error)) error {
 	flows := make(map[udpFlow]net.Conn)
 	var mu sync.Mutex
 	defer func() {
@@ -38,7 +42,7 @@ func serveUDPRelay(local *net.UDPConn, dial func(netip.AddrPort) (net.Conn, erro
 		if err != nil {
 			return err
 		}
-		tracker, payload := parseYUDP(datagram[:n])
+		tracker, payload := parseYUDP(datagram[:n], token)
 		if !tracker.IsValid() || !client.Addr().IsLoopback() {
 			continue
 		}
@@ -69,12 +73,14 @@ func serveUDPRelay(local *net.UDPConn, dial func(netip.AddrPort) (net.Conn, erro
 	}
 }
 
-func parseYUDP(packet []byte) (netip.AddrPort, []byte) {
-	if len(packet) <= yudpHeader || len(packet) > yudpHeader+maxUDPPayload || string(packet[:4]) != "YUDP" {
+func parseYUDP(packet, token []byte) (netip.AddrPort, []byte) {
+	if len(packet) <= yudpHeader || len(packet) > yudpHeader+maxUDPPayload || string(packet[:4]) != "YUDK" ||
+		len(token) != tokenSize || subtle.ConstantTimeCompare(packet[4:4+tokenSize], token) != 1 {
 		return netip.AddrPort{}, nil
 	}
-	ip := netip.AddrFrom16([16]byte(packet[4:20]))
-	port := binary.BigEndian.Uint16(packet[20:yudpHeader])
+	at := 4 + tokenSize
+	ip := netip.AddrFrom16([16]byte(packet[at : at+16]))
+	port := binary.BigEndian.Uint16(packet[at+16 : yudpHeader])
 	if port == 0 || !meshRange.Contains(ip) {
 		return netip.AddrPort{}, nil
 	}

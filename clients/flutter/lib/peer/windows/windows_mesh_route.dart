@@ -83,8 +83,11 @@ class WindowsMeshRoute implements RouteHandle {
       final endpoint = data['endpoint'] as String;
       final proxy = data['proxy'] as String;
       final udpRelay = data['udpRelay'] as String? ?? '';
-      final loopback = RegExp(r'^127\.0\.0\.1:([0-9]{1,5})$');
-      final meshPort = data['meshPort'] as int;
+      // Both carry the secret of this run: other programs reach loopback too.
+      final secretProxy = RegExp(
+        r'^2pchat:[0-9a-f]{32}@127\.0\.0\.1:([0-9]{1,5})$',
+      );
+      final secretRelay = RegExp(r'^[0-9a-f]{32}@127\.0\.0\.1:([0-9]{1,5})$');
       final match = RegExp(r'^\[([0-9a-fA-F:]+)\]:([0-9]+)$')
           .firstMatch(endpoint);
       final address = match == null
@@ -94,10 +97,8 @@ class WindowsMeshRoute implements RouteHandle {
           address.type != InternetAddressType.IPv6 ||
           address.rawAddress.first & 0xfe != 2 ||
           match![2] != '$port' ||
-          !loopback.hasMatch(proxy) ||
-          (udpRelay.isNotEmpty && !loopback.hasMatch(udpRelay)) ||
-          meshPort < 1 ||
-          meshPort > 65535) {
+          !secretProxy.hasMatch(proxy) ||
+          (udpRelay.isNotEmpty && !secretRelay.hasMatch(udpRelay))) {
         throw const PeerFailure('meshProcess');
       }
       return WindowsMeshRoute._(
@@ -107,7 +108,6 @@ class WindowsMeshRoute implements RouteHandle {
           endpoint: endpoint,
           proxy: proxy,
           udpRelay: udpRelay,
-          meshPort: meshPort,
         ),
         lines,
       );

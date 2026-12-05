@@ -9,6 +9,8 @@ import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
+import java.security.MessageDigest
+import java.security.SecureRandom
 import java.util.concurrent.Semaphore
 import kotlin.concurrent.thread
 
@@ -24,8 +26,17 @@ internal class SystemMeshProxy(private val address: InetAddress, private val por
     private var closed = false
     private val socks = keep(ServerSocket(0, 16, loopback))
     private val relay = keep(DatagramSocket(0, loopback))
-    val socksPort get() = socks.localPort
-    val relayPort get() = relay.localPort
+
+    // Other apps reach loopback ports too: the proxy and the relay ask for the
+    // secret of this run, so that none of them uses the user's mesh address.
+    private val token = ByteArray(TOKEN).also(SecureRandom()::nextBytes)
+    private val secret = token.joinToString("") { "%02x".format(it) }
+
+    /** "2pchat:secret@127.0.0.1:port", as the engine gives it. */
+    val socksAddress get() = "$USER:$secret@127.0.0.1:${socks.localPort}"
+
+    /** "secret@127.0.0.1:port". */
+    val relayAddress get() = "$secret@127.0.0.1:${relay.localPort}"
 
     init {
         try {
@@ -109,11 +120,21 @@ internal class SystemMeshProxy(private val address: InetAddress, private val por
         val output = client.getOutputStream()
         if (input.readUnsignedByte() != 5) return
         val methods = ByteArray(input.readUnsignedByte()).also(input::readFully)
-        if (0.toByte() !in methods) {
+        if (2.toByte() !in methods) {
             output.write(byteArrayOf(5, -1))
             return
         }
-        output.write(byteArrayOf(5, 0))
+        output.write(byteArrayOf(5, 2))
+        if (input.readUnsignedByte() != 1) return
+        val user = ByteArray(input.readUnsignedByte()).also(input::readFully)
+        val password = ByteArray(input.readUnsignedByte()).also(input::readFully)
+        if (!(MessageDigest.isEqual(user, USER.toByteArray(Charsets.US_ASCII)) and
+                MessageDigest.isEqual(password, secret.toByteArray(Charsets.US_ASCII)))
+        ) {
+            output.write(byteArrayOf(1, 1))
+            return
+        }
+        output.write(byteArrayOf(1, 0))
         val request = ByteArray(4).also(input::readFully)
         if (request[0].toInt() != 5 || request[1].toInt() != 1 || request[3].toInt() != 4) {
             reply(client, 8)
@@ -164,7 +185,7 @@ internal class SystemMeshProxy(private val address: InetAddress, private val por
 
     private data class Flow(val client: InetSocketAddress, val target: InetSocketAddress)
 
-    /** The engine's datagrams begin with "YUDP", the address and the port of the tracker. */
+    /** The engine's datagrams begin with "YUDK", the secret, the address and the port of the tracker. */
     private fun serveUdp() {
         val flows = mutableMapOf<Flow, DatagramSocket>()
         val packet = DatagramPacket(ByteArray(65535), 65535)
@@ -173,14 +194,16 @@ internal class SystemMeshProxy(private val address: InetAddress, private val por
             relay.receive(packet)
             val data = packet.data
             val client = packet.socketAddress as InetSocketAddress
+            val at = 4 + TOKEN
             if (packet.length <= HEADER || packet.length > HEADER + MAX_PAYLOAD || !client.address.isLoopbackAddress ||
-                String(data, 0, 4, Charsets.US_ASCII) != "YUDP" || data[4].toInt() and 0xfe != 2
+                String(data, 0, 4, Charsets.US_ASCII) != "YUDK" ||
+                !MessageDigest.isEqual(data.copyOfRange(4, at), token) || data[at].toInt() and 0xfe != 2
             ) {
                 continue
             }
-            val to = (data[20].toInt() and 0xff shl 8) or (data[21].toInt() and 0xff)
+            val to = (data[at + 16].toInt() and 0xff shl 8) or (data[at + 17].toInt() and 0xff)
             if (to == 0) continue
-            val target = InetSocketAddress(InetAddress.getByAddress(data.copyOfRange(4, 20)), to)
+            val target = InetSocketAddress(InetAddress.getByAddress(data.copyOfRange(at, at + 16)), to)
             runCatching {
                 val flow = Flow(client, target)
                 val socket = synchronized(flows) {
@@ -225,7 +248,9 @@ internal class SystemMeshProxy(private val address: InetAddress, private val por
     private companion object {
         const val MAX_CONNECTIONS = 128 // three threads each
         const val MAX_FLOWS = 32
-        const val HEADER = 22
+        const val TOKEN = 16
+        const val USER = "2pchat"
+        const val HEADER = 4 + TOKEN + 18
         const val MAX_PAYLOAD = 1280 - 48
     }
 }

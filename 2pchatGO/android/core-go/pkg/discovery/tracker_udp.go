@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/binary"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"net"
@@ -86,8 +87,28 @@ type UDPTrackerClient struct {
 	yggRelay   string
 }
 
-// SetYggdrasilUDPRelay configures the local user-space Yggdrasil UDP relay.
+// SetYggdrasilUDPRelay configures the local user-space Yggdrasil UDP relay:
+// "127.0.0.1:port", or "token@127.0.0.1:port" for one that asks for a secret
+// (hex, RelayTokenSize bytes) in each datagram, as other programs on the device
+// reach loopback ports too.
 func (c *UDPTrackerClient) SetYggdrasilUDPRelay(addr string) { c.yggRelay = addr }
+
+// RelayTokenSize is the size of a relay's secret.
+const RelayTokenSize = 16
+
+// splitRelay separates the secret from a relay address; no token for one
+// without, and an error for a malformed one.
+func splitRelay(relay string) (address string, token []byte, err error) {
+	at := strings.LastIndexByte(relay, '@')
+	if at < 0 {
+		return relay, nil, nil
+	}
+	token, err = hex.DecodeString(relay[:at])
+	if err != nil || len(token) != RelayTokenSize {
+		return "", nil, errors.New("invalid UDP relay secret")
+	}
+	return relay[at+1:], token, nil
+}
 
 // SetTorEnabled updates whether Tor proxy is enabled.
 func (c *UDPTrackerClient) SetTorEnabled(enabled bool) { c.torEnabled = enabled }
@@ -134,7 +155,11 @@ func (c *UDPTrackerClient) Announce(
 		relay = ""
 	}
 	dialAddr := rAddr
+	var token []byte
 	if relay != "" {
+		if relay, token, err = splitRelay(relay); err != nil {
+			return nil, err
+		}
 		dialAddr, err = net.ResolveUDPAddr("udp4", relay)
 		if err != nil {
 			return nil, fmt.Errorf("failed to resolve Yggdrasil UDP relay %s: %w", relay, err)
@@ -166,11 +191,17 @@ func (c *UDPTrackerClient) Announce(
 		if rAddr.Port < 0 || rAddr.Port > 65535 {
 			return 0, fmt.Errorf("relay port %d out of valid range [0, 65535]", rAddr.Port)
 		}
-		frame := make([]byte, 22+len(payload))
-		copy(frame[:4], []byte("YUDP"))
-		copy(frame[4:20], rAddr.IP.To16())
-		binary.BigEndian.PutUint16(frame[20:22], uint16(rAddr.Port)) //nolint:gosec // port range validated above
-		copy(frame[22:], payload)
+		// YUDK carries the relay's secret before the address; YUDP has none.
+		magic := "YUDP"
+		if token != nil {
+			magic = "YUDK"
+		}
+		frame := make([]byte, 0, 22+len(token)+len(payload))
+		frame = append(frame, magic...)
+		frame = append(frame, token...)
+		frame = append(frame, rAddr.IP.To16()...)
+		frame = binary.BigEndian.AppendUint16(frame, uint16(rAddr.Port)) //nolint:gosec // port range validated above
+		frame = append(frame, payload...)
 		return conn.Write(frame)
 	}
 	if _, err := writePacket(connectReq); err != nil {

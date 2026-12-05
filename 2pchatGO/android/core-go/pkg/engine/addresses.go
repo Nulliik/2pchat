@@ -178,6 +178,13 @@ func (e *Engine) applyUpdate(p *peer, s *session.Session, route Route, message m
 	merged = merged[:min(len(merged), maxEndpoints)]
 	changed := !slices.Equal(merged, p.endpoints)
 	p.endpoints = merged
+	// A peer that searched for this device told its addresses while it was a
+	// request here, which takes none; this device's first update after
+	// accepting it is answered once, so each side can dial the other later.
+	if !p.answered && p.personalLocked() {
+		p.answered = true
+		e.announceLocked(p, s, route)
+	}
 	e.mu.Unlock()
 	if changed {
 		e.bus.publish(Event{Kind: KindEndpoint, Peer: p.fingerprint, Route: route, Endpoints: slices.Clone(merged)})
