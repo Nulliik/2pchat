@@ -46,11 +46,15 @@ void main() {
 
     // Invitations and manual connecting are folded away.
     expect(find.byKey(const ValueKey('pair-peer')), findsNothing);
+    await tester.ensureVisible(find.byKey(const ValueKey('pair-manual')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('pair-manual')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('pair-peer')), findsOneWidget);
 
     // A wrong address is explained, not searched.
+    await tester.ensureVisible(search);
+    await tester.pumpAndSettle();
     await tester.enterText(search, 'anna');
     await tester.tap(find.byKey(const ValueKey('search-address-find')));
     await tester.pumpAndSettle();

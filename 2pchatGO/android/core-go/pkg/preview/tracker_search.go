@@ -40,11 +40,19 @@ func (n *Node) FindTrackers(urls []string, name, code, local string, proxies Tra
 // FindTrackers announces the finder's port under the legacy name and code
 // key on each tracker and returns candidate addresses for the route.
 func (n *Finder) FindTrackers(urls []string, name, code, local string, proxies TrackerProxies, id uint64) (TrackerResults, error) {
-	if len(name) > 256 || len(code) > 256 || len(urls) == 0 || len(urls) > maxTrackers {
+	if len(name) > 256 || len(code) > 256 {
 		return TrackerResults{}, ErrTracker
 	}
 	hash, err := discovery.DeriveRendezvousKey(name, code)
 	if err != nil {
+		return TrackerResults{}, ErrTracker
+	}
+	return n.FindTrackersKey(urls, hash, local, proxies, id)
+}
+
+// FindTrackersKey is FindTrackers under a key made elsewhere.
+func (n *Finder) FindTrackersKey(urls []string, hash [20]byte, local string, proxies TrackerProxies, id uint64) (TrackerResults, error) {
+	if len(urls) == 0 || len(urls) > maxTrackers {
 		return TrackerResults{}, ErrTracker
 	}
 	targets := make([]*trackerTarget, 0, len(urls))

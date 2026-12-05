@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"twopchat/core/pkg/discovery"
 	"twopchat/core/pkg/preview"
 	"twopchat/core/pkg/session"
 )
@@ -31,7 +32,6 @@ const KindRequest = "request"
 
 const (
 	searchCodeLength = 20
-	shortCodeLength  = 8
 	announceEvery    = 15 * time.Minute
 	maxRequests      = 8
 	maxRefused       = 1024
@@ -58,7 +58,8 @@ func (e *Engine) SearchCode() string {
 }
 
 // NormalizeSearchCode removes separators and capitals. It reports false for a
-// code that is not 8 to 20 hexadecimal digits.
+// code that is not the whole 20 hexadecimal digits: a shorter one could be
+// matched by a key made to match it.
 func NormalizeSearchCode(code string) (string, bool) {
 	var b strings.Builder
 	for _, r := range strings.ToLower(code) {
@@ -71,12 +72,12 @@ func NormalizeSearchCode(code string) (string, bool) {
 		}
 	}
 	c := b.String()
-	return c, len(c) >= shortCodeLength && len(c) <= searchCodeLength
+	return c, len(c) == searchCodeLength
 }
 
 // codeMatches reports whether fingerprint has the normalized code.
 func codeMatches(fingerprint, code string) bool {
-	return len(code) >= shortCodeLength && strings.HasPrefix(searchCode(fingerprint), code)
+	return len(code) == searchCodeLength && searchCode(fingerprint) == code
 }
 
 type announcer struct {
@@ -89,8 +90,8 @@ type addressSearch struct {
 	cancel context.CancelFunc
 }
 
-// SetDiscoverable announces this device on route's trackers under name and the
-// short code, now and every announceEvery, and lets strangers send requests
+// SetDiscoverable announces this device on route's trackers under the key of
+// name and the whole code, now and every announceEvery, and lets strangers send requests
 // over route. An empty name or no trackers stop it. local and udpRelay are as
 // for FindTrackers. Direct does not announce through the user's proxy: the
 // trackers would publish the address of the proxy.
@@ -117,9 +118,14 @@ func (e *Engine) SetDiscoverable(route Route, name string, trackers []string, lo
 			e.discover = map[Route]*announcer{}
 		}
 		e.discover[route] = next
+		key, err := discovery.DeriveAddressKey(name, searchCode(e.Fingerprint))
+		if err != nil {
+			cancel()
+			e.mu.Unlock()
+			return ErrSearch
+		}
 		e.wg.Add(1)
-		go e.announce(ctx, next, route, name, searchCode(e.Fingerprint)[:shortCodeLength],
-			append([]string(nil), trackers...), local, udpRelay)
+		go e.announce(ctx, next, route, key, append([]string(nil), trackers...), local, udpRelay)
 	}
 	if next == nil {
 		// Nobody may find this device any more, so open requests end too.
@@ -137,7 +143,7 @@ func (e *Engine) SetDiscoverable(route Route, name string, trackers []string, lo
 	return nil
 }
 
-func (e *Engine) announce(ctx context.Context, a *announcer, route Route, name, code string, trackers []string, local, udpRelay string) {
+func (e *Engine) announce(ctx context.Context, a *announcer, route Route, key [20]byte, trackers []string, local, udpRelay string) {
 	defer e.wg.Done()
 	defer close(a.done)
 	for {
@@ -151,7 +157,7 @@ func (e *Engine) announce(ctx context.Context, a *announcer, route Route, name, 
 		e.mu.Unlock()
 		if ready {
 			finder := preview.NewFinder(ctx, route, port, nil)
-			_, _ = finder.FindTrackers(trackers, name, code, local, preview.TrackerProxies{TCP: proxy, UDP: udpRelay}, 0)
+			_, _ = finder.FindTrackersKey(trackers, key, local, preview.TrackerProxies{TCP: proxy, UDP: udpRelay}, 0)
 			finder.Wait()
 		}
 		wait := announceEvery
@@ -235,6 +241,10 @@ func (e *Engine) FindAddress(route Route, trackers []string, name, code, local, 
 	if !ok || strings.TrimSpace(name) == "" {
 		return "", ErrCode
 	}
+	key, err := discovery.DeriveAddressKey(name, code)
+	if err != nil {
+		return "", ErrCode
+	}
 	if code == searchCode(e.Fingerprint)[:len(code)] {
 		return "", ErrPeer
 	}
@@ -242,7 +252,7 @@ func (e *Engine) FindAddress(route Route, trackers []string, name, code, local, 
 	if err != nil {
 		return "", err
 	}
-	found, err := finder.FindTrackers(trackers, name, code[:shortCodeLength], local,
+	found, err := finder.FindTrackersKey(trackers, key, local,
 		preview.TrackerProxies{TCP: proxy, UDP: udpRelay}, id)
 	if err != nil {
 		return "", err

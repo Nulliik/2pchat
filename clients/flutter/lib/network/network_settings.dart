@@ -140,6 +140,7 @@ class NetworkSettings extends ChangeNotifier {
   bool _mapping = false;
   // A new profile chooses in the introduction; an older one was never asked.
   bool _discoverable = true;
+  bool _discoverableDirect = false;
 
   /// Milliseconds to each checked node; null if it did not answer.
   final _delays = <String, int?>{};
@@ -197,6 +198,7 @@ class NetworkSettings extends ChangeNotifier {
       _vpn = value['vpn'] as bool? ?? false;
       _mapping = value['mapping'] as bool? ?? false;
       _discoverable = value['discoverable'] as bool? ?? false;
+      _discoverableDirect = value['discoverableDirect'] as bool? ?? false;
       _address = AddressPolicy.values.byName(
         value['address'] as String? ?? AddressPolicy.always.name,
       );
@@ -237,6 +239,7 @@ class NetworkSettings extends ChangeNotifier {
           'vpn': _vpn,
           'mapping': _mapping,
           'discoverable': _discoverable,
+          'discoverableDirect': _discoverableDirect,
           'delays': _delays,
         }),
       );
@@ -438,6 +441,16 @@ class NetworkSettings extends ChangeNotifier {
 
   Future<void> setDiscoverable(bool on) {
     _discoverable = on;
+    return _save();
+  }
+
+  /// Whether the address is also announced with this device's internet
+  /// address, which the trackers then publish. Without it the device is found
+  /// over Yggdrasil only.
+  bool get discoverableDirect => _discoverableDirect;
+
+  Future<void> setDiscoverableDirect(bool on) {
+    _discoverableDirect = on;
     return _save();
   }
 

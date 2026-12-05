@@ -30,18 +30,16 @@ func TestSearchCode(t *testing.T) {
 	if searchCode(fingerprint) != full {
 		t.Fatalf("code %s, want %s", searchCode(fingerprint), full)
 	}
-	// The Kotlin client: the first four bytes of SHA-256 over the fingerprint.
-	if full[:8] != hex.EncodeToString(sum[:4]) {
-		t.Fatal("the short code differs from that of the Kotlin client")
-	}
 	for _, c := range []struct {
 		in, out string
 		ok      bool
 	}{
 		{full[:8] + "-" + full[8:12] + "-" + full[12:16] + "-" + full[16:], full, true},
-		{"A1B2C3D4", "a1b2c3d4", true},
-		{" a1b2 c3d4 ", "a1b2c3d4", true},
-		{"a1b2c3d", "", false},
+		{strings.ToUpper(full), full, true},
+		{" " + full[:10] + " " + full[10:] + " ", full, true},
+		// Only the whole code: a shorter one could be matched by a key made to match.
+		{full[:8], "", false},
+		{full[:19], "", false},
 		{full + "0", "", false},
 		{"a1b2c3dg", "", false},
 		{"", "", false},
@@ -51,8 +49,8 @@ func TestSearchCode(t *testing.T) {
 			t.Errorf("NormalizeSearchCode(%q) = %q, %v", c.in, got, ok)
 		}
 	}
-	if !codeMatches(fingerprint, full[:8]) || !codeMatches(fingerprint, full) ||
-		codeMatches(fingerprint, full[:7]) || codeMatches(fingerprint, flipLast(full)) {
+	if !codeMatches(fingerprint, full) || codeMatches(fingerprint, full[:8]) ||
+		codeMatches(fingerprint, flipLast(full)) {
 		t.Fatal("codeMatches")
 	}
 }
@@ -103,7 +101,7 @@ func TestRequestPassesNothingUntilAccepted(t *testing.T) {
 	if err := a.SetDiscoverable(Direct, "alice", noTracker, "", ""); err != nil {
 		t.Fatal(err)
 	}
-	found, err := reachCode(stranger, a, searchCode(a.Fingerprint)[:8])
+	found, err := reachCode(stranger, a, searchCode(a.Fingerprint))
 	if err != nil || found != a.Fingerprint {
 		t.Fatalf("reach: %q, %v", found, err)
 	}
@@ -261,8 +259,12 @@ func TestFindAddressThroughTracker(t *testing.T) {
 	if err := a.SetDiscoverable(Direct, "Anna  Smith", []string{tracker}, "", ""); err != nil {
 		t.Fatal(err)
 	}
-	// Under the key of the Kotlin client: the name and the short code.
-	key, err := discovery.DeriveRendezvousKey("anna smith", searchCode(a.Fingerprint)[:8])
+	// Under the key of the whole code, never under that of the short one.
+	key, err := discovery.DeriveAddressKey("anna smith", searchCode(a.Fingerprint))
+	if err != nil {
+		t.Fatal(err)
+	}
+	short, err := discovery.DeriveRendezvousKey("anna smith", searchCode(a.Fingerprint)[:8])
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -272,6 +274,12 @@ func TestFindAddressThroughTracker(t *testing.T) {
 			t.Fatal("the device was not announced")
 		}
 		time.Sleep(20 * time.Millisecond)
+	}
+	if got := announced(short); len(got) != 0 {
+		t.Fatalf("announced under the short code: %v", got)
+	}
+	if _, err := b.FindAddress(Direct, []string{tracker}, "anna smith", searchCode(a.Fingerprint)[:8], "", "", 2); !errors.Is(err, ErrCode) {
+		t.Fatalf("a short code was searched: %v", err)
 	}
 	found, err := b.FindAddress(Direct, []string{tracker}, " anna SMITH ", strings.ToUpper(a.SearchCode()), "", "", 1)
 	if err != nil || found != a.Fingerprint {
@@ -300,7 +308,7 @@ func TestAcceptedSearcherIsReachable(t *testing.T) {
 	if err := a.SetDiscoverable(Direct, "anna", []string{tracker}, "", ""); err != nil {
 		t.Fatal(err)
 	}
-	key, err := discovery.DeriveRendezvousKey("anna", searchCode(a.Fingerprint)[:8])
+	key, err := discovery.DeriveAddressKey("anna", searchCode(a.Fingerprint))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -14,8 +14,8 @@ import '../chat/haptics.dart';
 /// A search address: a profile name and a code after the last '#'.
 typedef SearchAddress = ({String name, String code});
 
-/// Null unless [text] is name#code with a code of 8 to 20 hexadecimal digits;
-/// dashes, spaces and capitals in the code do not matter.
+/// Null unless [text] is name#code with the whole code of [fullSearchCode]
+/// hexadecimal digits; dashes, spaces and capitals in it do not matter.
 SearchAddress? parseSearchAddress(String text) {
   final value = text.trim();
   final at = value.lastIndexOf('#');
@@ -25,12 +25,14 @@ SearchAddress? parseSearchAddress(String text) {
       .substring(at + 1)
       .replaceAll(RegExp(r'[\s-]'), '')
       .toLowerCase();
-  if (name.isEmpty || !RegExp(r'^[0-9a-f]{8,20}$').hasMatch(code)) return null;
+  if (name.isEmpty || !RegExp('^[0-9a-f]{$fullSearchCode}\$').hasMatch(code)) {
+    return null;
+  }
   return (name: name, code: code);
 }
 
-/// The full code: shorter ones are those of the Kotlin client, which an
-/// impostor can match with a key of its own.
+/// The length of a code. A shorter one, as the Kotlin client showed, could be
+/// matched by a key made to match, and a tracker could try every one.
 const fullSearchCode = 20;
 
 /// This device's search address, whether it may be found, and a search for a
@@ -172,7 +174,6 @@ class _AddressSearchCardState extends State<AddressSearchCard> {
   Widget build(BuildContext context) {
     final strings = AppLocalizations.of(context);
     final theme = Theme.of(context);
-    final typed = parseSearchAddress(_address.text);
     return Card(
       margin: EdgeInsets.zero,
       child: Padding(
@@ -238,12 +239,6 @@ class _AddressSearchCardState extends State<AddressSearchCard> {
             if (_error case final error?) ...[
               const SizedBox(height: 8),
               Text(error, style: TextStyle(color: theme.colorScheme.error)),
-            ] else if (typed != null && typed.code.length < fullSearchCode) ...[
-              const SizedBox(height: 8),
-              Text(
-                strings.searchAddressShort,
-                style: theme.textTheme.bodySmall,
-              ),
             ],
           ],
         ),
@@ -321,6 +316,15 @@ class MyAddressCard extends StatelessWidget {
               value: hub.network.discoverable,
               onChanged: (on) => unawaited(hub.setDiscoverable(on)),
             ),
+            if (hub.network.discoverable)
+              SwitchListTile(
+                key: const ValueKey('discoverable-direct'),
+                contentPadding: EdgeInsets.zero,
+                title: Text(strings.discoverableDirectTitle),
+                subtitle: Text(strings.discoverableDirectHint),
+                value: hub.network.discoverableDirect,
+                onChanged: (on) => unawaited(hub.setDiscoverableDirect(on)),
+              ),
           ],
         ),
       ),

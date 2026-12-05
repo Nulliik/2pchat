@@ -455,6 +455,11 @@ class MessengerHub extends ChangeNotifier {
     await _applyDiscoverable();
   }
 
+  Future<void> setDiscoverableDirect(bool on) async {
+    await network.setDiscoverableDirect(on);
+    await _applyDiscoverable();
+  }
+
   /// Announces the search address on the trackers of every running route that
   /// may show this device: Direct only while its address may be known and not
   /// through the user's proxy, whose address the trackers would publish.
@@ -468,7 +473,10 @@ class MessengerHub extends ChangeNotifier {
           name.isNotEmpty &&
           (status?.ready ?? false) &&
           network.mode.allows(route) &&
-          (route != PeerRoute.direct || !hidesAddress && network.proxy.isEmpty);
+          (route != PeerRoute.direct ||
+              network.discoverableDirect &&
+                  !hidesAddress &&
+                  network.proxy.isEmpty);
       final trackers = on ? network.trackers(route) : const <String>[];
       final local = route == PeerRoute.direct ? '' : status?.endpoint ?? '';
       final relay = udpRelay(route);

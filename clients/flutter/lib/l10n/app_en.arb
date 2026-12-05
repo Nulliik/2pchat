@@ -849,7 +849,7 @@
   "searchAddressField": "Friend's address",
   "searchAddressFind": "Find",
   "searchAddressSearching": "Looking on trackers and connecting…",
-  "searchAddressInvalid": "Write the address as name#code. The code has 8 to 20 characters: digits and letters a to f.",
+  "searchAddressInvalid": "Write the address as name#code. The code has 20 characters: digits and letters a to f.",
   "searchAddressNotFound": "Nobody with this address answered. Your friend's app must be open, with \"Others can find me\" on and the same connection method running.",
   "searchAddressShort": "This code is short, so a forger could match it. Compare the fingerprints with your friend before you trust the contact.",
   "searchAddressRoute": "Search by address works over the direct connection and Yggdrasil.",
@@ -857,8 +857,8 @@
   "myAddress": "Your address",
   "myAddressNoName": "Set a profile name to get an address.",
   "discoverableTitle": "Others can find me by address",
-  "discoverableHint": "Your address and IP are announced on public BitTorrent trackers. Whoever finds you can send a request, and you decide whether to accept it.",
-  "discoverableNotNow": "Nobody can find you right now: start the direct connection or Yggdrasil, and allow your address to be shown.",
+  "discoverableHint": "Your address is announced on public BitTorrent trackers over Yggdrasil. Whoever finds it may send a request; you decide whether to accept it.",
+  "discoverableNotNow": "You cannot be found now: start Yggdrasil, or let your internet address be shown.",
   "contactRequestsTitle": "Contact requests",
   "contactRequestFrom": "Someone found your address",
   "contactRequestHint": "Compare this fingerprint with the one of the person you expect before you accept.",
@@ -899,5 +899,7 @@
   "presenceOnlineMesh": "Online · via Yggdrasil",
   "presenceOnlineTor": "Online · via Tor",
   "stickerMaking": "Making a sticker…",
-  "stickerAdded": "Sticker added"
+  "stickerAdded": "Sticker added",
+  "discoverableDirectTitle": "Also by my internet address",
+  "discoverableDirectHint": "Friends without Yggdrasil find you too, but the trackers' operators and everyone who knows your address see your IP."
 }
