@@ -1,3 +1,4 @@
+import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:material_ui/material_ui.dart';
 
 import 'haptics.dart';
@@ -107,133 +108,144 @@ class MessageBubble extends StatelessWidget {
           : AlignmentDirectional.centerStart,
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 520),
-        child: GestureDetector(
-          onLongPress: onActions == null
-              ? null
-              : () {
-                  Haptics.press();
-                  onActions!();
+        child: Semantics(
+          customSemanticsActions: onActions == null
+              ? const {}
+              : {
+                  CustomSemanticsAction(
+                    label: MaterialLocalizations.of(context).moreButtonTooltip,
+                  ): onActions!,
                 },
-          onSecondaryTap: onActions,
-          child: Container(
-            margin: EdgeInsetsDirectional.only(
-              bottom: groupStart || groupEnd ? 1 : 4,
-              start: outgoing ? 24 : 0,
-              end: outgoing ? 0 : 24,
-            ),
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            decoration: BoxDecoration(
-              color: plain || accented
-                  ? null
-                  : outgoing
-                  ? colors.primaryContainer
-                  : colors.surface,
-              gradient: accented
-                  ? LinearGradient(
-                      begin: AlignmentDirectional.topStart,
-                      end: AlignmentDirectional.bottomEnd,
-                      colors: [
-                        colors.primary,
-                        Color.alphaBlend(
-                          colors.primary.withValues(alpha: 0.94),
-                          colors.surface,
-                        ),
-                      ],
-                    )
-                  : null,
-              borderRadius: BorderRadiusDirectional.only(
-                topStart: Radius.circular(outgoing || !groupStart ? 18 : 6),
-                topEnd: Radius.circular(!outgoing || !groupStart ? 18 : 6),
-                bottomStart: Radius.circular(
-                  outgoing ? 18 : (groupEnd ? 6 : 2),
-                ),
-                bottomEnd: Radius.circular(outgoing ? (groupEnd ? 6 : 2) : 18),
+          child: GestureDetector(
+            onLongPress: onActions == null
+                ? null
+                : () {
+                    Haptics.press();
+                    onActions!();
+                  },
+            onSecondaryTap: onActions,
+            child: Container(
+              margin: EdgeInsetsDirectional.only(
+                bottom: groupStart || groupEnd ? 1 : 4,
+                start: outgoing ? 24 : 0,
+                end: outgoing ? 0 : 24,
               ),
-            ),
-            child: Column(
-              crossAxisAlignment: outgoing
-                  ? CrossAxisAlignment.end
-                  : CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (author case final author?) ...[
-                  InkWell(
-                    onTap: onAuthor,
-                    child: Text(
-                      author,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.labelMedium?.copyWith(
-                        color: plain ? colors.onSurface : colors.primary,
-                        fontWeight: FontWeight.w600,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(
+                color: plain || accented
+                    ? null
+                    : outgoing
+                    ? colors.primaryContainer
+                    : colors.surface,
+                gradient: accented
+                    ? LinearGradient(
+                        begin: AlignmentDirectional.topStart,
+                        end: AlignmentDirectional.bottomEnd,
+                        colors: [
+                          colors.primary,
+                          Color.alphaBlend(
+                            colors.primary.withValues(alpha: 0.94),
+                            colors.surface,
+                          ),
+                        ],
+                      )
+                    : null,
+                borderRadius: BorderRadiusDirectional.only(
+                  topStart: Radius.circular(outgoing || !groupStart ? 18 : 6),
+                  topEnd: Radius.circular(!outgoing || !groupStart ? 18 : 6),
+                  bottomStart: Radius.circular(
+                    outgoing ? 18 : (groupEnd ? 6 : 2),
+                  ),
+                  bottomEnd: Radius.circular(
+                    outgoing ? (groupEnd ? 6 : 2) : 18,
+                  ),
+                ),
+              ),
+              child: Column(
+                crossAxisAlignment: outgoing
+                    ? CrossAxisAlignment.end
+                    : CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (author case final author?) ...[
+                    InkWell(
+                      onTap: onAuthor,
+                      child: Text(
+                        author,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.labelMedium?.copyWith(
+                          color: plain ? colors.onSurface : colors.primary,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                     ),
-                  ),
-                  const SizedBox(height: 2),
-                ],
-                if (quote case final quoted?) ...[
-                  GestureDetector(
-                    onTap: onQuote,
-                    child: Container(
-                      padding: const EdgeInsetsDirectional.only(start: 8),
-                      decoration: BoxDecoration(
-                        border: BorderDirectional(
-                          start: BorderSide(
-                            color: accented ? foreground : colors.primary,
-                            width: 3,
+                    const SizedBox(height: 2),
+                  ],
+                  if (quote case final quoted?) ...[
+                    GestureDetector(
+                      onTap: onQuote,
+                      child: Container(
+                        padding: const EdgeInsetsDirectional.only(start: 8),
+                        decoration: BoxDecoration(
+                          border: BorderDirectional(
+                            start: BorderSide(
+                              color: accented ? foreground : colors.primary,
+                              width: 3,
+                            ),
+                          ),
+                        ),
+                        child: Text(
+                          quoted,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: foreground,
                           ),
                         ),
                       ),
-                      child: Text(
-                        quoted,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: foreground,
-                        ),
-                      ),
                     ),
-                  ),
-                  const SizedBox(height: 6),
+                    const SizedBox(height: 6),
+                  ],
+                  // Selection and the actions menu both use a long press.
+                  if (body case final content?)
+                    content
+                  else if (onActions == null)
+                    SelectableText(text, style: messageStyle)
+                  else
+                    Text.rich(markedText(text, marks), style: messageStyle),
+                  if (chips.isNotEmpty) ...[
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 4,
+                      runSpacing: 4,
+                      children: [
+                        for (final chip in chips)
+                          _Reaction(
+                            chip: chip,
+                            foreground: foreground,
+                            onTap: onReaction == null
+                                ? null
+                                : () {
+                                    Haptics.select();
+                                    onReaction!(chip.emoji);
+                                  },
+                          ),
+                      ],
+                    ),
+                  ] else if (reactions.isNotEmpty) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      reactions.join(' '),
+                      style: TextStyle(color: foreground),
+                    ),
+                  ],
+                  if (footer.isNotEmpty) ...[
+                    const SizedBox(height: 4),
+                    _Footer(footer, color: foreground, backed: plain),
+                  ],
                 ],
-                // Selection and the actions menu both use a long press.
-                if (body case final content?)
-                  content
-                else if (onActions == null)
-                  SelectableText(text, style: messageStyle)
-                else
-                  Text.rich(markedText(text, marks), style: messageStyle),
-                if (chips.isNotEmpty) ...[
-                  const SizedBox(height: 6),
-                  Wrap(
-                    spacing: 4,
-                    runSpacing: 4,
-                    children: [
-                      for (final chip in chips)
-                        _Reaction(
-                          chip: chip,
-                          foreground: foreground,
-                          onTap: onReaction == null
-                              ? null
-                              : () {
-                                  Haptics.select();
-                                  onReaction!(chip.emoji);
-                                },
-                        ),
-                    ],
-                  ),
-                ] else if (reactions.isNotEmpty) ...[
-                  const SizedBox(height: 4),
-                  Text(
-                    reactions.join(' '),
-                    style: TextStyle(color: foreground),
-                  ),
-                ],
-                if (footer.isNotEmpty) ...[
-                  const SizedBox(height: 4),
-                  _Footer(footer, color: foreground, backed: plain),
-                ],
-              ],
+              ),
             ),
           ),
         ),

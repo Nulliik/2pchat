@@ -1,3 +1,4 @@
+import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:material_ui/material_ui.dart';
 
 class ConversationRow extends StatelessWidget {
@@ -39,66 +40,76 @@ class ConversationRow extends StatelessWidget {
     final time = activity?.toLocal();
     return Padding(
       padding: const EdgeInsets.only(bottom: 2),
-      child: GestureDetector(
-        onSecondaryTapUp: onActions == null
-            ? null
-            : (event) => onActions!(context, event.globalPosition),
-        child: ListTile(
-          contentPadding: const EdgeInsets.symmetric(horizontal: 10),
-          minVerticalPadding: 8,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
-          ),
-          selected: selected,
-          selectedTileColor: colors.primaryContainer.withValues(alpha: 0.72),
-          leading: avatar,
-          title: Row(
-            children: [
-              Flexible(
-                child: Text(
-                  title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w600,
+      child: Semantics(
+        customSemanticsActions: onActions == null
+            ? const {}
+            : {
+                CustomSemanticsAction(
+                  label: MaterialLocalizations.of(context).moreButtonTooltip,
+                ): () =>
+                    onActions!(context, null),
+              },
+        child: GestureDetector(
+          onSecondaryTapUp: onActions == null
+              ? null
+              : (event) => onActions!(context, event.globalPosition),
+          child: ListTile(
+            contentPadding: const EdgeInsets.symmetric(horizontal: 10),
+            minVerticalPadding: 8,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+            ),
+            selected: selected,
+            selectedTileColor: colors.primaryContainer.withValues(alpha: 0.72),
+            leading: avatar,
+            title: Row(
+              children: [
+                Flexible(
+                  child: Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 ),
-              ),
-              if (pinned) ...[
-                const SizedBox(width: 4),
-                Icon(Icons.push_pin_rounded, size: 14, color: colors.primary),
+                if (pinned) ...[
+                  const SizedBox(width: 4),
+                  Icon(Icons.push_pin_rounded, size: 14, color: colors.primary),
+                ],
               ],
-            ],
-          ),
-          subtitle: Text(
-            preview.replaceAll('\n', ' '),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: typing ? TextStyle(color: colors.primary) : null,
-          ),
-          trailing: time == null && unread == 0 && !muted
-              ? null
-              : Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    if (time != null)
-                      Text(
-                        _activityLabel(context, time),
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          color: colors.onSurfaceVariant,
+            ),
+            subtitle: Text(
+              preview.replaceAll('\n', ' '),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: typing ? TextStyle(color: colors.primary) : null,
+            ),
+            trailing: time == null && unread == 0 && !muted
+                ? null
+                : Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      if (time != null)
+                        Text(
+                          _activityLabel(context, time),
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: colors.onSurfaceVariant,
+                          ),
                         ),
-                      ),
-                    if (unread > 0)
-                      Badge(label: Text(mention ? '@ $unread' : '$unread'))
-                    else if (muted)
-                      const Icon(Icons.notifications_off_outlined, size: 18),
-                  ],
-                ),
-          onTap: onTap,
-          onLongPress: onActions == null
-              ? null
-              : () => onActions!(context, null),
+                      if (unread > 0)
+                        Badge(label: Text(mention ? '@ $unread' : '$unread'))
+                      else if (muted)
+                        const Icon(Icons.notifications_off_outlined, size: 18),
+                    ],
+                  ),
+            onTap: onTap,
+            onLongPress: onActions == null
+                ? null
+                : () => onActions!(context, null),
+          ),
         ),
       ),
     );
