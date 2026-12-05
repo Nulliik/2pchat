@@ -11,7 +11,6 @@ import '../messenger/message_actions.dart';
 import '../messenger/messenger_hub.dart';
 import '../messenger/presence_text.dart';
 import '../messenger/profile_dialog.dart';
-import '../peer/peer_routes.dart';
 import '../update/update_service.dart';
 import 'chat_store.dart';
 import 'chat_thread.dart';
@@ -469,7 +468,7 @@ class _ConversationListState extends State<ConversationList> {
                       key: const ValueKey('new-group'),
                       tooltip: strings.groupNew,
                       onPressed: create,
-                      icon: const Icon(Icons.group_add_outlined),
+                      icon: const Icon(Icons.diversity_3_rounded),
                     ),
                   IconButton.filledTonal(
                     key: const ValueKey('new-chat'),
@@ -507,16 +506,6 @@ class _ConversationListState extends State<ConversationList> {
                         onTap: widget.onUpdate,
                       ),
               ),
-            if (!_searching &&
-                widget.onFind != null &&
-                availablePeerRoutes.isNotEmpty) ...[
-              const SizedBox(height: 16),
-              OutlinedButton.icon(
-                onPressed: widget.onFind,
-                icon: const Icon(Icons.person_search_outlined),
-                label: Text(strings.findFriend),
-              ),
-            ],
             const SizedBox(height: 20),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 8),

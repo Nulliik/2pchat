@@ -32,9 +32,16 @@ void main() {
           onAccentChanged: (_) {},
           onAmoledChanged: (_) {},
           onReduceMotionChanged: (_) {},
+          locale: const Locale('ru'),
           onLocaleChanged: (_) {},
         ),
       ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('settings-theme-mode')), findsNothing);
+    expect(find.text('Тёмная · Мятный'), findsOneWidget);
+    await tester.tap(
+      find.byKey(const ValueKey('settings-appearance-category')),
     );
     await tester.pumpAndSettle();
     final heights = [
@@ -43,7 +50,6 @@ void main() {
         'settings-accent',
         'settings-amoled',
         'settings-reduce-motion',
-        'settings-language',
       ])
         tester.getSize(find.byKey(ValueKey(key))).height,
     ];
@@ -53,13 +59,19 @@ void main() {
     final high = heights.reduce((a, b) => a > b ? a : b);
     expect(low, greaterThanOrEqualTo(56), reason: '$heights');
     expect(high - low, lessThanOrEqualTo(4), reason: '$heights');
-    // The language shown is the one on the screen.
+    expect(find.text('Оформление'), findsOneWidget);
+    await tester.tap(find.byTooltip('Назад'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('settings-theme-mode')), findsNothing);
     expect(
-      find.descendant(
-        of: find.byKey(const ValueKey('settings-language')),
-        matching: find.text('Русский'),
-      ),
+      find.byKey(const ValueKey('settings-appearance-category')),
       findsOneWidget,
     );
+    await tester.tap(find.byKey(const ValueKey('settings-language-category')));
+    await tester.pumpAndSettle();
+    expect(find.text('Язык'), findsOneWidget);
+    expect(find.byKey(const ValueKey('settings-language-ru')), findsOneWidget);
+    expect(find.byKey(const ValueKey('settings-language-en')), findsOneWidget);
+    expect(find.byIcon(Icons.check_rounded), findsOneWidget);
   });
 }
