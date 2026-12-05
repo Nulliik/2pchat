@@ -870,6 +870,8 @@
   "onboardingKeysText": "The key of your profile is made on this device and sealed by the system. Nobody can restore it: if you remove the app or lose the device, your contacts and chats are gone.",
   "onboardingNameTitle": "What is your name?",
   "onboardingNameText": "Your contacts see this name. With it you also get an address to share.",
+  "profileRequired": "Enter a name and add a profile picture.",
+  "profilePhotoMissing": "Add a profile picture to continue.",
   "onboardingFindTitle": "How friends find you",
   "onboardingFindText": "Share your address or an invitation. By the address, your friend's app finds you on BitTorrent trackers and checks that it reached your key.",
   "onboardingNext": "Next",

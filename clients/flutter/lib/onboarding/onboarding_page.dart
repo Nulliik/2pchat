@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as path;
@@ -9,6 +10,10 @@ import '../messenger/messenger_hub.dart';
 import '../network/network_settings.dart';
 import '../peer/peer_routes.dart';
 import '../profile/preview_profile.dart';
+import '../profile/user_profile.dart';
+import '../messenger/file_transfer_files.dart';
+import '../messenger/profile_avatar_crop.dart';
+import '../messenger/profile_dialog.dart';
 
 /// The introduction of a new profile: what the application is, where the key
 /// lives, the name, the ways to connect, and whether others may find this
@@ -41,6 +46,8 @@ class _OnboardingPageState extends State<OnboardingPage> {
 
   final _pager = PageController();
   late final _name = TextEditingController(text: widget.hub.ownProfile.name);
+  late Uint8List? _avatar = widget.hub.ownProfile.avatar;
+  String? _profileError;
   int _page = 0;
   bool _discoverable = true;
   bool _busy = false;
@@ -64,7 +71,24 @@ class _OnboardingPageState extends State<OnboardingPage> {
 
   Future<void> _go(int page) async {
     FocusScope.of(context).unfocus();
-    if (_page == _namePage && page > _page) await _saveName();
+    if (_page == _namePage && page > _page && !_profileReady) {
+      setState(
+        () => _profileError = AppLocalizations.of(context).profileRequired,
+      );
+      return;
+    }
+    if (_page == _namePage && page > _page) {
+      try {
+        await _saveName();
+      } catch (_) {
+        if (mounted) {
+          setState(
+            () => _profileError = AppLocalizations.of(context).profileError,
+          );
+        }
+        return;
+      }
+    }
     // Yggdrasil starts while the rest is read.
     if (_page <= _routesPage && page > _routesPage) await _applyRoutes();
     if (!mounted) return;
@@ -81,15 +105,44 @@ class _OnboardingPageState extends State<OnboardingPage> {
     }
   }
 
-  Future<void> _saveName() async {
-    final hub = widget.hub;
-    final name = _name.text.trim();
-    if (name.isEmpty || name == hub.ownProfile.name) return;
+  bool get _profileReady => _name.text.trim().isNotEmpty && _avatar != null;
+
+  Future<void> _pickAvatar() async {
+    final file = await chooseProfileImage();
+    if (file == null) return;
     try {
-      await hub.saveOwnProfile(hub.ownProfile.copyWith(name: name));
+      final source = await File(file.path).readAsBytes();
+      if (!mounted) return;
+      final cropped = await Navigator.of(context).push<Uint8List>(
+        MaterialPageRoute(
+          fullscreenDialog: true,
+          builder: (_) => ProfileAvatarCropPage(bytes: source),
+        ),
+      );
+      if (cropped == null || !mounted) return;
+      final avatar = await shrinkAvatar(cropped);
+      if (avatar == null) throw const FormatException('image');
+      setState(() {
+        _avatar = avatar;
+        _profileError = null;
+      });
     } catch (_) {
-      // The name can be set in the profile later.
+      if (mounted) {
+        setState(
+          () => _profileError = AppLocalizations.of(context).profileError,
+        );
+      }
+    } finally {
+      await file.discard();
     }
+  }
+
+  Future<void> _saveName() async {
+    final name = _name.text.trim();
+    if (name.isEmpty || _avatar == null) return;
+    await widget.hub.saveOwnProfile(
+      widget.hub.ownProfile.copyWith(name: name, avatar: () => _avatar),
+    );
   }
 
   /// Allows direct connections or not, and starts or stops Yggdrasil and Tor
@@ -116,14 +169,27 @@ class _OnboardingPageState extends State<OnboardingPage> {
   }
 
   Future<void> _finish() async {
+    if (!_profileReady) {
+      setState(
+        () => _profileError = AppLocalizations.of(context).profileRequired,
+      );
+      return;
+    }
     setState(() => _busy = true);
     try {
       await _saveName();
+      if (!mounted) return;
       await _applyRoutes();
       await widget.hub.setDiscoverable(_discoverable);
       await OnboardingPage.markDone(widget.hub.profile);
     } catch (_) {
-      // Shown again next time: nothing is lost by that.
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _profileError = AppLocalizations.of(context).profileError;
+        });
+      }
+      return;
     }
     if (mounted) widget.onDone();
   }
@@ -144,13 +210,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
                 children: [
                   Align(
                     alignment: Alignment.centerRight,
-                    child: last
-                        ? const SizedBox(height: 48)
-                        : TextButton(
-                            key: const ValueKey('onboarding-skip'),
-                            onPressed: _busy ? null : () => _go(_pages - 1),
-                            child: Text(strings.onboardingSkip),
-                          ),
+                    child: const SizedBox(height: 48),
                   ),
                   Expanded(
                     child: PageView(
@@ -171,16 +231,47 @@ class _OnboardingPageState extends State<OnboardingPage> {
                           icon: Icons.badge_outlined,
                           title: strings.onboardingNameTitle,
                           text: strings.onboardingNameText,
-                          child: TextField(
-                            key: const ValueKey('onboarding-name'),
-                            controller: _name,
-                            maxLength: 48,
-                            textInputAction: TextInputAction.next,
-                            decoration: InputDecoration(
-                              labelText: strings.contactName,
-                            ),
-                            onChanged: (_) => setState(() {}),
-                            onSubmitted: (_) => _go(_page + 1),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              ProfileAvatar(
+                                name: _name.text,
+                                avatar: _avatar,
+                                radius: 40,
+                              ),
+                              const SizedBox(height: 8),
+                              OutlinedButton.icon(
+                                key: const ValueKey('onboarding-avatar'),
+                                onPressed: _busy ? null : _pickAvatar,
+                                icon: const Icon(Icons.add_a_photo_outlined),
+                                label: Text(
+                                  AppLocalizations.of(context).profilePicture,
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                              TextField(
+                                key: const ValueKey('onboarding-name'),
+                                controller: _name,
+                                maxLength: 48,
+                                textInputAction: TextInputAction.next,
+                                decoration: InputDecoration(
+                                  labelText: strings.contactName,
+                                ),
+                                onChanged: (_) => setState(() {
+                                  _profileError = null;
+                                }),
+                                onSubmitted: (_) => _go(_page + 1),
+                              ),
+                              if (_profileError != null) ...[
+                                const SizedBox(height: 8),
+                                Text(
+                                  _profileError!,
+                                  style: TextStyle(
+                                    color: theme.colorScheme.error,
+                                  ),
+                                ),
+                              ],
+                            ],
                           ),
                         ),
                         _Step(

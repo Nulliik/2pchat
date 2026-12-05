@@ -260,9 +260,12 @@ class _OpenWorkspaceState extends State<_OpenWorkspace> {
       final hub = await MessengerHub.open(profile);
       final notifier = await MessageNotifier.start(hub);
       unawaited(hub.updates.start());
-      final introduce =
+      final needsIntroduction =
           widget.introduce &&
-          await OnboardingPage.needed(profile).catchError((Object _) => false);
+          await OnboardingPage.needed(profile).catchError((Object _) => true);
+      final needsProfile =
+          hub.ownProfile.name.trim().isEmpty || hub.ownProfile.avatar == null;
+      final introduce = needsIntroduction || needsProfile;
       return (
         store: store,
         hub: hub,
@@ -276,7 +279,7 @@ class _OpenWorkspaceState extends State<_OpenWorkspace> {
         hub: null,
         notifier: null,
         hubFailed: true,
-        introduce: false,
+        introduce: true,
       );
     }
   }
@@ -327,6 +330,27 @@ class _OpenWorkspaceState extends State<_OpenWorkspace> {
       // The previous value stays in the snapshot while a new one is awaited.
       if (snapshot.data case final opened?
           when snapshot.connectionState == ConnectionState.done) {
+        if (opened.hubFailed) {
+          final strings = AppLocalizations.of(context);
+          return Scaffold(
+            body: Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(strings.engineError, textAlign: TextAlign.center),
+                    const SizedBox(height: 12),
+                    FilledButton(
+                      onPressed: () => setState(() => _opening = _open()),
+                      child: Text(strings.retry),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        }
         if (opened.hub case final hub? when opened.introduce && !_introduced) {
           return OnboardingPage(
             hub: hub,
