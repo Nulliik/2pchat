@@ -77,6 +77,104 @@ class _StickerSheetState extends State<StickerSheet> {
   int _batchTotal = 0;
   int _batchDone = 0;
 
+  /// The tiles of the open pack, to find the one under a finger.
+  final _tiles = <String, GlobalKey>{};
+
+  /// The sticker held big while the finger is down.
+  final _peeked = ValueNotifier<StickerChoice?>(null);
+  OverlayEntry? _peek;
+  bool _peekMoved = false;
+
+  @override
+  void dispose() {
+    _endPeek();
+    _peeked.dispose();
+    super.dispose();
+  }
+
+  static String _id(StickerChoice choice) =>
+      choice.builtin?.id ?? choice.sticker!.id;
+
+  StickerChoice? _under(Offset position, List<StickerChoice> shown) {
+    for (final choice in shown) {
+      final box =
+          _tiles[_id(choice)]?.currentContext?.findRenderObject() as RenderBox?;
+      if (box == null || !box.attached) continue;
+      if ((box.localToGlobal(Offset.zero) & box.size).contains(position)) {
+        return choice;
+      }
+    }
+    return null;
+  }
+
+  void _startPeek(Offset position, List<StickerChoice> shown) {
+    final choice = _under(position, shown);
+    if (choice == null) return;
+    Haptics.press();
+    _peekMoved = false;
+    _peeked.value = choice;
+    _peek = OverlayEntry(
+      builder: (_) => IgnorePointer(
+        child: ValueListenableBuilder(
+          valueListenable: _peeked,
+          builder: (context, choice, _) => ColoredBox(
+            color: Colors.black.withValues(alpha: .32),
+            child: choice == null
+                ? null
+                : _StickerLook(
+                    key: ValueKey('sticker-peek-${_id(choice)}'),
+                    emoji: choice.builtin == null ? choice.sticker!.emoji : '',
+                    picture: _bigPicture(choice),
+                  ),
+          ),
+        ),
+      ),
+    );
+    Overlay.of(context, rootOverlay: true).insert(_peek!);
+  }
+
+  void _movePeek(Offset position, List<StickerChoice> shown) {
+    final choice = _under(position, shown);
+    final current = _peeked.value;
+    if (choice == null || current == null || _id(choice) == _id(current)) {
+      return;
+    }
+    Haptics.select();
+    _peekMoved = true;
+    _peeked.value = choice;
+  }
+
+  /// Without sliding to another sticker, letting go opens what can be done
+  /// with the held one.
+  void _letGo() {
+    final choice = _peeked.value;
+    final moved = _peekMoved;
+    _endPeek();
+    if (!moved && choice != null) {
+      if ((choice.pack, choice.sticker) case (final pack?, final sticker?)) {
+        _run(() => _stickerMenu(pack, sticker));
+      }
+    }
+  }
+
+  void _endPeek() {
+    _peek?.remove();
+    _peek?.dispose();
+    _peek = null;
+    _peeked.value = null;
+  }
+
+  Widget _bigPicture(StickerChoice choice) => switch (choice.builtin) {
+    final builtin? => CustomPaint(
+      size: const Size.square(_StickerLook.side),
+      painter: _BuiltinPainter(builtin),
+    ),
+    null => StickerPicture(
+      load: _packs.picture(choice.sticker!),
+      side: _StickerLook.side,
+    ),
+  };
+
   Future<void> _run(Future<void> Function() action) async {
     final strings = AppLocalizations.of(context);
     setState(() => _busy = true);
@@ -333,20 +431,28 @@ class _StickerSheetState extends State<StickerSheet> {
     final strings = AppLocalizations.of(context);
     final still = await _still(sticker);
     if (!mounted) return;
-    final action = await showDialog<String>(
+    final choice = (pack: pack, sticker: sticker, builtin: null);
+    final action = await showGeneralDialog<String>(
       context: context,
-      builder: (context) {
+      barrierDismissible: true,
+      barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
+      barrierColor: Colors.black.withValues(alpha: .32),
+      transitionDuration: const Duration(milliseconds: 150),
+      pageBuilder: (context, _, _) {
         Widget button(String action, IconData icon, String label) => IconButton(
           key: ValueKey('sticker-$action'),
           tooltip: label,
           onPressed: () => Navigator.pop(context, action),
           icon: Icon(icon),
         );
-        return AlertDialog(
-          title: Text(sticker.emoji),
-          content: StickerPicture(load: _packs.picture(sticker), side: 200),
-          actionsAlignment: MainAxisAlignment.center,
+        return _StickerLook(
+          emoji: sticker.emoji,
+          picture: GestureDetector(
+            onTap: () => Navigator.pop(context, 'send'),
+            child: _bigPicture(choice),
+          ),
           actions: [
+            button('send', Icons.send_rounded, strings.stickerSend),
             button('left', Icons.arrow_back_rounded, strings.moveEarlier),
             button('right', Icons.arrow_forward_rounded, strings.moveLater),
             button(
@@ -366,6 +472,8 @@ class _StickerSheetState extends State<StickerSheet> {
       },
     );
     switch (action) {
+      case 'send':
+        if (mounted) Navigator.pop<StickerChoice>(context, choice);
       case 'left':
         await _packs.moveSticker(pack.key, sticker, -1);
       case 'right':
@@ -394,6 +502,29 @@ class _StickerSheetState extends State<StickerSheet> {
     return still;
   }
 
+  Widget _tile(StickerChoice choice) => Semantics(
+    button: true,
+    label: choice.builtin?.emoji ?? choice.sticker!.emoji,
+    child: InkWell(
+      key: ValueKey('sticker-${_id(choice)}'),
+      borderRadius: BorderRadius.circular(16),
+      onTap: () => Navigator.pop<StickerChoice>(context, choice),
+      onSecondaryTap: switch ((choice.pack, choice.sticker)) {
+        (final pack?, final sticker?) => () => _run(
+          () => _stickerMenu(pack, sticker),
+        ),
+        _ => null,
+      },
+      child: switch (choice.builtin) {
+        final builtin? => CustomPaint(painter: _BuiltinPainter(builtin)),
+        null => StickerPicture(
+          key: ValueKey(choice.sticker!.meta),
+          load: _packs.picture(choice.sticker!),
+        ),
+      },
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
     final strings = AppLocalizations.of(context);
@@ -401,9 +532,13 @@ class _StickerSheetState extends State<StickerSheet> {
       listenable: _packs,
       builder: (context, _) {
         final pack = _packs.pack(_open);
-        final builtin = [
+        final shown = <StickerChoice>[
           for (final sticker in builtinStickers)
-            if (sticker.pack == _open) sticker,
+            if (sticker.pack == _open)
+              (pack: null, sticker: null, builtin: sticker),
+          if (pack != null)
+            for (final sticker in pack.stickers)
+              (pack: pack, sticker: sticker, builtin: null),
         ];
         return Column(
           children: [
@@ -530,49 +665,27 @@ class _StickerSheetState extends State<StickerSheet> {
                         ),
                       ),
                     )
-                  : GridView.extent(
-                      maxCrossAxisExtent: 96,
-                      padding: const EdgeInsets.all(12),
-                      children: [
-                        for (final sticker in builtin)
-                          Semantics(
-                            button: true,
-                            label: sticker.emoji,
-                            child: InkWell(
-                              key: ValueKey('sticker-${sticker.id}'),
-                              borderRadius: BorderRadius.circular(16),
-                              onTap: () => Navigator.pop<StickerChoice>(
-                                context,
-                                (pack: null, sticker: null, builtin: sticker),
+                  : GestureDetector(
+                      onLongPressStart: (details) =>
+                          _startPeek(details.globalPosition, shown),
+                      onLongPressMoveUpdate: (details) =>
+                          _movePeek(details.globalPosition, shown),
+                      onLongPressEnd: (_) => _letGo(),
+                      onLongPressCancel: _endPeek,
+                      child: GridView.extent(
+                        maxCrossAxisExtent: 96,
+                        padding: const EdgeInsets.all(12),
+                        children: [
+                          for (final choice in shown)
+                            KeyedSubtree(
+                              key: _tiles.putIfAbsent(
+                                _id(choice),
+                                GlobalKey.new,
                               ),
-                              child: CustomPaint(
-                                painter: _BuiltinPainter(sticker),
-                              ),
+                              child: _tile(choice),
                             ),
-                          ),
-                        if (pack != null)
-                          for (final sticker in pack.stickers)
-                            Semantics(
-                              button: true,
-                              label: sticker.emoji,
-                              child: InkWell(
-                                key: ValueKey('sticker-${sticker.id}'),
-                                borderRadius: BorderRadius.circular(16),
-                                onTap: () => Navigator.pop<StickerChoice>(
-                                  context,
-                                  (pack: pack, sticker: sticker, builtin: null),
-                                ),
-                                onLongPress: () =>
-                                    _run(() => _stickerMenu(pack, sticker)),
-                                onSecondaryTap: () =>
-                                    _run(() => _stickerMenu(pack, sticker)),
-                                child: StickerPicture(
-                                  key: ValueKey(sticker.meta),
-                                  load: _packs.picture(sticker),
-                                ),
-                              ),
-                            ),
-                      ],
+                        ],
+                      ),
                     ),
             ),
           ],
@@ -671,6 +784,75 @@ List<({StickerChoice choice, bool whole})> suggestStickers(
             whole: wanted == plain(sticker.emoji),
           ),
   ].take(limit).toList();
+}
+
+/// A sticker shown big over the screen, with no card under it: its emoji
+/// above, and what can be done with it below.
+class _StickerLook extends StatelessWidget {
+  const _StickerLook({
+    super.key,
+    required this.emoji,
+    required this.picture,
+    this.actions = const [],
+  });
+
+  static const side = 240.0;
+
+  final String emoji;
+  final Widget picture;
+  final List<Widget> actions;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return SafeArea(
+      child: Align(
+        alignment: const Alignment(0, -.5),
+        child: TweenAnimationBuilder(
+          tween: Tween(begin: .85, end: 1.0),
+          duration: const Duration(milliseconds: 120),
+          curve: Curves.easeOut,
+          builder: (_, scale, child) =>
+              Transform.scale(scale: scale, child: child),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (emoji.isNotEmpty)
+                Material(
+                  color: colors.surfaceContainerHighest,
+                  shape: const StadiumBorder(),
+                  elevation: 2,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 4,
+                    ),
+                    child: Text(emoji, style: const TextStyle(fontSize: 28)),
+                  ),
+                ),
+              const SizedBox(height: 12),
+              SizedBox.square(dimension: side, child: picture),
+              if (actions.isNotEmpty) ...[
+                const SizedBox(height: 16),
+                Material(
+                  color: colors.surfaceContainerHigh,
+                  shape: const StadiumBorder(),
+                  elevation: 2,
+                  child: Padding(
+                    padding: const EdgeInsets.all(4),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: actions,
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class _BuiltinPainter extends CustomPainter {
