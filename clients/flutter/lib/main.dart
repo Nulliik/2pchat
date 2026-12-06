@@ -20,6 +20,23 @@ import 'profile/preview_profile.dart';
 import 'theme/twopchat_theme.dart';
 import 'update/update_service.dart';
 
+Locale resolveAppLocale({
+  required Locale? preference,
+  required List<Locale> platformLocales,
+}) {
+  const fallback = Locale('en');
+  final selected = preference ?? platformLocales.firstOrNull;
+  if (selected == null ||
+      !AppLocalizations.supportedLocales.any(
+        (locale) => locale.languageCode == selected.languageCode,
+      )) {
+    return fallback;
+  }
+  return basicLocaleListResolution([
+    selected,
+  ], AppLocalizations.supportedLocales);
+}
+
 void main(List<String> args) {
   final option = args.where((arg) => arg.startsWith('--profile=')).firstOrNull;
   final profile = PreviewProfile(
@@ -136,6 +153,11 @@ class _TwopchatAppState extends State<TwopchatApp> {
     super.dispose();
   }
 
+  Locale get _activeLocale => resolveAppLocale(
+    preference: _locale,
+    platformLocales: WidgetsBinding.instance.platformDispatcher.locales,
+  );
+
   @override
   Widget build(BuildContext context) => MaterialApp(
     title: '2PChat',
@@ -145,7 +167,7 @@ class _TwopchatAppState extends State<TwopchatApp> {
       ...GlobalMaterialLocalizations.delegates,
     ],
     supportedLocales: AppLocalizations.supportedLocales,
-    locale: _locale,
+    locale: _activeLocale,
     themeMode: _themeMode,
     theme: twopchatTheme(Brightness.light, accent: _accent),
     darkTheme: twopchatTheme(Brightness.dark, accent: _accent, amoled: _amoled),
@@ -171,7 +193,7 @@ class _TwopchatAppState extends State<TwopchatApp> {
         _amoled = value;
         unawaited(_savePreferences());
       }),
-      locale: _locale ?? const Locale('en'),
+      locale: _activeLocale,
       onLocaleChanged: (value) => setState(() {
         _locale = value;
         unawaited(_savePreferences());

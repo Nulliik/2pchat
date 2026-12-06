@@ -201,188 +201,234 @@ class _OnboardingPageState extends State<OnboardingPage> {
     final last = _page == _pages - 1;
     return Scaffold(
       body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 560),
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Column(
-                children: [
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: const SizedBox(height: 48),
-                  ),
-                  Expanded(
-                    child: PageView(
-                      controller: _pager,
-                      physics: const NeverScrollableScrollPhysics(),
-                      children: [
-                        _Step(
-                          icon: Icons.hub_outlined,
-                          title: strings.onboardingWelcomeTitle,
-                          text: strings.onboardingWelcomeText,
-                        ),
-                        _Step(
-                          icon: Icons.key_rounded,
-                          title: strings.onboardingKeysTitle,
-                          text: strings.onboardingKeysText,
-                        ),
-                        _Step(
-                          icon: Icons.badge_outlined,
-                          title: strings.onboardingNameTitle,
-                          text: strings.onboardingNameText,
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              ProfileAvatar(
-                                name: _name.text,
-                                avatar: _avatar,
-                                radius: 40,
-                              ),
-                              const SizedBox(height: 8),
-                              OutlinedButton.icon(
-                                key: const ValueKey('onboarding-avatar'),
-                                onPressed: _busy ? null : _pickAvatar,
-                                icon: const Icon(Icons.add_a_photo_outlined),
-                                label: Text(
-                                  AppLocalizations.of(context).profilePicture,
-                                ),
-                              ),
-                              const SizedBox(height: 8),
-                              TextField(
-                                key: const ValueKey('onboarding-name'),
-                                controller: _name,
-                                maxLength: 48,
-                                textInputAction: TextInputAction.next,
-                                decoration: InputDecoration(
-                                  labelText: strings.contactName,
-                                ),
-                                onChanged: (_) => setState(() {
-                                  _profileError = null;
-                                }),
-                                onSubmitted: (_) => _go(_page + 1),
-                              ),
-                              if (_profileError != null) ...[
-                                const SizedBox(height: 8),
-                                Text(
-                                  _profileError!,
-                                  style: TextStyle(
-                                    color: theme.colorScheme.error,
-                                  ),
-                                ),
-                              ],
-                            ],
-                          ),
-                        ),
-                        _Step(
-                          icon: Icons.lan_outlined,
-                          title: strings.onboardingRoutesTitle,
-                          text: strings.onboardingRoutesText,
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              _route(
-                                'direct',
-                                strings.onboardingRouteDirect,
-                                strings.onboardingRouteDirectHint,
-                                _direct,
-                                (on) => _direct = on,
-                              ),
-                              _route(
-                                'mesh',
-                                'Yggdrasil',
-                                strings.onboardingRouteMeshHint,
-                                _mesh,
-                                (on) => _mesh = on,
-                              ),
-                              _route(
-                                'tor',
-                                'Tor',
-                                strings.onboardingRouteTorHint,
-                                _tor,
-                                (on) => _tor = on,
-                              ),
-                              if (!_anyRoute)
-                                Text(
-                                  strings.onboardingRoutesNone,
-                                  style: TextStyle(
-                                    color: theme.colorScheme.error,
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ),
-                        _Step(
-                          icon: Icons.person_search_rounded,
-                          title: strings.onboardingFindTitle,
-                          text: strings.onboardingFindText,
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              if (_address() case final address?)
-                                ListTile(
-                                  contentPadding: EdgeInsets.zero,
-                                  title: Text(strings.myAddress),
-                                  subtitle: SelectableText(address),
-                                )
-                              else
-                                Text(strings.myAddressNoName),
-                              SwitchListTile(
-                                key: const ValueKey('onboarding-discoverable'),
-                                contentPadding: EdgeInsets.zero,
-                                title: Text(strings.discoverableTitle),
-                                subtitle: Text(strings.discoverableHint),
-                                value: _discoverable,
-                                onChanged: (on) =>
-                                    setState(() => _discoverable = on),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Row(
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final compact = constraints.maxHeight < 640;
+            return Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 560),
+                child: Padding(
+                  padding: EdgeInsets.all(compact ? 12 : 24),
+                  child: Column(
                     children: [
-                      for (var i = 0; i < _pages; i++)
-                        Container(
-                          width: 8,
-                          height: 8,
-                          margin: const EdgeInsets.only(right: 6),
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: i == _page
-                                ? theme.colorScheme.primary
-                                : theme.colorScheme.outlineVariant,
+                      SizedBox(height: compact ? 8 : 24),
+                      Expanded(
+                        child: PageView(
+                          controller: _pager,
+                          physics: const NeverScrollableScrollPhysics(),
+                          children: [
+                            _Step(
+                              icon: Icons.hub_outlined,
+                              title: strings.onboardingWelcomeTitle,
+                              text: strings.onboardingWelcomeText,
+                            ),
+                            _Step(
+                              icon: Icons.key_rounded,
+                              title: strings.onboardingKeysTitle,
+                              text: strings.onboardingKeysText,
+                            ),
+                            _Step(
+                              icon: Icons.badge_outlined,
+                              title: strings.onboardingNameTitle,
+                              text: strings.onboardingNameText,
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  ProfileAvatar(
+                                    name: _name.text,
+                                    avatar: _avatar,
+                                    radius: 40,
+                                  ),
+                                  const SizedBox(height: 8),
+                                  OutlinedButton.icon(
+                                    key: const ValueKey('onboarding-avatar'),
+                                    onPressed: _busy ? null : _pickAvatar,
+                                    icon: const Icon(
+                                      Icons.add_a_photo_outlined,
+                                    ),
+                                    label: Text(
+                                      _avatar == null
+                                          ? strings.profilePicture
+                                          : strings.profilePictureChange,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 8),
+                                  TextField(
+                                    key: const ValueKey('onboarding-name'),
+                                    controller: _name,
+                                    maxLength: 48,
+                                    textInputAction: TextInputAction.next,
+                                    decoration: InputDecoration(
+                                      labelText: strings.contactName,
+                                    ),
+                                    onChanged: (_) => setState(() {
+                                      _profileError = null;
+                                    }),
+                                    onSubmitted: (_) => _go(_page + 1),
+                                  ),
+                                  if (_profileError != null) ...[
+                                    const SizedBox(height: 8),
+                                    Text(
+                                      _profileError!,
+                                      style: TextStyle(
+                                        color: theme.colorScheme.error,
+                                      ),
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            ),
+                            _Step(
+                              icon: Icons.lan_outlined,
+                              title: strings.onboardingRoutesTitle,
+                              text: strings.onboardingRoutesText,
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  _route(
+                                    'direct',
+                                    strings.onboardingRouteDirect,
+                                    strings.onboardingRouteDirectHint,
+                                    _direct,
+                                    (on) => _direct = on,
+                                  ),
+                                  _route(
+                                    'mesh',
+                                    'Yggdrasil',
+                                    strings.onboardingRouteMeshHint,
+                                    _mesh,
+                                    (on) => _mesh = on,
+                                  ),
+                                  _route(
+                                    'tor',
+                                    'Tor',
+                                    strings.onboardingRouteTorHint,
+                                    _tor,
+                                    (on) => _tor = on,
+                                  ),
+                                  if (!_anyRoute)
+                                    Text(
+                                      strings.onboardingRoutesNone,
+                                      style: TextStyle(
+                                        color: theme.colorScheme.error,
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
+                            _Step(
+                              icon: Icons.person_search_rounded,
+                              title: strings.onboardingFindTitle,
+                              text: strings.onboardingFindText,
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  Text(
+                                    strings.onboardingProfileReview,
+                                    style: theme.textTheme.titleMedium,
+                                  ),
+                                  const SizedBox(height: 12),
+                                  Row(
+                                    children: [
+                                      ProfileAvatar(
+                                        name: _name.text,
+                                        avatar: _avatar,
+                                        radius: 28,
+                                      ),
+                                      const SizedBox(width: 12),
+                                      Expanded(
+                                        child: Text(
+                                          _name.text.trim(),
+                                          style: theme.textTheme.titleMedium,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 12),
+                                  Text(strings.onboardingProfileLocal),
+                                  Align(
+                                    alignment: AlignmentDirectional.centerStart,
+                                    child: TextButton.icon(
+                                      key: const ValueKey(
+                                        'onboarding-edit-profile',
+                                      ),
+                                      onPressed: _busy
+                                          ? null
+                                          : () => _go(_namePage),
+                                      icon: const Icon(Icons.edit_outlined),
+                                      label: Text(
+                                        strings.onboardingProfileEdit,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  if (_address() case final address?)
+                                    ListTile(
+                                      contentPadding: EdgeInsets.zero,
+                                      title: Text(strings.myAddress),
+                                      subtitle: SelectableText(address),
+                                    )
+                                  else
+                                    Text(strings.myAddressNoName),
+                                  SwitchListTile(
+                                    key: const ValueKey(
+                                      'onboarding-discoverable',
+                                    ),
+                                    contentPadding: EdgeInsets.zero,
+                                    title: Text(strings.discoverableTitle),
+                                    subtitle: Text(strings.discoverableHint),
+                                    value: _discoverable,
+                                    onChanged: (on) =>
+                                        setState(() => _discoverable = on),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Semantics(
+                              key: const ValueKey('onboarding-progress'),
+                              liveRegion: true,
+                              label: strings.onboardingStep(_page + 1, _pages),
+                              child: Text(
+                                strings.onboardingStep(_page + 1, _pages),
+                                style: theme.textTheme.labelLarge,
+                              ),
+                            ),
                           ),
-                        ),
-                      const Spacer(),
-                      if (_page > 0)
-                        TextButton(
-                          key: const ValueKey('onboarding-back'),
-                          onPressed: _busy ? null : () => _go(_page - 1),
-                          child: Text(strings.onboardingBack),
-                        ),
-                      const SizedBox(width: 8),
-                      FilledButton(
-                        key: const ValueKey('onboarding-next'),
-                        onPressed: _busy || _page == _routesPage && !_anyRoute
-                            ? null
-                            : last
-                            ? _finish
-                            : () => _go(_page + 1),
-                        child: Text(
-                          last
-                              ? strings.onboardingStart
-                              : strings.onboardingNext,
-                        ),
+                          if (_page > 0)
+                            TextButton(
+                              key: const ValueKey('onboarding-back'),
+                              onPressed: _busy ? null : () => _go(_page - 1),
+                              child: Text(strings.onboardingBack),
+                            ),
+                          const SizedBox(width: 8),
+                          FilledButton(
+                            key: const ValueKey('onboarding-next'),
+                            onPressed:
+                                _busy || _page == _routesPage && !_anyRoute
+                                ? null
+                                : last
+                                ? _finish
+                                : () => _go(_page + 1),
+                            child: Text(
+                              last
+                                  ? strings.onboardingStart
+                                  : strings.onboardingNext,
+                            ),
+                          ),
+                        ],
                       ),
                     ],
                   ),
-                ],
+                ),
               ),
-            ),
-          ),
+            );
+          },
         ),
       ),
     );
