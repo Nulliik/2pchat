@@ -27,6 +27,7 @@ import '../update/update_page.dart';
 import 'chat_sidebar.dart';
 import 'chat_store.dart';
 import 'chat_thread.dart';
+import 'haptics.dart';
 import 'chat_view_model.dart';
 import 'local_files.dart';
 import 'conversation_preferences.dart';
@@ -149,6 +150,7 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
   }
 
   void _openContact(String peer, [PeerMessage? message]) {
+    Haptics.select();
     FocusManager.instance.primaryFocus?.unfocus();
     unawaited(_preferences.flush());
     setState(() {
@@ -162,6 +164,7 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
   }
 
   void _openGroup(String group) {
+    Haptics.select();
     FocusManager.instance.primaryFocus?.unfocus();
     unawaited(_preferences.flush());
     setState(() {
@@ -184,6 +187,7 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
   }
 
   void _pair() {
+    Haptics.select();
     setState(() {
       _showContacts = true;
       _showSettings = false;
@@ -192,6 +196,7 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
   }
 
   Future<void> _settings() async {
+    Haptics.select();
     final background = BackgroundMode.supported
         ? await BackgroundMode.enabled()
         : null;
@@ -205,6 +210,7 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
   }
 
   void _open(Conversation conversation) {
+    Haptics.select();
     FocusManager.instance.primaryFocus?.unfocus();
     unawaited(_preferences.flush());
     setState(() {
@@ -220,6 +226,7 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
   }
 
   void _showList() {
+    Haptics.select();
     unawaited(_preferences.flush());
     setState(() => _showConversation = false);
   }
@@ -493,14 +500,14 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
                                 widget.reduceMotion ||
                                     MediaQuery.disableAnimationsOf(context)
                                 ? Duration.zero
-                                : const Duration(milliseconds: 220),
-                            switchInCurve: const Cubic(0.2, 0, 0, 1),
+                                : const Duration(milliseconds: 300),
+                            switchInCurve: Curves.easeOutCubic,
                             transitionBuilder: (child, animation) =>
                                 FadeTransition(
                                   opacity: animation,
                                   child: SlideTransition(
                                     position: Tween<Offset>(
-                                      begin: const Offset(0.015, 0),
+                                      begin: const Offset(0.035, 0),
                                       end: Offset.zero,
                                     ).animate(animation),
                                     child: child,
@@ -522,14 +529,14 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
                                 widget.reduceMotion ||
                                     MediaQuery.disableAnimationsOf(context)
                                 ? Duration.zero
-                                : const Duration(milliseconds: 220),
-                            switchInCurve: const Cubic(0.2, 0, 0, 1),
+                                : const Duration(milliseconds: 300),
+                            switchInCurve: Curves.easeOutCubic,
                             transitionBuilder: (child, animation) =>
                                 FadeTransition(
                                   opacity: animation,
                                   child: SlideTransition(
                                     position: Tween<Offset>(
-                                      begin: const Offset(0, 0.015),
+                                      begin: const Offset(0, 0.035),
                                       end: Offset.zero,
                                     ).animate(animation),
                                     child: child,
@@ -546,6 +553,7 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
                             selectedIndex: showContacts ? 1 : 0,
                             onDestinationSelected: (index) {
                               if (index == 0) {
+                                Haptics.select();
                                 setState(() {
                                   _showContacts = false;
                                   _showSettings = false;

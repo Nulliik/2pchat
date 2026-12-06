@@ -1,5 +1,12 @@
 {
   "skills": {
+    "animation-performance": {
+      "commit": "f2a50de0df80919bea4a498af1c7d2b38bce5ebf",
+      "computedHash": "1ff92f577fc2b7781ed622fd4eb5e514c252cf5cb95c3661743cd127ee01290a",
+      "skillPath": "skills/animation-performance/SKILL.md",
+      "source": "emilkowalski/skills",
+      "sourceType": "github"
+    },
     "antislop": {
       "commit": "6437589dbe16b664f2f4e09ec93d66ab3452b3b5",
       "computedHash": "506ee47d8315ecab9783b889fd7ef2acc524e3c9e3c450b90abeefeae157965a",

@@ -16,6 +16,7 @@ import 'composer_style.dart';
 import 'conversation_preferences.dart';
 import 'local_files.dart';
 import 'message_bubble.dart';
+import 'haptics.dart';
 
 class ChatThread extends StatefulWidget {
   const ChatThread({
@@ -82,6 +83,7 @@ class _ChatThreadState extends State<ChatThread> {
     setState(() => _saving = true);
     try {
       await widget.model.saveMessage(widget.conversation.id, text);
+      Haptics.done();
       preferences?.clearDraftIf(key, submitted);
       if (!mounted) return;
       if (_draft.text == submitted) _draft.clear();
@@ -165,7 +167,7 @@ class _ChatThreadState extends State<ChatThread> {
     return AnimatedCrossFade(
       duration: MediaQuery.disableAnimationsOf(context)
           ? Duration.zero
-          : const Duration(milliseconds: 180),
+          : const Duration(milliseconds: 240),
       crossFadeState: _showAttachments
           ? CrossFadeState.showFirst
           : CrossFadeState.showSecond,
@@ -342,9 +344,13 @@ class _ChatThreadState extends State<ChatThread> {
                             tooltip: strings.attachFile,
                             onPressed: _saving
                                 ? null
-                                : () => setState(
-                                    () => _showAttachments = !_showAttachments,
-                                  ),
+                                : () {
+                                    Haptics.select();
+                                    setState(
+                                      () =>
+                                          _showAttachments = !_showAttachments,
+                                    );
+                                  },
                             icon: Icon(
                               _showAttachments
                                   ? Icons.close_rounded
@@ -384,9 +390,12 @@ class _ChatThreadState extends State<ChatThread> {
                             tooltip: strings.stickers,
                             onPressed: _saving
                                 ? null
-                                : () => setState(
-                                    () => _showStickers = !_showStickers,
-                                  ),
+                                : () {
+                                    Haptics.select();
+                                    setState(
+                                      () => _showStickers = !_showStickers,
+                                    );
+                                  },
                             icon: const Icon(Icons.emoji_emotions_outlined),
                           ),
                         ),

@@ -171,8 +171,18 @@ class _TwopchatAppState extends State<TwopchatApp> {
     themeMode: _themeMode,
     theme: twopchatTheme(Brightness.light, accent: _accent),
     darkTheme: twopchatTheme(Brightness.dark, accent: _accent, amoled: _amoled),
-    builder: (context, child) =>
-        _lock == null ? child! : LockGate(lock: _lock!, child: child!),
+    builder: (context, child) {
+      final media = MediaQuery.of(context);
+      final content = _lock == null
+          ? child!
+          : LockGate(lock: _lock!, child: child!);
+      return MediaQuery(
+        data: media.copyWith(
+          disableAnimations: media.disableAnimations || _reduceMotion,
+        ),
+        child: content,
+      );
+    },
     home: _OpenWorkspace(
       openStore: widget.openStore,
       profile: widget.profile,
