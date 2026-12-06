@@ -30,8 +30,9 @@ typedef PeerMessage = ({
 });
 
 /// waiting: not received by the peer yet; offered: the user has not accepted;
-/// ready: complete on this device; ended: cancelled, declined or damaged.
-enum FileState { waiting, offered, receiving, ready, ended }
+/// ready: complete on this device; ended: cancelled, declined or damaged;
+/// removed: deleted from this device to free space, the message stays.
+enum FileState { waiting, offered, receiving, ready, ended, removed }
 
 /// A file message. [meta] is the engine's metadata with the key. [label] is
 /// the caption, or the emoji of a sticker.
@@ -259,6 +260,20 @@ class PeerMessageStore {
       fresh: false,
     );
   });
+
+  /// Files complete on this device, of every peer, oldest first.
+  Future<List<({String peer, PeerMessage message})>> readyFiles() async {
+    final peers = {for (final e in _index.entries) e.value.id: e.key};
+    return [
+      for (final row in await _history.database.query(
+        'peer_message',
+        where: "deleted = 0 AND file_state = 'ready'",
+        orderBy: 'sequence',
+      ))
+        if (peers[row['peer']] case final peer?)
+          (peer: peer, message: await _decode(row)),
+    ];
+  }
 
   /// Moves a file to [state] if it is in one of [from].
   Future<bool> setFileState(

@@ -10,9 +10,11 @@ import 'package:twopchat_preview/chat/sqlite_chat_store.dart';
 import 'package:twopchat_preview/engine/engine_service.dart';
 import 'package:twopchat_preview/l10n/app_localizations.dart';
 import 'package:twopchat_preview/main.dart';
+import 'package:twopchat_preview/onboarding/onboarding_page.dart';
 import 'package:twopchat_preview/messenger/contact_menu.dart';
 import 'package:twopchat_preview/messenger/messenger_hub.dart';
 import 'package:twopchat_preview/messenger/route_keys.dart';
+import 'package:twopchat_preview/messenger/settings_page.dart';
 import 'package:twopchat_preview/network/network_settings.dart';
 import 'package:twopchat_preview/network/traffic.dart';
 import 'package:twopchat_preview/network/traffic_page.dart';
@@ -22,6 +24,8 @@ import 'package:twopchat_preview/peer/peer_routes.dart';
 import 'package:twopchat_preview/profile/erase_profile.dart';
 import 'package:twopchat_preview/profile/preview_profile.dart';
 import 'package:twopchat_preview/profile/user_profile.dart';
+
+import 'complete_profile.dart';
 
 Future<void> eventually(
   Future<bool> Function() check, {
@@ -443,6 +447,7 @@ void main() {
       final directory = await Directory.systemTemp.createTemp('2pchat-erase-');
       final profile = _TestProfile(directory);
       var opened = 0;
+      await completeProfile(tester, profile);
       await tester.pumpWidget(
         TwopchatApp(
           profile: profile,
@@ -466,9 +471,25 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('save-message')));
       await shown(find.byType(SelectableText));
 
-      await tester.tap(find.byIcon(Icons.settings_outlined));
+      await tester.tap(
+        find.descendant(
+          of: find.byType(NavigationRail),
+          matching: find.byIcon(Icons.settings_outlined),
+        ),
+      );
       final erase = find.byKey(const ValueKey('settings-erase'));
-      await shown(erase);
+      await shown(find.byType(SettingsPage));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        erase,
+        300,
+        scrollable: find
+            .descendant(
+              of: find.byType(SettingsPage),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
       await tester.pumpAndSettle();
       await tester.tap(erase);
       final confirm = find.byKey(const ValueKey('erase-confirm'));
@@ -479,7 +500,8 @@ void main() {
         await tester.pump(const Duration(milliseconds: 50));
         return opened == 2;
       });
-      await shown(input);
+      // Nothing of the profile is left: it starts anew.
+      await shown(find.byType(OnboardingPage));
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
       expect(find.text('must disappear'), findsNothing);

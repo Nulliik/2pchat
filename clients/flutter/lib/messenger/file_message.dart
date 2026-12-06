@@ -61,6 +61,7 @@ class FileMessage extends StatelessWidget {
       FileState.receiving => strings.attachmentReceiving,
       FileState.ready => null,
       FileState.ended => strings.attachmentEnded,
+      FileState.removed => strings.attachmentRemoved,
     };
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -134,7 +135,9 @@ class FileMessage extends StatelessWidget {
                 onPressed: onSave,
                 child: Text(strings.attachmentSave),
               ),
-            if (file.state != FileState.ready && file.state != FileState.ended)
+            if (file.state != FileState.ready &&
+                file.state != FileState.ended &&
+                file.state != FileState.removed)
               TextButton(onPressed: onCancel, child: Text(strings.cancel)),
           ],
         ),

@@ -399,7 +399,7 @@ void main() {
         ],
         locale: const ui.Locale('en'),
         supportedLocales: AppLocalizations.supportedLocales,
-        home: NetworkPage(hub: hub),
+        home: YggdrasilSettingsPage(hub: hub),
       ),
     );
     await tester.pumpAndSettle();

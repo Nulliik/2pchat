@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../l10n/app_localizations.dart';
+import '../media/media_files.dart';
 import '../messenger/shared_items.dart';
 import '../stickers/sticker_packs.dart';
 import 'group_models.dart';
@@ -39,6 +40,7 @@ class _GroupSharedPage extends StatelessWidget {
               Tab(text: strings.sharedMedia),
               Tab(text: strings.sharedFiles),
               Tab(text: strings.sharedLinks),
+              Tab(text: strings.sharedVoice),
             ],
           ),
         ),
@@ -81,6 +83,18 @@ Iterable<GroupSharedItem> groupSharedItems(
   }
   for (final (index, file) in post.files.indexed) {
     if (isSticker(file.name, file.size) || isStickerPack(file.name)) continue;
+    final voice = isVoice(file.name, file.size);
+    if (kind == SharedKind.voice || voice) {
+      if (kind == SharedKind.voice && voice) {
+        yield (
+          post: post,
+          index: index,
+          label: file.name,
+          icon: Icons.mic_rounded,
+        );
+      }
+      continue;
+    }
     final icon = sharedIcon(file.name);
     final media = icon != Icons.description_outlined;
     if (media == (kind == SharedKind.media)) {

@@ -123,6 +123,7 @@ class _ProfileAvatarCropPageState extends State<ProfileAvatarCropPage> {
         title: Text(strings.profileCropTitle),
         actions: [
           TextButton(
+            key: const ValueKey('profile-crop-done'),
             onPressed: image == null || _saving ? null : _finish,
             child: _saving
                 ? const SizedBox.square(

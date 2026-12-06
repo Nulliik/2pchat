@@ -128,12 +128,12 @@ void main() {
       jsonEncode({'file_name': 'field-guide.pdf', 'file_size': 4096}),
       FileState.offered,
     );
-    await hub.store.receiveFile(
+    final photo = (await hub.store.receiveFile(
       _olga,
       PeerMessageStore.newId(),
       jsonEncode({'file_name': 'site-photo.png', 'file_size': 4096}),
       FileState.offered,
-    );
+    )).message!;
     for (var index = 0; index < 47; index++) {
       await receive('Following message $index');
     }
@@ -179,7 +179,14 @@ void main() {
 
     await tester.tap(find.byType(ContactChatTitle));
     await tester.pumpAndSettle();
-    expect(find.text('site-photo.png'), findsOneWidget);
+    // Pictures are a grid of tiles.
+    expect(
+      find.descendant(
+        of: find.byType(TabBarView),
+        matching: find.byKey(ValueKey(photo.sequence)),
+      ),
+      findsOneWidget,
+    );
     await tester.tap(find.text('Files'));
     await tester.pumpAndSettle();
     expect(find.text('field-guide.pdf'), findsOneWidget);

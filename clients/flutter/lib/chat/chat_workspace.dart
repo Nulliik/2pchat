@@ -19,6 +19,7 @@ import '../messenger/messenger_hub.dart';
 import '../messenger/pair_page.dart';
 import '../messenger/profile_dialog.dart';
 import '../messenger/settings_page.dart';
+import '../messenger/storage_page.dart';
 import '../peer/peer_message_store.dart';
 import '../peer/peer_notifications.dart';
 import '../profile/preview_profile.dart';
@@ -358,6 +359,9 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
               onTraffic: hub == null
                   ? null
                   : () => TrafficPage.open(context, hub.traffic),
+              onStorage: hub == null
+                  ? null
+                  : () => StoragePage.open(context, hub),
               onNetworkReset: hub == null
                   ? null
                   : () => NetworkResetPage.open(context, hub),
@@ -398,7 +402,18 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
                       : contacts
                 : Row(
                     children: [
-                      if (showList) SizedBox(width: listWidth, child: sidebar),
+                      // Hidden, not dropped, behind an open chat: a search
+                      // in the list is still there on the way back.
+                      Offstage(
+                        offstage: !showList,
+                        child: TickerMode(
+                          enabled: showList,
+                          child: ExcludeFocus(
+                            excluding: !showList,
+                            child: SizedBox(width: listWidth, child: sidebar),
+                          ),
+                        ),
+                      ),
                       if (wide && showThread) const VerticalDivider(width: 1),
                       if (showThread)
                         Expanded(

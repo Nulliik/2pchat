@@ -121,7 +121,17 @@ String messagePreview(AppLocalizations strings, PeerMessage message) {
   return message.text;
 }
 
-enum MessageAction { reply, copy, save, forward, pin, edit, delete, deleteForAll }
+enum MessageAction {
+  reply,
+  copy,
+  save,
+  saveGif,
+  forward,
+  pin,
+  edit,
+  delete,
+  deleteForAll,
+}
 
 /// The chosen action, or the chosen emoji.
 typedef MessageChoice = ({MessageAction? action, String? emoji});
@@ -171,6 +181,14 @@ Future<MessageChoice?> showMessageActions(
                 MessageAction.save,
                 Icons.download_rounded,
                 strings.attachmentSave,
+              ),
+            if (message.file case final file?
+                when file.state == FileState.ready &&
+                    file.name.toLowerCase().endsWith('.gif'))
+              item(
+                MessageAction.saveGif,
+                Icons.gif_box_outlined,
+                strings.gifSave,
               ),
             item(MessageAction.pin, Icons.push_pin_outlined, strings.messagePin),
             if (message.file == null || message.file!.label.isNotEmpty)

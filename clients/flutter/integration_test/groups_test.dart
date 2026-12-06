@@ -284,8 +284,9 @@ void main() {
           .any((p) => p['id'] == answer && p['pinned'] == true);
     }, tester: tester);
 
-    // A poll.
-    await tap(key('group-poll'));
+    // A poll, from the attachment panel.
+    await tap(key('contact-attach'));
+    await tap(find.text('Poll'));
     await tester.enterText(key('poll-question'), 'Which?');
     await tester.enterText(key('poll-option-0'), 'One');
     await tester.enterText(key('poll-option-1'), 'Two');

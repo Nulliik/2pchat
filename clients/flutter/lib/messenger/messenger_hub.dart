@@ -17,6 +17,7 @@ import '../peer/peer_routes.dart';
 import '../peer/windows/windows_routes.dart';
 import '../media/file_previews.dart';
 import '../media/media_files.dart';
+import '../media/saved_gifs.dart';
 import '../media/voice.dart';
 import '../network/local_addresses.dart';
 import '../network/network_settings.dart';
@@ -31,6 +32,7 @@ import '../stickers/builtin_stickers.dart';
 import '../stickers/sticker_packs.dart';
 import '../update/update_service.dart';
 import '../wallpaper/chat_wallpapers.dart';
+import 'chat_files.dart';
 import 'hub_files.dart';
 import 'route_keys.dart';
 import 'tor_bridges.dart';
@@ -154,6 +156,7 @@ class MessengerHub extends ChangeNotifier {
       ..onShared = _wallpaperNotice
       ..addListener(_pumpAll);
     await stickers.load();
+    await gifs.load();
     await network.load(before: await _previousMeshPeer());
     await traffic.load();
     for (final MapEntry(key: peer, value: ask) in _choices.asked.entries) {
@@ -858,6 +861,7 @@ class MessengerHub extends ChangeNotifier {
 
   late final wallpapers = ChatWallpapers(profile, engine);
   late final stickers = StickerPacks(profile, engine);
+  late final gifs = SavedGifs(profile, engine);
   late final voice = VoicePlayback(engine);
   late final posters = VideoPosters(engine);
   late final previews = FilePreviews(engine);
@@ -904,6 +908,16 @@ class MessengerHub extends ChangeNotifier {
     StickerPack pack,
     PackSticker sticker,
   ) => _enqueueFile(peer, (id) => stickers.prepare(pack, sticker, peer, id));
+
+  /// Sends a saved GIF, as a new file.
+  Future<void> sendGif(String peer, SavedGif gif) async {
+    final data = await gifs.picture(gif);
+    if (data == null) throw const PeerFailure('attachmentError');
+    await _enqueueFile(
+      peer,
+      (id) => engine.prepareData(data, 'animation.gif', id),
+    );
+  }
 
   Future<void> sendBuiltinSticker(String peer, BuiltinSticker sticker) =>
       _enqueueFile(peer, (id) => stickers.prepareBuiltin(sticker, id));
@@ -1058,6 +1072,7 @@ class MessengerHub extends ChangeNotifier {
       file.state != FileState.offered &&
       file.state != FileState.receiving &&
       file.state != FileState.ended &&
+      file.state != FileState.removed &&
       !isSticker(file.name, file.size) &&
       _pictures.contains(path.extension(file.name).toLowerCase());
 
@@ -1099,7 +1114,7 @@ class MessengerHub extends ChangeNotifier {
   }) async {
     final pending = switch (file.state) {
       FileState.waiting || FileState.offered || FileState.receiving => true,
-      FileState.ready || FileState.ended => false,
+      FileState.ready || FileState.ended || FileState.removed => false,
     };
     try {
       await (pending
@@ -1300,6 +1315,49 @@ class MessengerHub extends ChangeNotifier {
   /// Emits a peer whose file transfer failed.
   Stream<String> get fileErrors => _fileErrors.stream;
   final _fileErrors = StreamController<String>.broadcast();
+
+  /// Complete files of the chats with contacts, by kind.
+  Future<Map<ChatFileKind, ChatFileCount>> chatFiles() async {
+    final found = <ChatFileKind, ChatFileCount>{};
+    for (final (peer: _, :message) in await store.readyFiles()) {
+      final file = message.file!;
+      final kind = chatFileKind(file);
+      if (kind == null) continue;
+      final was = found[kind] ?? (count: 0, bytes: 0);
+      found[kind] = (count: was.count + 1, bytes: was.bytes + file.size);
+    }
+    return found;
+  }
+
+  /// Removes the complete files of [kind] from this device to free space.
+  /// The messages stay and say so. Returns the bytes freed.
+  Future<int> removeChatFiles(ChatFileKind kind) async {
+    var freed = 0;
+    final changed = <String>{};
+    for (final (:peer, :message) in await store.readyFiles()) {
+      final file = message.file!;
+      if (chatFileKind(file) != kind) continue;
+      final moved = await store.setFileState(
+        peer,
+        message.id,
+        FileState.removed,
+        outgoing: message.outgoing,
+        from: const [FileState.ready],
+      );
+      if (!moved) continue;
+      try {
+        await engine.deleteFile(peer, file.meta, outgoing: message.outgoing);
+      } on EngineFailure {
+        // Already gone.
+      }
+      freed += file.size;
+      changed.add(peer);
+    }
+    for (final peer in changed) {
+      await _changed(peer);
+    }
+    return freed;
+  }
 
   Future<void> _changed(String peer) async {
     if (_closed) return;
@@ -1589,7 +1647,8 @@ class MessengerHub extends ChangeNotifier {
                 engine.acceptFile(peer, event.meta).catchError((Object _) {}),
               );
             }
-          case FileState.ready:
+          case FileState.ready || FileState.removed:
+            // Received once; removed here later to free space.
             unawaited(engine.sendReceipt(peer, id).catchError((Object _) {}));
           case null || FileState.ended:
             // Declined, deleted, or not the file it claims to be.

@@ -8,10 +8,13 @@ import 'package:path/path.dart' as path;
 import 'package:twopchat_preview/chat/sqlite_chat_store.dart';
 import 'package:twopchat_preview/lock/app_lock.dart';
 import 'package:twopchat_preview/main.dart';
+import 'package:twopchat_preview/onboarding/onboarding_page.dart';
 import 'package:twopchat_preview/messenger/messenger_hub.dart';
 import 'package:twopchat_preview/pictures/album_page.dart';
 import 'package:twopchat_preview/messenger/file_transfer_files.dart';
 import 'package:twopchat_preview/profile/preview_profile.dart';
+
+import 'complete_profile.dart';
 
 Future<void> eventually(Future<bool> Function() check) async {
   final deadline = DateTime.now().add(const Duration(seconds: 20));
@@ -104,6 +107,7 @@ void main() {
     await lock.setCode('1234');
     await lock.setEraseCode('6666');
     lock.dispose();
+    await completeProfile(tester, profile);
     await tester.pumpWidget(
       TwopchatApp(
         profile: profile,
@@ -142,7 +146,9 @@ void main() {
     await shown(settings);
 
     // Lock it again from the settings, then give the code that erases.
-    await tester.tap(settings);
+    await tester.tap(
+      find.descendant(of: find.byType(NavigationRail), matching: settings),
+    );
     await shown(find.byKey(const ValueKey('settings-lock')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('settings-lock')));
@@ -164,8 +170,9 @@ void main() {
     await enter('6666');
     await eventually(() async {
       await tester.pump(const Duration(milliseconds: 50));
+      // Nothing of the profile is left: it starts anew.
       return find.byKey(const ValueKey('lock-code')).evaluate().isEmpty &&
-          settings.evaluate().isNotEmpty;
+          find.byType(OnboardingPage).evaluate().isNotEmpty;
     });
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);

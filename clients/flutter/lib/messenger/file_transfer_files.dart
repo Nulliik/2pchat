@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as path;
 import 'package:path_provider/path_provider.dart';
@@ -23,7 +24,12 @@ class ChosenFile {
   }
 }
 
+/// Stands in for the system's picture chooser in tests.
+@visibleForTesting
+Future<ChosenFile?> Function()? debugChooseProfileImage;
+
 Future<ChosenFile?> chooseProfileImage() async {
+  if (debugChooseProfileImage case final choose?) return choose();
   if (Platform.isAndroid) {
     try {
       final file = await _android.invokeMapMethod<String, Object?>(
@@ -102,8 +108,10 @@ Future<List<ChosenFile>> chooseFiles({String mimeType = '*/*'}) async {
     type: switch (mimeType) {
       'image/*' => FileType.image,
       'video/*' => FileType.video,
+      'image/gif' => FileType.custom,
       _ => FileType.any,
     },
+    allowedExtensions: mimeType == 'image/gif' ? const ['gif'] : null,
   );
   for (final file in result.take(30)) {
     final size = await file.length();

@@ -9,6 +9,7 @@ import '../chat/conversation_preferences.dart';
 import '../chat/message_bubble.dart';
 import '../engine/engine_service.dart';
 import '../l10n/app_localizations.dart';
+import '../media/gif_sheet.dart';
 import '../media/media_controller.dart';
 import '../media/media_files.dart';
 import '../media/video_editor.dart';
@@ -320,6 +321,12 @@ class _ContactChatPageState extends State<ContactChatPage> {
     await _sendSticker(choice);
   }
 
+  Future<void> _gif() async {
+    final gif = await chooseSavedGif(context, widget.hub.gifs);
+    if (gif == null || !mounted) return;
+    await widget.hub.sendGif(widget.peer, gif);
+  }
+
   Future<void> _sendSticker(StickerChoice choice) async {
     if (choice.builtin case final builtin?) {
       await widget.hub.sendBuiltinSticker(widget.peer, builtin);
@@ -469,6 +476,16 @@ class _ContactChatPageState extends State<ContactChatPage> {
           _startReply(message);
         case MessageAction.save:
           await _file(() => _save(message));
+        case MessageAction.saveGif:
+          await saveGif(
+            context,
+            widget.hub.gifs,
+            () => widget.hub.engine.readFile(
+              widget.peer,
+              message.file!.meta,
+              outgoing: message.outgoing,
+            ),
+          );
         case MessageAction.copy:
           await Clipboard.setData(ClipboardData(text: message.text));
           Haptics.select();
@@ -1046,6 +1063,7 @@ class _ContactChatPageState extends State<ContactChatPage> {
                                       () => _attach(mimeType: 'video/*'),
                                     ),
                               onFile: _fileBusy ? null : () => _file(_attach),
+                              onGif: _fileBusy ? null : () => _file(_gif),
                             ),
                           ],
                         ),

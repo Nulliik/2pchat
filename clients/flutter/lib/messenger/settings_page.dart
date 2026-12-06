@@ -31,6 +31,7 @@ class SettingsPage extends StatefulWidget {
     this.onTor,
     this.onTrackers,
     this.onTraffic,
+    this.onStorage,
     this.onNetworkReset,
     this.onNetworkDebugger,
     this.updates,
@@ -60,6 +61,7 @@ class SettingsPage extends StatefulWidget {
   final VoidCallback? onTor;
   final VoidCallback? onTrackers;
   final VoidCallback? onTraffic;
+  final VoidCallback? onStorage;
   final VoidCallback? onNetworkReset;
   final VoidCallback? onNetworkDebugger;
   final UpdateService? updates;
@@ -121,6 +123,7 @@ class _SettingsPageState extends State<SettingsPage> {
           onTor: widget.onTor,
           onTrackers: widget.onTrackers,
           onTraffic: widget.onTraffic,
+          onStorage: widget.onStorage,
           onNetworkReset: widget.onNetworkReset,
           onNetworkDebugger: widget.onNetworkDebugger,
           updates: widget.updates,
@@ -566,6 +569,19 @@ class _SettingsPageState extends State<SettingsPage> {
                             onTap: open,
                           ),
                       ],
+                    ),
+                  ),
+                ],
+                if (widget.section == null && widget.onStorage != null) ...[
+                  const SizedBox(height: 16),
+                  Card(
+                    child: _SettingsRow(
+                      key: const ValueKey('settings-storage'),
+                      icon: Icons.storage_rounded,
+                      iconColor: const Color(0xff8d6e63),
+                      title: strings.storage,
+                      subtitle: strings.storageHint,
+                      onTap: widget.onStorage,
                     ),
                   ),
                 ],

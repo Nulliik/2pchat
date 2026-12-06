@@ -9,6 +9,7 @@ import '../chat/conversation_preferences.dart';
 import '../chat/message_bubble.dart';
 import '../engine/engine_service.dart';
 import '../l10n/app_localizations.dart';
+import '../media/gif_sheet.dart';
 import '../media/media_controller.dart';
 import '../media/media_files.dart';
 import '../media/video_editor.dart';
@@ -532,6 +533,20 @@ class _GroupPageState extends State<GroupPage> {
     if (choice != null && mounted) await _sendSticker(choice);
   }
 
+  Future<void> _gif() async {
+    final gifs = widget.hub.gifs;
+    final gif = await chooseSavedGif(context, gifs);
+    if (gif == null || !mounted) return;
+    final data = await gifs.picture(gif);
+    if (data == null) throw const PeerFailure('attachmentError');
+    final meta = await widget.hub.engine.prepareData(
+      data,
+      'animation.gif',
+      MessengerHub.newMessageId(),
+    );
+    await _groups.sendStored(widget.group, meta);
+  }
+
   Future<void> _sendSticker(StickerChoice choice) async {
     final id = MessengerHub.newMessageId();
     final stickers = widget.hub.stickers;
@@ -586,6 +601,11 @@ class _GroupPageState extends State<GroupPage> {
     return parts.isEmpty ? null : parts.join(' · ');
   }
 
+  /// The place of the first whole GIF of [post], or -1.
+  static int _gifAt(GroupPost post) => post.files.indexWhere(
+    (file) => file.complete && file.name.toLowerCase().endsWith('.gif'),
+  );
+
   Future<void> _actions(GroupPost post) async {
     final strings = AppLocalizations.of(context);
     final details = _details;
@@ -628,6 +648,8 @@ class _GroupPageState extends State<GroupPage> {
                     ),
                   if (post.text.isNotEmpty)
                     item('copy', Icons.copy_rounded, strings.messageCopy),
+                  if (_gifAt(post) >= 0)
+                    item('saveGif', Icons.gif_box_outlined, strings.gifSave),
                   if (details.canPin)
                     item(
                       post.pinned ? 'unpin' : 'pin',
@@ -668,6 +690,12 @@ class _GroupPageState extends State<GroupPage> {
       case 'copy':
         await Clipboard.setData(ClipboardData(text: post.text));
         Haptics.select();
+      case 'saveGif':
+        await saveGif(
+          context,
+          widget.hub.gifs,
+          () => _groups.file(widget.group, post.id, _gifAt(post)),
+        );
       case 'pin' || 'unpin':
         await _try(
           () => _groups.run(widget.group, 'pin', {
@@ -1002,6 +1030,7 @@ class _GroupPageState extends State<GroupPage> {
               ? null
               : () => _file(() => _attach(mimeType: 'video/*')),
           onFile: _busy || !details.canMedia ? null : () => _file(_attach),
+          onGif: _busy || !details.canMedia ? null : () => _file(_gif),
           onPoll: _poll,
         ),
       ],

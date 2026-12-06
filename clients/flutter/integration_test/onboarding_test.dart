@@ -7,9 +7,13 @@ import 'package:path/path.dart' as path;
 import 'package:twopchat_preview/chat/chat_workspace.dart';
 import 'package:twopchat_preview/chat/sqlite_chat_store.dart';
 import 'package:twopchat_preview/main.dart';
+import 'package:twopchat_preview/messenger/file_transfer_files.dart';
+import 'package:twopchat_preview/messenger/profile_avatar_crop.dart';
 import 'package:twopchat_preview/network/network_settings.dart';
 import 'package:twopchat_preview/onboarding/onboarding_page.dart';
 import 'package:twopchat_preview/profile/preview_profile.dart';
+
+import 'complete_profile.dart';
 
 Future<void> eventually(Future<bool> Function() check) async {
   final deadline = DateTime.now().add(const Duration(seconds: 30));
@@ -51,6 +55,28 @@ void main() {
         find.byKey(const ValueKey('onboarding-name')),
         'Anna',
       );
+      // Without a picture the profile is not complete.
+      await tap('onboarding-next');
+      expect(
+        find.byKey(const ValueKey('onboarding-route-direct')),
+        findsNothing,
+      );
+      final picture = File(path.join(directory.path, 'face.png'));
+      await tester.runAsync(
+        () async => picture.writeAsBytes(await facePicture()),
+      );
+      debugChooseProfileImage = () async =>
+          ChosenFile(picture.path, 'face.png', temporary: false);
+      addTearDown(() => debugChooseProfileImage = null);
+      await tester.tap(find.byKey(const ValueKey('onboarding-avatar')));
+      await shown(find.byKey(const ValueKey('profile-crop-canvas')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('profile-crop-done')));
+      await eventually(() async {
+        await tester.pump(const Duration(milliseconds: 50));
+        return find.byType(ProfileAvatarCropPage).evaluate().isEmpty;
+      });
+      await tester.pumpAndSettle();
       await tap('onboarding-next');
       // Ways to connect: direct and Yggdrasil are on, Tor is off.
       bool on(String key) =>

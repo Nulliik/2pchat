@@ -344,6 +344,7 @@ class _GroupPersonPageState extends State<_GroupPersonPage> {
                           Tab(text: strings.sharedMedia),
                           Tab(text: strings.sharedFiles),
                           Tab(text: strings.sharedLinks),
+                          Tab(text: strings.sharedVoice),
                         ],
                       ),
                       Expanded(

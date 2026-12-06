@@ -75,6 +75,7 @@ class ContactComposer extends StatefulWidget {
     this.onSticker,
     this.onAttach,
     this.onGallery,
+    this.onGif,
     this.onVideo,
     this.onFile,
     this.onPoll,
@@ -91,6 +92,9 @@ class ContactComposer extends StatefulWidget {
   final VoidCallback? onSticker;
   final VoidCallback? onAttach;
   final VoidCallback? onGallery;
+
+  /// Opens the saved GIFs.
+  final VoidCallback? onGif;
   final VoidCallback? onVideo;
   final VoidCallback? onFile;
 
@@ -127,7 +131,7 @@ class _ContactComposerState extends State<ContactComposer> {
       (
         Icons.emoji_emotions_outlined,
         strings.attachmentGif,
-        widget.onGallery ?? widget.onAttach,
+        widget.onGif ?? widget.onGallery ?? widget.onAttach,
       ),
       (
         Icons.insert_drive_file_outlined,

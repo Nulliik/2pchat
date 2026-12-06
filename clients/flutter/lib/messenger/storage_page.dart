@@ -1,0 +1,257 @@
+import 'dart:io';
+
+import 'package:material_ui/material_ui.dart';
+import 'package:path/path.dart' as path;
+
+import '../chat/haptics.dart';
+import '../l10n/app_localizations.dart';
+import 'chat_files.dart';
+import 'file_message.dart';
+import 'messenger_hub.dart';
+
+/// What the profile takes on this device.
+typedef ProfileUsage = ({int messages, int files, int other});
+
+/// Measures the profile in [folder]: the message stores, the sealed files of
+/// the engine and of groups, and everything else.
+Future<ProfileUsage> measureProfile(Directory folder) async {
+  var messages = 0, files = 0, other = 0;
+  if (!await folder.exists()) return (messages: 0, files: 0, other: 0);
+  await for (final entry in folder.list(recursive: true, followLinks: false)) {
+    if (entry is! File) continue;
+    final int size;
+    try {
+      size = await entry.length();
+    } on FileSystemException {
+      continue;
+    }
+    final relative = path.split(path.relative(entry.path, from: folder.path));
+    final top = relative.first;
+    if (top.contains('.sqlite3')) {
+      messages += size;
+    } else if (relative.length > 1 &&
+        const {'files', 'groups', 'sticker-packs'}.contains(top)) {
+      files += size;
+    } else {
+      other += size;
+    }
+  }
+  return (messages: messages, files: files, other: other);
+}
+
+/// Shows what the profile takes, and frees space by removing files of chats
+/// from this device; their messages stay.
+class StoragePage extends StatefulWidget {
+  const StoragePage({super.key, required this.hub});
+
+  final MessengerHub hub;
+
+  static Future<void> open(BuildContext context, MessengerHub hub) =>
+      Navigator.push<void>(
+        context,
+        MaterialPageRoute(builder: (_) => StoragePage(hub: hub)),
+      );
+
+  @override
+  State<StoragePage> createState() => _StoragePageState();
+}
+
+class _StoragePageState extends State<StoragePage> {
+  ProfileUsage? _usage;
+  Map<ChatFileKind, ChatFileCount>? _files;
+  bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _measure();
+  }
+
+  Future<void> _measure() async {
+    final usage = await measureProfile(await widget.hub.profile.directory());
+    final files = await widget.hub.chatFiles();
+    if (!mounted) return;
+    setState(() {
+      _usage = usage;
+      _files = files;
+    });
+  }
+
+  Future<void> _remove(ChatFileKind kind, String title) async {
+    final strings = AppLocalizations.of(context);
+    final count = _files?[kind];
+    if (count == null || count.count == 0) return;
+    final sure = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(strings.storageRemoveTitle(title)),
+        content: Text(
+          strings.storageRemoveText(count.count, fileSizeText(count.bytes)),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: Text(strings.cancel),
+          ),
+          FilledButton(
+            key: const ValueKey('storage-remove-confirm'),
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(strings.storageRemove),
+          ),
+        ],
+      ),
+    );
+    if (sure != true || !mounted) return;
+    setState(() => _busy = true);
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final freed = await widget.hub.removeChatFiles(kind);
+      Haptics.done();
+      messenger.showSnackBar(
+        SnackBar(content: Text(strings.storageFreed(fileSizeText(freed)))),
+      );
+    } catch (_) {
+      messenger.showSnackBar(
+        SnackBar(content: Text(strings.storageRemoveError)),
+      );
+    } finally {
+      if (mounted) setState(() => _busy = false);
+      await _measure();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    final usage = _usage;
+    final files = _files;
+    String size(int? bytes) => bytes == null ? '…' : fileSizeText(bytes);
+    Widget part(String key, IconData icon, String title, String hint, int? b) =>
+        ListTile(
+          key: ValueKey('storage-$key'),
+          leading: Icon(icon),
+          title: Text(title),
+          subtitle: Text(hint),
+          trailing: Text(size(b), style: theme.textTheme.bodyMedium),
+        );
+    Widget kind(ChatFileKind kind, IconData icon, String title) {
+      final count = files?[kind] ?? (count: 0, bytes: 0);
+      return ListTile(
+        key: ValueKey('storage-kind-${kind.name}'),
+        leading: Icon(icon),
+        title: Text(title),
+        subtitle: Text(
+          files == null
+              ? '…'
+              : strings.storageFileCount(
+                  count.count,
+                  fileSizeText(count.bytes),
+                ),
+        ),
+        trailing: TextButton(
+          key: ValueKey('storage-remove-${kind.name}'),
+          onPressed: _busy || files == null || count.count == 0
+              ? null
+              : () => _remove(kind, title),
+          child: Text(strings.storageRemove),
+        ),
+      );
+    }
+
+    return Scaffold(
+      appBar: AppBar(title: Text(strings.storage)),
+      body: SafeArea(
+        child: Align(
+          alignment: Alignment.topCenter,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 640),
+            child: ListView(
+              padding: const EdgeInsets.all(16),
+              children: [
+                Text(
+                  usage == null
+                      ? '…'
+                      : fileSizeText(
+                          usage.messages + usage.files + usage.other,
+                        ),
+                  key: const ValueKey('storage-total'),
+                  style: theme.textTheme.headlineMedium,
+                ),
+                Text(
+                  strings.storageTotalHint,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Card(
+                  child: Column(
+                    children: [
+                      part(
+                        'messages',
+                        Icons.chat_bubble_outline_rounded,
+                        strings.storageMessages,
+                        strings.storageMessagesHint,
+                        usage?.messages,
+                      ),
+                      part(
+                        'files',
+                        Icons.perm_media_outlined,
+                        strings.storageFiles,
+                        strings.storageFilesHint,
+                        usage?.files,
+                      ),
+                      part(
+                        'other',
+                        Icons.settings_suggest_outlined,
+                        strings.storageOther,
+                        strings.storageOtherHint,
+                        usage?.other,
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 24),
+                Text(
+                  strings.storageFreeTitle,
+                  style: theme.textTheme.titleMedium,
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  strings.storageFreeHint,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                if (_busy) const LinearProgressIndicator(),
+                Card(
+                  child: Column(
+                    children: [
+                      kind(
+                        ChatFileKind.media,
+                        Icons.photo_library_outlined,
+                        strings.storageMedia,
+                      ),
+                      kind(
+                        ChatFileKind.files,
+                        Icons.insert_drive_file_outlined,
+                        strings.sharedFiles,
+                      ),
+                      kind(
+                        ChatFileKind.voice,
+                        Icons.mic_none_rounded,
+                        strings.sharedVoice,
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
