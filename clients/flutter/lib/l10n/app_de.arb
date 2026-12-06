@@ -520,6 +520,7 @@
   "profileCropTitle": "Profilbild zuschneiden",
   "profileCropDone": "Fertig",
   "notificationShowText": "Nachrichtentext anzeigen",
+  "notificationPrivacyHint": "Wenn diese Option aktiviert ist, können Nachrichtenvorschauen auf dem Sperrbildschirm erscheinen. Android steuert zusätzlich, welche Benachrichtigungsinhalte dort sichtbar sind.",
   "notificationQuickReply": "Schnellantwort erlauben",
   "notificationReply": "Antworten"
 }

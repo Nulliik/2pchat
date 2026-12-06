@@ -570,6 +570,7 @@
   "notifications": "Message notifications",
   "notificationBody": "New message",
   "notificationShowText": "Show message text",
+  "notificationPrivacyHint": "If enabled, message previews may appear on your lock screen. Android also controls what notifications reveal there.",
   "notificationQuickReply": "Allow quick reply",
   "notificationReply": "Reply",
   "notificationUnavailable": "Notifications are unavailable.",

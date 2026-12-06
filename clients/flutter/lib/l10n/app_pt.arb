@@ -520,6 +520,7 @@
   "profileCropTitle": "Cortar foto do perfil",
   "profileCropDone": "Concluir",
   "notificationShowText": "Mostrar o texto da mensagem",
+  "notificationPrivacyHint": "Se ativada, as prévias das mensagens podem aparecer na tela de bloqueio. O Android também controla quais informações das notificações ficam visíveis.",
   "notificationQuickReply": "Permitir resposta rápida",
   "notificationReply": "Responder"
 }

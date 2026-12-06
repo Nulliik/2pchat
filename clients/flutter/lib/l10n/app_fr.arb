@@ -520,6 +520,7 @@
   "profileCropTitle": "Recadrer la photo de profil",
   "profileCropDone": "Terminé",
   "notificationShowText": "Afficher le texte du message",
+  "notificationPrivacyHint": "Si cette option est activée, des aperçus des messages peuvent apparaître sur l’écran de verrouillage. Android contrôle également les informations affichées dans les notifications.",
   "notificationQuickReply": "Autoriser la réponse rapide",
   "notificationReply": "Répondre"
 }

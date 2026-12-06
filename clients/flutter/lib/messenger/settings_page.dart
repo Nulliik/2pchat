@@ -418,6 +418,7 @@ class _SettingsPageState extends State<SettingsPage> {
                             SwitchListTile(
                               key: const ValueKey('settings-notification-text'),
                               title: Text(strings.notificationShowText),
+                              subtitle: Text(strings.notificationPrivacyHint),
                               value: notifications.showMessageText,
                               onChanged: (value) async {
                                 await notifications.setShowMessageText(value);

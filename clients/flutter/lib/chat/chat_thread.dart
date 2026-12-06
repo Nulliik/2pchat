@@ -24,6 +24,7 @@ class ChatThread extends StatefulWidget {
     required this.conversation,
     required this.model,
     required this.onBack,
+    this.onSettings,
     this.preferences,
     this.files,
   });
@@ -31,6 +32,7 @@ class ChatThread extends StatefulWidget {
   final Conversation conversation;
   final ChatViewModel model;
   final VoidCallback? onBack;
+  final VoidCallback? onSettings;
   final ConversationPreferences? preferences;
 
   /// Where attachments are sealed; without the engine there is none, and
@@ -288,6 +290,13 @@ class _ChatThreadState extends State<ChatThread> {
                     ],
                   ),
                 ),
+                if (widget.onSettings != null)
+                  IconButton(
+                    key: const ValueKey('thread-settings'),
+                    tooltip: strings.settings,
+                    onPressed: widget.onSettings,
+                    icon: const Icon(Icons.settings_outlined),
+                  ),
               ],
             ),
           ),

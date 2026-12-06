@@ -520,6 +520,7 @@
   "profileCropTitle": "Recortar foto de perfil",
   "profileCropDone": "Listo",
   "notificationShowText": "Mostrar el texto del mensaje",
+  "notificationPrivacyHint": "Si activas esta opción, las vistas previas pueden aparecer en la pantalla de bloqueo. Android también controla qué muestran allí las notificaciones.",
   "notificationQuickReply": "Permitir respuesta rápida",
   "notificationReply": "Responder"
 }

@@ -431,6 +431,7 @@
   "notifications": "Уведомления о сообщениях",
   "notificationBody": "Новое сообщение",
   "notificationShowText": "Показывать текст сообщения",
+  "notificationPrivacyHint": "Если включить эту настройку, текст сообщений может появляться на экране блокировки. Какие данные там видны, также зависит от настроек Android.",
   "notificationQuickReply": "Разрешить быстрый ответ",
   "notificationReply": "Ответить",
   "notificationUnavailable": "Уведомления недоступны.",

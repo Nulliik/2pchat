@@ -99,6 +99,7 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
   bool _showConversation = false;
   bool _showContacts = false;
   bool _showSettings = false;
+  bool _settingsReturnToConversation = false;
   bool? _backgroundEnabled;
   bool _creating = false;
 
@@ -197,12 +198,14 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
 
   Future<void> _settings() async {
     Haptics.select();
+    final returnToConversation = _showConversation;
     final background = BackgroundMode.supported
         ? await BackgroundMode.enabled()
         : null;
     if (!mounted) return;
     setState(() {
       _backgroundEnabled = background;
+      _settingsReturnToConversation = returnToConversation;
       _showSettings = true;
       _showContacts = false;
       _showConversation = false;
@@ -320,7 +323,7 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
               background: _backgroundEnabled,
               onBack: () => setState(() {
                 _showSettings = false;
-                _showConversation = false;
+                _showConversation = _settingsReturnToConversation;
               }),
               profileName: hub?.ownProfile.name ?? '',
               profileAvatar: hub?.ownProfile.avatar,
@@ -408,6 +411,7 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
                                   openAt: _openAt,
                                   preferences: _preferences,
                                   onBack: onBack,
+                                  onSettings: _settings,
                                 )
                               : group != null
                               ? GroupPage(
@@ -416,6 +420,7 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
                                   group: group,
                                   preferences: _preferences,
                                   onBack: onBack,
+                                  onSettings: _settings,
                                   onOpenPeer: _openContact,
                                   onOpenGroup: _openGroup,
                                   onGone: () {
@@ -434,6 +439,7 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
                                   preferences: _preferences,
                                   files: _files,
                                   onBack: onBack,
+                                  onSettings: _settings,
                                 ),
                         ),
                     ],
@@ -443,7 +449,10 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
               onPopInvokedWithResult: (didPop, _) {
                 if (!didPop && !wide) {
                   if (_showSettings) {
-                    setState(() => _showSettings = false);
+                    setState(() {
+                      _showSettings = false;
+                      _showConversation = _settingsReturnToConversation;
+                    });
                   } else if (_showContacts) {
                     setState(() => _showContacts = false);
                   } else if (showThread) {
