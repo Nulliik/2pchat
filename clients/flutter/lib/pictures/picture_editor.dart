@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../chat/caption_helper.dart';
 import '../l10n/app_localizations.dart';
 import 'picture_edit.dart';
 
@@ -26,6 +27,7 @@ Future<T?> editPicture<T>(
   bool square = false,
   bool mayKeepOriginal = false,
   String? action,
+  CaptionHelper? captionHelper,
 }) async {
   final image = await decodePicture(data);
   if (image == null) throw const FormatException('picture');
@@ -41,6 +43,7 @@ Future<T?> editPicture<T>(
           square: square,
           mayKeepOriginal: mayKeepOriginal,
           action: action,
+          captionHelper: captionHelper,
         ),
       ),
     );
@@ -70,6 +73,7 @@ class PictureEditor extends StatefulWidget {
     this.square = false,
     this.mayKeepOriginal = false,
     this.action,
+    this.captionHelper,
   });
 
   /// Disposed with this page.
@@ -77,6 +81,7 @@ class PictureEditor extends StatefulWidget {
   final bool square;
   final bool mayKeepOriginal;
   final String? action;
+  final CaptionHelper? captionHelper;
 
   @override
   State<PictureEditor> createState() => _PictureEditorState();
@@ -105,6 +110,7 @@ class _PictureEditorState extends State<PictureEditor> {
       ? PictureEdit(crop: const PictureEdit().cropOf(widget.image, 1))
       : const PictureEdit();
   final _caption = TextEditingController();
+  final _captionFocus = FocusNode();
   bool _drawing = false;
   bool _high = false;
   Color _color = _colors.first;
@@ -116,6 +122,7 @@ class _PictureEditorState extends State<PictureEditor> {
   void dispose() {
     widget.image.dispose();
     _caption.dispose();
+    _captionFocus.dispose();
     super.dispose();
   }
 
@@ -324,11 +331,14 @@ class _PictureEditorState extends State<PictureEditor> {
             ),
             // A picture to send may have a caption.
             if (widget.mayKeepOriginal)
+              ?widget.captionHelper?.call(_caption, _captionFocus),
+            if (widget.mayKeepOriginal)
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 12),
                 child: TextField(
                   key: const ValueKey('editor-caption'),
                   controller: _caption,
+                  focusNode: _captionFocus,
                   maxLength: 1000,
                   minLines: 1,
                   maxLines: 3,

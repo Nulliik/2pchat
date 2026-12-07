@@ -12,6 +12,7 @@ import '../l10n/app_localizations.dart';
 import '../media/gif_sheet.dart';
 import '../media/media_controller.dart';
 import '../media/media_files.dart';
+import '../media/picture_sizes.dart';
 import '../media/video_editor.dart';
 import '../media/video_page.dart';
 import '../media/voice.dart';
@@ -438,7 +439,7 @@ class _GroupPageState extends State<GroupPage> {
           context,
           MaterialPageRoute(
             fullscreenDialog: true,
-            builder: (_) => AlbumPage(files: album),
+            builder: (_) => AlbumPage(files: album, captionHelper: _mentionsIn),
           ),
         );
         if (draft == null) return;
@@ -462,6 +463,15 @@ class _GroupPageState extends State<GroupPage> {
     }
   }
 
+  /// Members to mention in the caption of a file.
+  Widget _mentionsIn(TextEditingController caption, FocusNode focus) =>
+      MentionSuggestions(
+        hub: widget.hub,
+        draft: caption,
+        people: _details?.people ?? const [],
+        onChosen: focus.requestFocus,
+      );
+
   Future<void> _attachOne(ChosenFile source) async {
     final whole = [
       {'path': source.path, 'name': source.name},
@@ -475,6 +485,7 @@ class _GroupPageState extends State<GroupPage> {
         path: source.path,
         name: source.name,
         size: size,
+        captionHelper: _mentionsIn,
       );
       if (choice == null) return;
       final (:caption, :draft) = choice;
@@ -504,6 +515,7 @@ class _GroupPageState extends State<GroupPage> {
           data,
           mayKeepOriginal: true,
           action: AppLocalizations.of(context).peerSend,
+          captionHelper: _mentionsIn,
           use: (edited) async {
             await _groups.sendFiles(
               widget.group,
@@ -815,6 +827,7 @@ class _GroupPageState extends State<GroupPage> {
     if (isSticker(file.name, file.size)) {
       return _GroupPicture(
         key: ValueKey(ref.meta),
+        id: ref.meta,
         load: () => _groups.file(widget.group, post.id, index, sticker: true),
         size: 160,
         fallback: _FileRow(file: file, onSave: () => _save(post, index, file)),
@@ -844,6 +857,7 @@ class _GroupPageState extends State<GroupPage> {
     if (file.size > 8 * 1024 * 1024 || !_isPicture(file.name)) return row;
     return _GroupPicture(
       key: ValueKey(ref.meta),
+      id: ref.meta,
       load: () => _groups.file(widget.group, post.id, index),
       size: 280,
       onSave: () => _save(post, index, file),
@@ -920,40 +934,63 @@ class _GroupPageState extends State<GroupPage> {
         ),
       ].join(': '),
     };
+    final bubble = MessageBubble(
+      groupStart: joinsOlder,
+      groupEnd: joinsNewer,
+      author: post.mine || joinsOlder ? null : _name(post),
+      onAuthor: post.from.isEmpty
+          ? null
+          : () => _openPerson(post.from, post.name),
+      text: post.deleted ? strings.groupDeleted : post.text,
+      marks: post.deleted ? const [] : _mentions.of(post.text),
+      outgoing: post.mine,
+      time: post.time,
+      quote: post.deleted ? null : quote,
+      onQuote: post.replyTo.isEmpty ? null : () => _jumpTo(post.replyTo),
+      chips: [
+        for (final reaction in post.reactions)
+          (
+            emoji: reaction.emoji,
+            count: reaction.by.length,
+            mine: reaction.mine,
+          ),
+      ],
+      onReaction: post.deleted
+          ? null
+          : (emoji) => unawaited(_react(post, emoji)),
+      status: _status(post, strings),
+      body: _body(post),
+      plain: _isSticker(post) && !post.deleted,
+      onActions: () => _actions(post),
+    );
     return SwipeReply(
       key: ValueKey(post.id),
       highlighted: post.id == _anchor,
       outgoing: post.mine,
       onReply: () => _startReply(post),
-      child: MessageBubble(
-        groupStart: joinsOlder,
-        groupEnd: joinsNewer,
-        author: post.mine || joinsOlder ? null : _name(post),
-        onAuthor: post.from.isEmpty
-            ? null
-            : () => _openPerson(post.from, post.name),
-        text: post.deleted ? strings.groupDeleted : post.text,
-        marks: post.deleted ? const [] : _mentions.of(post.text),
-        outgoing: post.mine,
-        time: post.time,
-        quote: post.deleted ? null : quote,
-        onQuote: post.replyTo.isEmpty ? null : () => _jumpTo(post.replyTo),
-        chips: [
-          for (final reaction in post.reactions)
-            (
-              emoji: reaction.emoji,
-              count: reaction.by.length,
-              mine: reaction.mine,
+      child: post.mine || post.from.isEmpty
+          ? bubble
+          : Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                SizedBox(
+                  width: 34,
+                  child: joinsNewer
+                      ? null
+                      : Padding(
+                          padding: EdgeInsets.only(bottom: joinsOlder ? 1 : 4),
+                          child: _AuthorAvatar(
+                            hub: widget.hub,
+                            fingerprint: post.from,
+                            name: _name(post),
+                            onTap: () => _openPerson(post.from, post.name),
+                          ),
+                        ),
+                ),
+                const SizedBox(width: 6),
+                Expanded(child: bubble),
+              ],
             ),
-        ],
-        onReaction: post.deleted
-            ? null
-            : (emoji) => unawaited(_react(post, emoji)),
-        status: _status(post, strings),
-        body: _body(post),
-        plain: _isSticker(post) && !post.deleted,
-        onActions: () => _actions(post),
-      ),
     );
   }
 
@@ -1292,12 +1329,14 @@ class _DownloadBar extends StatelessWidget {
 class _GroupPicture extends StatefulWidget {
   const _GroupPicture({
     super.key,
+    required this.id,
     required this.load,
     required this.size,
     required this.fallback,
     this.onSave,
   });
 
+  final String id;
   final Future<Uint8List?> Function() load;
   final double size;
   final Widget fallback;
@@ -1308,7 +1347,15 @@ class _GroupPicture extends StatefulWidget {
 }
 
 class _GroupPictureState extends State<_GroupPicture> {
-  late final Future<Uint8List?> _bytes = widget.load();
+  late final Future<Uint8List?> _bytes = _load();
+
+  Future<Uint8List?> _load() async {
+    final bytes = await widget.load();
+    if (bytes != null) await PictureSizes.learn(widget.id, bytes);
+    return bytes;
+  }
+
+  Size get _box => Size(widget.size * 1.3, widget.size);
 
   Future<void> _open(Uint8List bytes) => showDialog<void>(
     context: context,
@@ -1347,8 +1394,12 @@ class _GroupPictureState extends State<_GroupPicture> {
   Widget build(BuildContext context) => FutureBuilder(
     future: _bytes,
     builder: (context, snapshot) {
+      // Known from before, the size is kept while it loads again.
+      final shown = PictureSizes.shown(widget.id, _box);
       if (snapshot.connectionState != ConnectionState.done) {
-        return SizedBox.square(dimension: widget.size / 2);
+        return shown == null
+            ? SizedBox.square(dimension: widget.size / 2)
+            : SizedBox.fromSize(size: shown);
       }
       final bytes = snapshot.data;
       if (bytes == null) return widget.fallback;
@@ -1357,10 +1408,9 @@ class _GroupPictureState extends State<_GroupPicture> {
         child: ClipRRect(
           borderRadius: BorderRadius.circular(12),
           child: ConstrainedBox(
-            constraints: BoxConstraints(
-              maxHeight: widget.size,
-              maxWidth: widget.size * 1.3,
-            ),
+            constraints: shown == null
+                ? BoxConstraints(maxHeight: _box.height, maxWidth: _box.width)
+                : BoxConstraints.tight(shown),
             child: Image.memory(
               bytes,
               // Decoded at the shown size, whatever size the sender claims.
@@ -1402,4 +1452,37 @@ class GroupAvatar extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The picture of who wrote a message in a group: theirs if they are a
+/// contact, their initial otherwise.
+class _AuthorAvatar extends StatelessWidget {
+  const _AuthorAvatar({
+    required this.hub,
+    required this.fingerprint,
+    required this.name,
+    required this.onTap,
+  });
+
+  final MessengerHub hub;
+  final String fingerprint;
+  final String name;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: hub,
+    builder: (context, _) => GestureDetector(
+      key: ValueKey('group-author-$fingerprint'),
+      onTap: onTap,
+      child: ProfileAvatar(
+        name: name,
+        avatar: switch (hub.thread(fingerprint)) {
+          final thread? when thread.saved => thread.profile.avatar,
+          _ => null,
+        },
+        radius: 17,
+      ),
+    ),
+  );
 }

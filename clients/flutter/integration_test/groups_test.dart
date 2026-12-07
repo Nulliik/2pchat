@@ -14,10 +14,13 @@ import 'package:twopchat_preview/engine/engine_service.dart';
 import 'package:twopchat_preview/groups/group_models.dart';
 import 'package:twopchat_preview/groups/groups.dart';
 import 'package:twopchat_preview/l10n/app_localizations.dart';
+import 'package:twopchat_preview/messenger/file_transfer_files.dart';
 import 'package:twopchat_preview/messenger/messenger_hub.dart';
 import 'package:twopchat_preview/peer/peer_message_store.dart';
 import 'package:twopchat_preview/peer/peer_routes.dart';
 import 'package:twopchat_preview/profile/preview_profile.dart';
+
+import 'complete_profile.dart';
 
 /// On a device the bot runs on the computer, behind a socket; see
 /// tool/group_bot_bridge.py.
@@ -263,6 +266,8 @@ void main() {
       'event': hello['id'],
     }) as String;
     await appears(find.text('Hello, @Me'));
+    // Beside what others write is who wrote it.
+    expect(key('group-author-${bot.fingerprint}'), findsWidgets);
     await appears(find.text('👍'));
     await appears(find.text('Me: Hello, robot'));
     // Shown with the name this user gave, not that of the group.
@@ -344,6 +349,30 @@ void main() {
       return (list.single as Map)['mention'] == true;
     }, tester: tester);
 
+    // A member is named in the caption of a picture too.
+    final picture = File(path.join(directory.path, 'face.png'));
+    await picture.writeAsBytes((await tester.runAsync(facePicture))!);
+    debugChooseFiles = (_) async => [
+      ChosenFile(picture.path, 'face.png', temporary: false),
+    ];
+    addTearDown(() => debugChooseFiles = null);
+    await tap(key('contact-attach'));
+    await tap(find.text('Gallery'));
+    await appears(key('editor-caption'));
+    await tester.enterText(key('editor-caption'), 'with @ro');
+    await appears(key('mention-${bot.fingerprint}'));
+    await tap(key('mention-${bot.fingerprint}'));
+    expect(
+      tester.widget<TextField>(key('editor-caption')).controller!.text,
+      'with @Robot ',
+    );
+    await tap(key('editor-done'));
+    await eventually('the caption names the bot', () async {
+      return (await bot.posts(group)).any(
+        (p) => p['text'] == 'with @Robot' && (p['files'] as List).length == 1,
+      );
+    }, tester: tester);
+
     // Forwarded to a group, to a contact, and from there.
     final second = await hub.groups.create(
       'Second',
@@ -355,6 +384,14 @@ void main() {
       final bubble = find.descendant(
         of: find.byType(MessageBubble),
         matching: find.text(message),
+      );
+      await tester.scrollUntilVisible(
+        bubble,
+        200,
+        scrollable: find.descendant(
+          of: key('contact-history'),
+          matching: find.byType(Scrollable),
+        ),
       );
       await tester.ensureVisible(bubble);
       await tester.pumpAndSettle();

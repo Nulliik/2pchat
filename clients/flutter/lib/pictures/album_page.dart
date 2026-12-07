@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:material_ui/material_ui.dart';
 
 import '../l10n/app_localizations.dart';
+import '../chat/caption_helper.dart';
 import '../messenger/file_transfer_files.dart';
 import 'picture_editor.dart';
 
@@ -14,9 +15,10 @@ typedef AlbumDraft = ({List<AlbumItem> items, String caption});
 
 /// Shows chosen pictures before they are sent together; null if cancelled.
 class AlbumPage extends StatefulWidget {
-  const AlbumPage({super.key, required this.files});
+  const AlbumPage({super.key, required this.files, this.captionHelper});
 
   final List<ChosenFile> files;
+  final CaptionHelper? captionHelper;
 
   @override
   State<AlbumPage> createState() => _AlbumPageState();
@@ -27,10 +29,12 @@ class _AlbumPageState extends State<AlbumPage> {
     for (final file in widget.files) (file: file, png: null),
   ];
   final _caption = TextEditingController();
+  final _captionFocus = FocusNode();
 
   @override
   void dispose() {
     _caption.dispose();
+    _captionFocus.dispose();
     super.dispose();
   }
 
@@ -75,6 +79,7 @@ class _AlbumPageState extends State<AlbumPage> {
                 ],
               ),
             ),
+            ?widget.captionHelper?.call(_caption, _captionFocus),
             Padding(
               padding: const EdgeInsets.all(12),
               child: Row(
@@ -83,6 +88,7 @@ class _AlbumPageState extends State<AlbumPage> {
                     child: TextField(
                       key: const ValueKey('album-caption'),
                       controller: _caption,
+                      focusNode: _captionFocus,
                       maxLength: 1000,
                       minLines: 1,
                       maxLines: 3,

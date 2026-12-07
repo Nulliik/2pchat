@@ -82,7 +82,12 @@ Future<ChosenFile?> chooseFile() async {
 }
 
 /// Several files to send; empty if cancelled.
+/// Stands in for the system's file chooser in tests.
+@visibleForTesting
+Future<List<ChosenFile>> Function(String mimeType)? debugChooseFiles;
+
 Future<List<ChosenFile>> chooseFiles({String mimeType = '*/*'}) async {
+  if (debugChooseFiles case final choose?) return choose(mimeType);
   if (Platform.isAndroid) {
     try {
       final method = mimeType == 'image/*' || mimeType == 'video/*'

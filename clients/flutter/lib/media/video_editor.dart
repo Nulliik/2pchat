@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../chat/caption_helper.dart';
 import '../engine/engine_service.dart';
 import '../l10n/app_localizations.dart';
 import '../messenger/file_message.dart';
@@ -21,6 +22,7 @@ Future<VideoChoice?> editVideo(
   required String path,
   required String name,
   required int size,
+  CaptionHelper? captionHelper,
 }) => Navigator.push<VideoChoice>(
   context,
   MaterialPageRoute(
@@ -30,6 +32,7 @@ Future<VideoChoice?> editVideo(
       name: name,
       size: size,
       transcoder: VideoTranscoder(discard: engine.closeMedia),
+      captionHelper: captionHelper,
     ),
   ),
 );
@@ -41,12 +44,14 @@ class VideoEditor extends StatefulWidget {
     required this.name,
     required this.size,
     required this.transcoder,
+    this.captionHelper,
   });
 
   final String path;
   final String name;
   final int size;
   final VideoTranscoder transcoder;
+  final CaptionHelper? captionHelper;
 
   @override
   State<VideoEditor> createState() => _VideoEditorState();
@@ -57,6 +62,7 @@ class _VideoEditorState extends State<VideoEditor> {
   static const _shortest = Duration(seconds: 1);
 
   final _caption = TextEditingController();
+  final _captionFocus = FocusNode();
   final _strip = <ui.Image>[];
   MediaController? _player;
   VideoSource? _source;
@@ -138,6 +144,7 @@ class _VideoEditorState extends State<VideoEditor> {
     unawaited(widget.transcoder.cancel().catchError((Object _) {}));
     _player?.removeListener(_onPlayer);
     _caption.dispose();
+    _captionFocus.dispose();
     for (final image in _strip) {
       image.dispose();
     }
@@ -314,12 +321,14 @@ class _VideoEditorState extends State<VideoEditor> {
             ),
           ),
         const SizedBox(height: 8),
+        ?widget.captionHelper?.call(_caption, _captionFocus),
         Row(
           children: [
             Expanded(
               child: TextField(
                 key: const ValueKey('video-caption'),
                 controller: _caption,
+                focusNode: _captionFocus,
                 maxLength: 1000,
                 minLines: 1,
                 maxLines: 3,

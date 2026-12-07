@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:material_ui/material_ui.dart';
 
 import '../l10n/app_localizations.dart';
+import '../media/picture_sizes.dart';
 import '../peer/peer_message_store.dart';
 
 /// A file inside a message bubble.
@@ -73,7 +74,7 @@ class FileMessage extends StatelessWidget {
             child: media,
           ),
         if (picture case final load?)
-          _Picture(key: ValueKey(file.meta), load: load),
+          _Picture(key: ValueKey(file.meta), id: file.meta, load: load),
         if (preview case final load?
             when file.state == FileState.offered || running)
           _Preview(
@@ -257,8 +258,9 @@ class _PreviewState extends State<_Preview> {
 }
 
 class _Picture extends StatefulWidget {
-  const _Picture({super.key, required this.load});
+  const _Picture({super.key, required this.id, required this.load});
 
+  final String id;
   final Future<Uint8List?> Function() load;
 
   @override
@@ -266,7 +268,15 @@ class _Picture extends StatefulWidget {
 }
 
 class _PictureState extends State<_Picture> {
-  late final Future<Uint8List?> _bytes = widget.load();
+  static const _box = Size(360, 280);
+
+  late final Future<Uint8List?> _bytes = _load();
+
+  Future<Uint8List?> _load() async {
+    final bytes = await widget.load();
+    if (bytes != null) await PictureSizes.learn(widget.id, bytes);
+    return bytes;
+  }
 
   static Widget _image(Uint8List bytes, int width) => Image.memory(
     bytes,
@@ -303,8 +313,17 @@ class _PictureState extends State<_Picture> {
   Widget build(BuildContext context) => FutureBuilder(
     future: _bytes,
     builder: (context, snapshot) {
+      // Known from before, the size is kept while it loads again.
+      final shown = PictureSizes.shown(widget.id, _box);
       final bytes = snapshot.data;
-      if (bytes == null) return const SizedBox.shrink();
+      if (bytes == null) {
+        return shown == null || snapshot.connectionState == ConnectionState.done
+            ? const SizedBox.shrink()
+            : Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: SizedBox.fromSize(size: shown),
+              );
+      }
       return Padding(
         padding: const EdgeInsets.only(bottom: 8),
         child: GestureDetector(
@@ -312,7 +331,9 @@ class _PictureState extends State<_Picture> {
           child: ClipRRect(
             borderRadius: BorderRadius.circular(12),
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxHeight: 280, maxWidth: 360),
+              constraints: shown == null
+                  ? BoxConstraints(maxHeight: _box.height, maxWidth: _box.width)
+                  : BoxConstraints.tight(shown),
               child: _image(
                 bytes,
                 (360 * MediaQuery.devicePixelRatioOf(context)).ceil(),
