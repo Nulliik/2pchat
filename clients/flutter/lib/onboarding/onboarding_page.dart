@@ -105,7 +105,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
     }
   }
 
-  bool get _profileReady => _name.text.trim().isNotEmpty && _avatar != null;
+  bool get _profileReady => _name.text.trim().isNotEmpty;
 
   Future<void> _pickAvatar() async {
     final file = await chooseProfileImage();
@@ -139,7 +139,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
 
   Future<void> _saveName() async {
     final name = _name.text.trim();
-    if (name.isEmpty || _avatar == null) return;
+    if (name.isEmpty) return;
     await widget.hub.saveOwnProfile(
       widget.hub.ownProfile.copyWith(name: name, avatar: () => _avatar),
     );

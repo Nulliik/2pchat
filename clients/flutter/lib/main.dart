@@ -295,8 +295,7 @@ class _OpenWorkspaceState extends State<_OpenWorkspace> {
       final needsIntroduction =
           widget.introduce &&
           await OnboardingPage.needed(profile).catchError((Object _) => true);
-      final needsProfile =
-          hub.ownProfile.name.trim().isEmpty || hub.ownProfile.avatar == null;
+      final needsProfile = hub.ownProfile.name.trim().isEmpty;
       final introduce = needsIntroduction || needsProfile;
       return (
         store: store,
