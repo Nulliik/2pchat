@@ -122,64 +122,103 @@ class _ProfileDialogState extends State<ProfileDialog> {
   @override
   Widget build(BuildContext context) {
     final strings = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     return AlertDialog(
       title: Text(strings.profileTitle),
       scrollable: true,
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(strings.profileHint),
-          const SizedBox(height: 16),
-          ProfileAvatar(name: _name.text, avatar: _profile.avatar, radius: 40),
-          Wrap(
-            alignment: WrapAlignment.center,
-            children: [
-              TextButton(
-                onPressed: _busy ? null : () => _run(_pick),
-                child: Text(strings.profilePicture),
-              ),
-              if (_profile.avatar != null)
-                TextButton(
-                  onPressed: _busy
-                      ? null
-                      : () => setState(
-                          () =>
-                              _profile = _profile.copyWith(avatar: () => null),
-                        ),
-                  child: Text(strings.profilePictureRemove),
-                ),
-            ],
-          ),
-          TextField(
-            key: const ValueKey('profile-name'),
-            controller: _name,
-            maxLength: 48,
-            onChanged: (_) => setState(() {}),
-            decoration: InputDecoration(labelText: strings.contactName),
-          ),
-          TextField(
-            key: const ValueKey('profile-about'),
-            controller: _about,
-            maxLength: 300,
-            minLines: 2,
-            maxLines: 4,
-            decoration: InputDecoration(labelText: strings.profileAbout),
-          ),
-          if (_failed)
+      content: SizedBox(
+        width: 440,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
             Text(
-              strings.profileError,
-              style: TextStyle(color: Theme.of(context).colorScheme.error),
+              strings.profileHint,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: colors.onSurfaceVariant,
+              ),
             ),
-        ],
+            const SizedBox(height: 24),
+            Center(
+              child: ProfileAvatar(
+                name: _name.text,
+                avatar: _profile.avatar,
+                radius: 44,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              alignment: WrapAlignment.center,
+              spacing: 8,
+              runSpacing: 4,
+              children: [
+                TextButton.icon(
+                  onPressed: _busy ? null : () => _run(_pick),
+                  icon: const Icon(Icons.add_a_photo_outlined),
+                  label: Text(strings.profilePicture),
+                ),
+                if (_profile.avatar != null)
+                  TextButton.icon(
+                    onPressed: _busy
+                        ? null
+                        : () => setState(
+                            () => _profile = _profile.copyWith(
+                              avatar: () => null,
+                            ),
+                          ),
+                    icon: const Icon(Icons.person_remove_outlined),
+                    label: Text(strings.profilePictureRemove),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            TextField(
+              key: const ValueKey('profile-name'),
+              controller: _name,
+              maxLength: 48,
+              onChanged: (_) => setState(() {}),
+              decoration: InputDecoration(
+                labelText: strings.contactName,
+                prefixIcon: const Icon(Icons.person_outline_rounded),
+              ),
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              key: const ValueKey('profile-about'),
+              controller: _about,
+              maxLength: 300,
+              minLines: 2,
+              maxLines: 4,
+              decoration: InputDecoration(
+                labelText: strings.profileAbout,
+                prefixIcon: const Padding(
+                  padding: EdgeInsets.only(bottom: 46),
+                  child: Icon(Icons.notes_rounded),
+                ),
+                alignLabelWithHint: true,
+              ),
+            ),
+            if (_failed) ...[
+              const SizedBox(height: 8),
+              Text(strings.profileError, style: TextStyle(color: colors.error)),
+            ],
+            if (_busy) ...[
+              const SizedBox(height: 12),
+              const LinearProgressIndicator(),
+            ],
+          ],
+        ),
       ),
       actions: [
         TextButton(
-          onPressed: () => Navigator.pop(context),
+          onPressed: _busy ? null : () => Navigator.pop(context),
           child: Text(strings.cancel),
         ),
-        FilledButton(
+        FilledButton.icon(
           onPressed: _busy ? null : () => _run(_save),
-          child: Text(strings.profileSave),
+          icon: const Icon(Icons.check_rounded),
+          label: Text(strings.profileSave),
         ),
       ],
     );

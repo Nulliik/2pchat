@@ -560,26 +560,42 @@ class _InfoDialogState extends State<_InfoDialog> {
   Widget build(BuildContext context) {
     final strings = AppLocalizations.of(context);
     return AlertDialog(
+      title: Text(strings.groupInfo),
       scrollable: true,
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          TextField(
-            key: const ValueKey('group-name'),
-            controller: _title,
-            maxLength: 80,
-            onChanged: (_) => setState(() {}),
-            decoration: InputDecoration(labelText: strings.groupName),
-          ),
-          TextField(
-            key: const ValueKey('group-about'),
-            controller: _about,
-            maxLength: 1000,
-            minLines: 1,
-            maxLines: 5,
-            decoration: InputDecoration(labelText: strings.groupAbout),
-          ),
-        ],
+      content: SizedBox(
+        width: 440,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            TextField(
+              key: const ValueKey('group-name'),
+              controller: _title,
+              maxLength: 80,
+              onChanged: (_) => setState(() {}),
+              decoration: InputDecoration(
+                labelText: strings.groupName,
+                prefixIcon: const Icon(Icons.group_outlined),
+              ),
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              key: const ValueKey('group-about'),
+              controller: _about,
+              maxLength: 1000,
+              minLines: 2,
+              maxLines: 5,
+              decoration: InputDecoration(
+                labelText: strings.groupAbout,
+                prefixIcon: const Padding(
+                  padding: EdgeInsets.only(bottom: 46),
+                  child: Icon(Icons.notes_rounded),
+                ),
+                alignLabelWithHint: true,
+              ),
+            ),
+          ],
+        ),
       ),
       actions: [
         TextButton(

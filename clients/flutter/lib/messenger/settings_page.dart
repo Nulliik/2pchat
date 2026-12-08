@@ -191,6 +191,7 @@ class _SettingsPageState extends State<SettingsPage> {
     final strings = AppLocalizations.of(context);
     final page = Scaffold(
       appBar: AppBar(
+        scrolledUnderElevation: 0,
         leading: IconButton(
           tooltip: MaterialLocalizations.of(context).backButtonTooltip,
           icon: const Icon(Icons.arrow_back_rounded),
@@ -209,12 +210,13 @@ class _SettingsPageState extends State<SettingsPage> {
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 920),
             child: ListView(
-              padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
+              padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
               children: [
                 if (widget.section == null && widget.onProfile != null) ...[
                   Card(
                     child: ListTile(
                       key: const ValueKey('settings-profile'),
+                      minTileHeight: 76,
                       contentPadding: const EdgeInsets.symmetric(
                         horizontal: 20,
                         vertical: 8,

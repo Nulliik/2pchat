@@ -126,11 +126,11 @@ class MessageBubble extends StatelessWidget {
                   },
             onSecondaryTap: onActions,
             child: TweenAnimationBuilder<double>(
-              tween: Tween(begin: reduceMotion ? 1 : 0.94, end: 1),
+              tween: Tween(begin: reduceMotion ? 1 : 0.97, end: 1),
               duration: reduceMotion
                   ? Duration.zero
-                  : const Duration(milliseconds: 260),
-              curve: Curves.easeOutBack,
+                  : const Duration(milliseconds: 200),
+              curve: Curves.easeOutCubic,
               builder: (context, scale, child) => Transform.scale(
                 scale: scale,
                 alignment: outgoing

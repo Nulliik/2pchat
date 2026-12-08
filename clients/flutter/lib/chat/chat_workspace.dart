@@ -524,8 +524,14 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
                                 widget.reduceMotion ||
                                     MediaQuery.disableAnimationsOf(context)
                                 ? Duration.zero
-                                : const Duration(milliseconds: 300),
+                                : const Duration(milliseconds: 240),
+                            reverseDuration:
+                                widget.reduceMotion ||
+                                    MediaQuery.disableAnimationsOf(context)
+                                ? Duration.zero
+                                : const Duration(milliseconds: 180),
                             switchInCurve: Curves.easeOutCubic,
+                            switchOutCurve: Curves.easeInCubic,
                             transitionBuilder: (child, animation) =>
                                 FadeTransition(
                                   opacity: animation,
@@ -553,8 +559,14 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
                                 widget.reduceMotion ||
                                     MediaQuery.disableAnimationsOf(context)
                                 ? Duration.zero
-                                : const Duration(milliseconds: 300),
+                                : const Duration(milliseconds: 240),
+                            reverseDuration:
+                                widget.reduceMotion ||
+                                    MediaQuery.disableAnimationsOf(context)
+                                ? Duration.zero
+                                : const Duration(milliseconds: 180),
                             switchInCurve: Curves.easeOutCubic,
+                            switchOutCurve: Curves.easeInCubic,
                             transitionBuilder: (child, animation) =>
                                 FadeTransition(
                                   opacity: animation,

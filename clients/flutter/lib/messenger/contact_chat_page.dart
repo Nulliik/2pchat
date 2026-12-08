@@ -920,7 +920,7 @@ class _ContactChatPageState extends State<ContactChatPage> {
                 icon: const Icon(Icons.search_rounded),
               ),
               if (widget.onSettings != null)
-                IconButton(
+                IconButton.filledTonal(
                   key: const ValueKey('thread-settings'),
                   tooltip: strings.settings,
                   onPressed: widget.onSettings,

@@ -29,12 +29,14 @@ class ContactMenu extends StatelessWidget {
       menuChildren: [
         if (saved)
           MenuItemButton(
+            leadingIcon: const Icon(Icons.drive_file_rename_outline_rounded),
             onPressed: () => _rename(context),
             child: Text(strings.contactRename),
           ),
         if (saved)
           MenuItemButton(
             key: const ValueKey('contact-wallpaper'),
+            leadingIcon: const Icon(Icons.wallpaper_outlined),
             onPressed: () => Navigator.push<void>(
               context,
               MaterialPageRoute(
@@ -47,10 +49,16 @@ class ContactMenu extends StatelessWidget {
         if (saved)
           MenuItemButton(
             key: const ValueKey('contact-route'),
+            leadingIcon: const Icon(Icons.hub_outlined),
             onPressed: () => showContactRoute(context, hub, peer),
             child: Text(strings.contactRoute),
           ),
         MenuItemButton(
+          leadingIcon: Icon(
+            hub.isMuted(peer)
+                ? Icons.notifications_active_outlined
+                : Icons.notifications_off_outlined,
+          ),
           onPressed: () => hub.setMuted(peer, !hub.isMuted(peer)),
           child: Text(
             hub.isMuted(peer) ? strings.contactUnmute : strings.contactMute,
@@ -58,6 +66,11 @@ class ContactMenu extends StatelessWidget {
         ),
         if (saved)
           MenuItemButton(
+            leadingIcon: Icon(
+              hub.asksNotToForward(peer)
+                  ? Icons.forward_to_inbox_outlined
+                  : Icons.block_outlined,
+            ),
             onPressed: () =>
                 hub.askNotToForward(peer, !hub.asksNotToForward(peer)),
             child: Text(
@@ -67,10 +80,12 @@ class ContactMenu extends StatelessWidget {
             ),
           ),
         MenuItemButton(
+          leadingIcon: const Icon(Icons.fingerprint_rounded),
           onPressed: () => showFingerprint(context, hub, peer),
           child: Text(strings.contactFingerprint),
         ),
         MenuItemButton(
+          leadingIcon: const Icon(Icons.delete_sweep_outlined),
           onPressed: () => _confirm(
             context,
             strings.contactClear,
@@ -81,6 +96,7 @@ class ContactMenu extends StatelessWidget {
         ),
         if (saved)
           MenuItemButton(
+            leadingIcon: const Icon(Icons.person_remove_outlined),
             onPressed: () => _confirm(
               context,
               strings.contactRemove,
@@ -400,7 +416,9 @@ class _Fingerprint extends StatelessWidget {
                   ),
                 TextButton(
                   onPressed: () => Navigator.pop(context),
-                  child: Text(MaterialLocalizations.of(context).closeButtonLabel),
+                  child: Text(
+                    MaterialLocalizations.of(context).closeButtonLabel,
+                  ),
                 ),
               ],
       );

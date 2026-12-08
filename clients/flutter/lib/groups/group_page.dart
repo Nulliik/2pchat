@@ -1144,7 +1144,7 @@ class _GroupPageState extends State<GroupPage> {
                 icon: const Icon(Icons.info_outline_rounded),
               ),
               if (widget.onSettings != null)
-                IconButton(
+                IconButton.filledTonal(
                   key: const ValueKey('thread-settings'),
                   tooltip: strings.settings,
                   onPressed: widget.onSettings,

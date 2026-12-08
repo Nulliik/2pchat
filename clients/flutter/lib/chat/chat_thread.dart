@@ -291,7 +291,7 @@ class _ChatThreadState extends State<ChatThread> {
                   ),
                 ),
                 if (widget.onSettings != null)
-                  IconButton(
+                  IconButton.filledTonal(
                     key: const ValueKey('thread-settings'),
                     tooltip: strings.settings,
                     onPressed: widget.onSettings,

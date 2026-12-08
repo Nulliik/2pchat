@@ -193,6 +193,40 @@ ThemeData twopchatTheme(
         side: BorderSide(color: colors.outlineVariant),
       ),
     ),
+    dialogTheme: DialogThemeData(
+      backgroundColor: colors.surfaceContainerHigh,
+      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(28),
+        side: BorderSide(color: colors.outlineVariant),
+      ),
+      titleTextStyle: base.textTheme.headlineSmall?.copyWith(
+        color: colors.onSurface,
+        fontWeight: FontWeight.w700,
+      ),
+      contentTextStyle: base.textTheme.bodyLarge?.copyWith(
+        color: colors.onSurface,
+      ),
+      actionsPadding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
+    ),
+    bottomSheetTheme: BottomSheetThemeData(
+      backgroundColor: colors.surfaceContainerHigh,
+      modalBackgroundColor: colors.surfaceContainerHigh,
+      surfaceTintColor: Colors.transparent,
+      showDragHandle: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      ),
+    ),
+    popupMenuTheme: PopupMenuThemeData(
+      color: colors.surfaceContainerHigh,
+      surfaceTintColor: Colors.transparent,
+      elevation: 8,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(20),
+        side: BorderSide(color: colors.outlineVariant),
+      ),
+    ),
     listTileTheme: ListTileThemeData(
       iconColor: colors.onSurfaceVariant,
       textColor: colors.onSurface,

@@ -14,38 +14,48 @@ Future<ConversationAction?> showConversationActions(
   final overlay =
       Navigator.of(context).overlay!.context.findRenderObject()! as RenderBox;
   final row = context.findRenderObject()! as RenderBox;
-  final point = overlay.globalToLocal(
-    position ?? row.localToGlobal(row.size.center(Offset.zero)),
-  );
+  final global = position ?? row.localToGlobal(row.size.center(Offset.zero));
+  final point = overlay.globalToLocal(global);
+  final colors = Theme.of(context).colorScheme;
+  final actions = <(ConversationAction, IconData, String)>[
+    (
+      ConversationAction.pin,
+      pinned ? Icons.push_pin_outlined : Icons.push_pin_rounded,
+      pinned ? strings.chatUnpin : strings.chatPin,
+    ),
+    (
+      ConversationAction.mute,
+      muted ? Icons.notifications_outlined : Icons.notifications_off_outlined,
+      muted ? strings.contactUnmute : strings.contactMute,
+    ),
+  ];
   return showMenu<ConversationAction>(
     context: context,
     position: RelativeRect.fromRect(
       point & Size.zero,
       Offset.zero & overlay.size,
     ),
+    color: colors.surfaceContainerHigh,
+    elevation: 8,
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(20),
+      side: BorderSide(color: colors.outlineVariant),
+    ),
+    menuPadding: const EdgeInsets.all(8),
     items: [
-      PopupMenuItem(
-        value: ConversationAction.pin,
-        child: ListTile(
-          contentPadding: EdgeInsets.zero,
-          leading: Icon(
-            pinned ? Icons.push_pin_outlined : Icons.push_pin_rounded,
+      for (final (action, icon, label) in actions)
+        PopupMenuItem(
+          value: action,
+          height: 56,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: Row(
+            children: [
+              Icon(icon, color: colors.onSurfaceVariant),
+              const SizedBox(width: 14),
+              Expanded(child: Text(label)),
+            ],
           ),
-          title: Text(pinned ? strings.chatUnpin : strings.chatPin),
         ),
-      ),
-      PopupMenuItem(
-        value: ConversationAction.mute,
-        child: ListTile(
-          contentPadding: EdgeInsets.zero,
-          leading: Icon(
-            muted
-                ? Icons.notifications_outlined
-                : Icons.notifications_off_outlined,
-          ),
-          title: Text(muted ? strings.contactUnmute : strings.contactMute),
-        ),
-      ),
     ],
   );
 }
