@@ -42,3 +42,36 @@ abstract final class PictureSizes {
     null => null,
   };
 }
+
+/// Pictures of chats shown lately, so that one scrolled back into view is not
+/// read from the sealed store and decoded once more. Kept only in memory, at
+/// most [limit] bytes, and dropped when the profile closes.
+abstract final class ShownPictures {
+  static const limit = 48 * 1024 * 1024;
+
+  // The oldest first.
+  static final _kept = <String, Uint8List>{};
+  static var _size = 0;
+
+  static Uint8List? of(String id) {
+    final bytes = _kept.remove(id);
+    if (bytes != null) _kept[id] = bytes;
+    return bytes;
+  }
+
+  static void keep(String id, Uint8List bytes) {
+    if (bytes.length > limit ~/ 4) return;
+    if (_kept.remove(id) case final old?) _size -= old.length;
+    _kept[id] = bytes;
+    _size += bytes.length;
+    while (_size > limit) {
+      final oldest = _kept.keys.first;
+      _size -= _kept.remove(oldest)!.length;
+    }
+  }
+
+  static void clear() {
+    _kept.clear();
+    _size = 0;
+  }
+}

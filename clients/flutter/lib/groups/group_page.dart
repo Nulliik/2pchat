@@ -1349,9 +1349,15 @@ class _GroupPicture extends StatefulWidget {
 class _GroupPictureState extends State<_GroupPicture> {
   late final Future<Uint8List?> _bytes = _load();
 
+  late final _shown = ShownPictures.of(widget.id);
+
   Future<Uint8List?> _load() async {
+    if (_shown case final bytes?) return bytes;
     final bytes = await widget.load();
-    if (bytes != null) await PictureSizes.learn(widget.id, bytes);
+    if (bytes != null) {
+      await PictureSizes.learn(widget.id, bytes);
+      ShownPictures.keep(widget.id, bytes);
+    }
     return bytes;
   }
 
@@ -1393,16 +1399,19 @@ class _GroupPictureState extends State<_GroupPicture> {
   @override
   Widget build(BuildContext context) => FutureBuilder(
     future: _bytes,
+    initialData: _shown,
     builder: (context, snapshot) {
       // Known from before, the size is kept while it loads again.
       final shown = PictureSizes.shown(widget.id, _box);
-      if (snapshot.connectionState != ConnectionState.done) {
+      final bytes = snapshot.data;
+      if (bytes == null) {
+        if (snapshot.connectionState == ConnectionState.done) {
+          return widget.fallback;
+        }
         return shown == null
             ? SizedBox.square(dimension: widget.size / 2)
             : SizedBox.fromSize(size: shown);
       }
-      final bytes = snapshot.data;
-      if (bytes == null) return widget.fallback;
       return GestureDetector(
         onTap: () => _open(bytes),
         child: ClipRRect(

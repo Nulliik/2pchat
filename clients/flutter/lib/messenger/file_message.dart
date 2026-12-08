@@ -272,9 +272,15 @@ class _PictureState extends State<_Picture> {
 
   late final Future<Uint8List?> _bytes = _load();
 
+  late final _shown = ShownPictures.of(widget.id);
+
   Future<Uint8List?> _load() async {
+    if (_shown case final bytes?) return bytes;
     final bytes = await widget.load();
-    if (bytes != null) await PictureSizes.learn(widget.id, bytes);
+    if (bytes != null) {
+      await PictureSizes.learn(widget.id, bytes);
+      ShownPictures.keep(widget.id, bytes);
+    }
     return bytes;
   }
 
@@ -312,6 +318,7 @@ class _PictureState extends State<_Picture> {
   @override
   Widget build(BuildContext context) => FutureBuilder(
     future: _bytes,
+    initialData: _shown,
     builder: (context, snapshot) {
       // Known from before, the size is kept while it loads again.
       final shown = PictureSizes.shown(widget.id, _box);

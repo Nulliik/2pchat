@@ -102,7 +102,12 @@ class MessageBubble extends StatelessWidget {
         ),
       ?status,
     ].join(' · ');
-    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    // Only a message that has just come appears with a motion; one that is
+    // scrolled into view stands still, or the list would ripple as it moves.
+    final still =
+        MediaQuery.disableAnimationsOf(context) ||
+        time == null ||
+        DateTime.now().difference(time!).abs() > const Duration(seconds: 2);
     return Align(
       alignment: outgoing
           ? AlignmentDirectional.centerEnd
@@ -126,8 +131,8 @@ class MessageBubble extends StatelessWidget {
                   },
             onSecondaryTap: onActions,
             child: TweenAnimationBuilder<double>(
-              tween: Tween(begin: reduceMotion ? 1 : 0.97, end: 1),
-              duration: reduceMotion
+              tween: Tween(begin: still ? 1 : 0.97, end: 1),
+              duration: still
                   ? Duration.zero
                   : const Duration(milliseconds: 200),
               curve: Curves.easeOutCubic,

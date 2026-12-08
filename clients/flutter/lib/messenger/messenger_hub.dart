@@ -17,6 +17,7 @@ import '../peer/peer_routes.dart';
 import '../peer/windows/windows_routes.dart';
 import '../media/file_previews.dart';
 import '../media/media_files.dart';
+import '../media/picture_sizes.dart';
 import '../media/saved_gifs.dart';
 import '../media/voice.dart';
 import '../network/local_addresses.dart';
@@ -1878,6 +1879,7 @@ class MessengerHub extends ChangeNotifier {
   Future<void> close() async {
     if (_closed) return;
     _closed = true;
+    ShownPictures.clear();
     updates.close();
     _resend?.cancel();
     _routeWatch?.cancel();

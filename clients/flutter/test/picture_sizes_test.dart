@@ -1,6 +1,8 @@
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:twopchat_preview/engine/engine_native.dart';
 import 'package:twopchat_preview/media/picture_sizes.dart';
 
 void main() {
@@ -30,5 +32,35 @@ void main() {
       () => PictureSizes.learn('broken', bytes!.sublist(0, 20)),
     );
     expect(PictureSizes.shown('broken', box), isNull);
+  });
+
+  test('pictures shown lately are kept, the oldest go first', () {
+    addTearDown(ShownPictures.clear);
+    final quarter = Uint8List(ShownPictures.limit ~/ 4);
+    for (var i = 0; i < 4; i++) {
+      ShownPictures.keep('$i', quarter);
+    }
+    // Seen again, so it is the newest.
+    expect(ShownPictures.of('0'), same(quarter));
+    ShownPictures.keep('4', Uint8List(10));
+    expect(ShownPictures.of('1'), isNull);
+    expect(ShownPictures.of('0'), isNotNull);
+    // Too large to keep at all.
+    ShownPictures.keep('big', Uint8List(ShownPictures.limit ~/ 4 + 1));
+    expect(ShownPictures.of('big'), isNull);
+    ShownPictures.clear();
+    expect(ShownPictures.of('0'), isNull);
+  });
+
+  test('the bytes of a reply come decoded, other data is left', () {
+    final reply = decodeEngineReply('{"data":"AQID","meta":"m"}');
+    expect(reply['data'], isA<Uint8List>());
+    expect(engineBytes(reply['data']), [1, 2, 3]);
+    expect(engineBytes('AQID'), [1, 2, 3]);
+    expect(decodeEngineReply('{"data":"not base64!"}')['data'], 'not base64!');
+    expect(
+      () => decodeEngineReply('{"error":"peer"}'),
+      throwsA(isA<EngineFailure>()),
+    );
   });
 }

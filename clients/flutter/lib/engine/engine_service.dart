@@ -562,10 +562,8 @@ class EngineService extends ChangeNotifier {
   /// The content of a small complete file, for display.
   /// Gives the offers of the prepared file [meta] a preview made with
   /// [PictureFormat.preview].
-  Future<void> setFilePreview(String meta, Uint8List preview) => _fileCall(
-    'filePreviewSet',
-    {'meta': meta, 'data': base64Encode(preview)},
-  );
+  Future<void> setFilePreview(String meta, Uint8List preview) =>
+      _fileCall('filePreviewSet', {'meta': meta, 'data': preview});
 
   /// The preview of a file, or null if it has none.
   Future<Uint8List?> filePreview(
@@ -574,13 +572,12 @@ class EngineService extends ChangeNotifier {
     required bool outgoing,
   }) async {
     try {
-      return base64Decode(
+      return engineBytes(
         (await _fileCall('filePreview', {
-              'peer': peer,
-              'meta': meta,
-              'outgoing': outgoing,
-            }))['data']
-            as String,
+          'peer': peer,
+          'meta': meta,
+          'outgoing': outgoing,
+        }))['data'],
       );
     } on EngineFailure {
       return null;
@@ -591,13 +588,12 @@ class EngineService extends ChangeNotifier {
     String peer,
     String meta, {
     required bool outgoing,
-  }) async => base64Decode(
+  }) async => engineBytes(
     (await _fileCall('fileRead', {
-          'peer': peer,
-          'meta': meta,
-          'outgoing': outgoing,
-        }))['data']
-        as String,
+      'peer': peer,
+      'meta': meta,
+      'outgoing': outgoing,
+    }))['data'],
   );
 
   /// Writes a complete file in the clear to [destination] after checking it.
@@ -615,12 +611,11 @@ class EngineService extends ChangeNotifier {
 
   /// Converts a PNG this application drew.
   Future<Uint8List> encodePicture(Uint8List png, PictureFormat format) async =>
-      base64Decode(
+      engineBytes(
         (await _fileCall('encodePicture', {
-              'data': base64Encode(png),
-              'kind': format.name,
-            }))['data']
-            as String,
+          'data': png,
+          'kind': format.name,
+        }))['data'],
       );
 
   /// Seals [data] like [prepareFile], without a clear copy on the disk.
@@ -633,7 +628,7 @@ class EngineService extends ChangeNotifier {
     FileAlbum? album,
   }) async =>
       (await _fileCall('filePrepareData', {
-            'data': base64Encode(data),
+            'data': data,
             'name': name,
             'caption': caption,
             'emoji': emoji,
@@ -668,7 +663,7 @@ class EngineService extends ChangeNotifier {
     required int millis,
   }) async =>
       (await _fileCall('animationFrame', {
-        'data': base64Encode(pixels),
+        'data': pixels,
         'width': width,
         'height': height,
         'millis': millis,
@@ -677,7 +672,7 @@ class EngineService extends ChangeNotifier {
 
   /// The animated WebP of the frames.
   Future<Uint8List> endAnimation() async =>
-      base64Decode((await _fileCall('animationEnd', const {}))['data'] as String);
+      engineBytes((await _fileCall('animationEnd', const {}))['data']);
 
   /// Gives an online contact a wallpaper; empty [meta] removes it.
   Future<void> sendWallpaper(
@@ -697,18 +692,16 @@ class EngineService extends ChangeNotifier {
     String peer,
     String meta, {
     required bool outgoing,
-  }) async => base64Decode(
+  }) async => engineBytes(
     (await _fileCall('stickerRead', {
-          'peer': peer,
-          'meta': meta,
-          'outgoing': outgoing,
-        }))['data']
-        as String,
+      'peer': peer,
+      'meta': meta,
+      'outgoing': outgoing,
+    }))['data'],
   );
 
   Future<String> storeSticker(Uint8List webp) async =>
-      (await _fileCall('stickerStore', {'data': base64Encode(webp)}))['meta']
-          as String;
+      (await _fileCall('stickerStore', {'data': webp}))['meta'] as String;
 
   Future<String> prepareSticker(
     String peer,
@@ -794,14 +787,13 @@ class EngineService extends ChangeNotifier {
     required int rate,
     required Uint8List data,
     required List<int> sizes,
-  }) async => base64Decode(
+  }) async => engineBytes(
     (await _fileCall('muxVoice', {
-          'config': base64Encode(config),
-          'width': rate,
-          'data': base64Encode(data),
-          'sizes': sizes,
-        }))['data']
-        as String,
+      'config': base64Encode(config),
+      'width': rate,
+      'data': data,
+      'sizes': sizes,
+    }))['data'],
   );
 
   /// Asks an online contact to compare fingerprints, or answers.
@@ -1004,7 +996,7 @@ class EngineService extends ChangeNotifier {
   Future<void> setProfile(UserProfile profile) => _call('setProfile', {
     'name': profile.name,
     'text': profile.about,
-    if (profile.avatar case final avatar?) 'data': base64Encode(avatar),
+    'data': ?profile.avatar,
   });
 
   /// Own addresses to exchange with connected peers. A session on an overlay

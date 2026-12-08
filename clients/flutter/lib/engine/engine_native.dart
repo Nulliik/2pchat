@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:ffi';
 import 'dart:io';
 import 'dart:isolate';
+import 'dart:typed_data';
 
 import 'package:ffi/ffi.dart';
 import 'package:path/path.dart' as path;
@@ -72,11 +73,42 @@ class _Library {
   }
 }
 
-Map<String, Object?> decodeEngineReply(String json) {
-  final reply = (jsonDecode(json) as Map).cast<String, Object?>();
+Map<String, Object?> decodeEngineReply(String json) => _checked(_parse(json));
+
+Map<String, Object?> _checked(Map<String, Object?> reply) {
   if (reply['error'] case final String error) throw EngineFailure(error);
   return reply;
 }
+
+/// [json] with its `data` already as bytes, so that a large file is never
+/// decoded on the thread that draws the screen.
+Map<String, Object?> _parse(String json) {
+  final reply = (jsonDecode(json) as Map).cast<String, Object?>();
+  if (reply['data'] case final String data) {
+    try {
+      reply['data'] = base64Decode(data);
+    } on FormatException {
+      // Not bytes; left as it is.
+    }
+  }
+  return reply;
+}
+
+/// The bytes of [value], the `data` of a reply.
+Uint8List engineBytes(Object? value) => switch (value) {
+  final Uint8List bytes => bytes,
+  final String text => base64Decode(text),
+  _ => throw const EngineFailure('native'),
+};
+
+/// Commands may carry bytes; they are written as base64 off the screen's
+/// thread.
+String _encode(Map<String, Object?> command) => jsonEncode(
+  command,
+  toEncodable: (value) => value is Uint8List
+      ? base64Encode(value)
+      : throw JsonUnsupportedObjectError(value),
+);
 
 /// Runs engine commands without ever waiting in line: one isolate encodes and
 /// starts them, another takes the replies as they come. A command may wait for
@@ -100,8 +132,8 @@ class EngineCommands {
       switch (message) {
         case final SendPort requests:
           ready.complete(requests);
-        case (final int id, final String json):
-          commands._done(id, json);
+        case (final int id, final Map<String, Object?> reply):
+          commands._done(id, reply);
         case final int id:
           commands._pending
               .remove(id)
@@ -116,11 +148,11 @@ class EngineCommands {
     return commands;
   }
 
-  void _done(int id, String json) {
+  void _done(int id, Map<String, Object?> reply) {
     final completer = _pending.remove(id);
     if (completer == null) return;
     try {
-      completer.complete(decodeEngineReply(json));
+      completer.complete(_checked(reply));
     } on EngineFailure catch (failure) {
       completer.completeError(failure);
     } catch (_) {
@@ -132,7 +164,7 @@ class EngineCommands {
     final id = _next++;
     final completer = Completer<Map<String, Object?>>();
     _pending[id] = completer;
-    _requests.send((id, jsonEncode(command)));
+    _requests.send((id, command));
     return completer.future;
   }
 
@@ -153,11 +185,11 @@ class EngineCommands {
     final requests = ReceivePort();
     out.send(requests.sendPort);
     requests.listen((message) {
-      final (id, request) = message as (int, String);
+      final (id, command) = message as (int, Map<String, Object?>);
       try {
         final library = _Library.instance;
         using((arena) {
-          final bytes = utf8.encode(request);
+          final bytes = utf8.encode(_encode(command));
           final native = arena<Uint8>(bytes.length + 1);
           native.asTypedList(bytes.length).setAll(0, bytes);
           if (library.submit(client, id, native.cast(), bytes.length) != 0) {
@@ -184,7 +216,12 @@ class EngineCommands {
       }
       if (text.isEmpty) continue;
       final end = text.indexOf('\n');
-      out.send((int.parse(text.substring(0, end)), text.substring(end + 1)));
+      final id = int.parse(text.substring(0, end));
+      try {
+        out.send((id, _parse(text.substring(end + 1))));
+      } catch (_) {
+        out.send(id);
+      }
     }
   }
 }
@@ -208,10 +245,7 @@ class EngineEventPump {
         onBatch(null);
         return;
       }
-      final events = (jsonDecode(message as String) as List)
-          .map((event) => (event as Map).cast<String, Object?>())
-          .toList();
-      onBatch(events);
+      onBatch((message as List).cast<Map<String, Object?>>());
     });
     final isolate = await Isolate.spawn(_pump, (port.sendPort, token, cursor));
     return EngineEventPump._(isolate, port);
@@ -237,7 +271,10 @@ class EngineEventPump {
       final events = reply['events'] as List? ?? const [];
       if (events.isEmpty) continue;
       cursor = ((events.last as Map)['seq'] as num).toInt();
-      out.send(jsonEncode(events));
+      out.send([
+        for (final event in events)
+          Map<String, Object?>.of((event as Map).cast<String, Object?>()),
+      ]);
     }
   }
 }

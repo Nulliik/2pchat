@@ -6,6 +6,7 @@ import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as path;
 
+import '../engine/engine_native.dart';
 import '../engine/engine_service.dart';
 import '../messenger/messenger_hub.dart';
 import '../peer/history_cipher.dart';
@@ -291,7 +292,7 @@ class Groups extends ChangeNotifier {
           'group': group,
           'kind': wallpaper ? 'wallpaper' : 'avatar',
         });
-        final bytes = base64Decode(reply['data'] as String);
+        final bytes = engineBytes(reply['data']);
         return await pictureFits(bytes) ? bytes : null;
       } on EngineFailure {
         return null;
@@ -311,7 +312,7 @@ class Groups extends ChangeNotifier {
         ...GroupFileRef(group, event, index).args,
         if (sticker) 'kind': 'sticker',
       });
-      final bytes = base64Decode(reply['data'] as String);
+      final bytes = engineBytes(reply['data']);
       return await pictureFits(bytes) ? bytes : null;
     } on EngineFailure {
       return null;

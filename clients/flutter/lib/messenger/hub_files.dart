@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import '../engine/engine_native.dart';
 import '../engine/engine_service.dart';
 import '../peer/peer_attachment.dart';
 import '../peer/peer_attachment_files.dart';
@@ -67,12 +68,11 @@ class HubFiles implements AttachmentChannel {
 
   @override
   Future<Uint8List> readAttachmentBlock(String id, int offset) async =>
-      base64Decode(
+      engineBytes(
         (await _engine.attachment(_peer, {
-              'action': 'read',
-              'id': id,
-              'offset': offset,
-            }))['data']
-            as String,
+          'action': 'read',
+          'id': id,
+          'offset': offset,
+        }))['data'],
       );
 }

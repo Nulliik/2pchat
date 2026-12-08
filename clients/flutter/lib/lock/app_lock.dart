@@ -9,6 +9,7 @@ import 'package:path/path.dart' as path;
 
 import '../engine/engine_native.dart';
 import '../media/media_controller.dart';
+import '../media/picture_sizes.dart';
 import '../profile/preview_profile.dart';
 import '../profile/sealed_text.dart';
 
@@ -236,6 +237,7 @@ class AppLock extends ChangeNotifier with WidgetsBindingObserver {
     if (!enabled || _locked) return;
     _locked = true;
     ActiveMedia.stopAll();
+    ShownPictures.clear();
     FocusManager.instance.primaryFocus?.unfocus();
     notifyListeners();
   }
@@ -306,7 +308,7 @@ class AppLock extends ChangeNotifier with WidgetsBindingObserver {
         'text': code,
         'data': base64Encode(salt),
       });
-      return base64Decode(reply['data'] as String);
+      return engineBytes(reply['data']);
     } finally {
       commands.stop();
     }
