@@ -1,11 +1,14 @@
+import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../l10n/app_localizations.dart';
 
-/// Lets the user pan and zoom an image, then exports the circular avatar crop.
+/// Lets the user move and zoom a picture under a circle, then gives the
+/// circle's square as a 512 px PNG.
 class ProfileAvatarCropPage extends StatefulWidget {
   const ProfileAvatarCropPage({super.key, required this.bytes});
 
@@ -15,15 +18,48 @@ class ProfileAvatarCropPage extends StatefulWidget {
   State<ProfileAvatarCropPage> createState() => _ProfileAvatarCropPageState();
 }
 
+/// Where the picture is under the circle: [zoom] from 1, where it just covers
+/// the circle, and [shift] of its middle from the circle's, in circles.
+@visibleForTesting
+typedef AvatarCrop = ({double zoom, Offset shift});
+
+/// The part of a [picture] that the circle of [crop] covers, in its pixels.
+@visibleForTesting
+Rect avatarSource(Size picture, AvatarCrop crop) {
+  // Pixels of the picture across the circle.
+  final side = picture.shortestSide / crop.zoom;
+  return Rect.fromCenter(
+    center: picture.center(Offset.zero) - crop.shift * side,
+    width: side,
+    height: side,
+  );
+}
+
+/// [crop] with the circle kept inside the picture.
+@visibleForTesting
+AvatarCrop keepInside(Size picture, AvatarCrop crop) {
+  final zoom = crop.zoom.clamp(1.0, maxAvatarZoom);
+  // The picture's size, in circles.
+  final x = (picture.width / picture.shortestSide * zoom - 1) / 2;
+  final y = (picture.height / picture.shortestSide * zoom - 1) / 2;
+  return (
+    zoom: zoom,
+    shift: Offset(crop.shift.dx.clamp(-x, x), crop.shift.dy.clamp(-y, y)),
+  );
+}
+
+@visibleForTesting
+const maxAvatarZoom = 5.0;
+
 class _ProfileAvatarCropPageState extends State<ProfileAvatarCropPage> {
   ui.Image? _image;
-  double _scale = 1;
-  double _startScale = 1;
-  Offset _offset = Offset.zero;
-  Offset _startOffset = Offset.zero;
-  Offset _startFocalPoint = Offset.zero;
+  AvatarCrop _crop = (zoom: 1, shift: Offset.zero);
+  AvatarCrop _start = (zoom: 1, shift: Offset.zero);
+  Offset _startFocal = Offset.zero;
   bool _saving = false;
-  double _cropSide = 1;
+
+  /// The circle's side on the screen, from the last layout.
+  double _side = 1;
 
   @override
   void initState() {
@@ -43,31 +79,31 @@ class _ProfileAvatarCropPageState extends State<ProfileAvatarCropPage> {
     super.dispose();
   }
 
-  void _onScaleStart(ScaleStartDetails details, double side) {
-    _cropSide = side;
-    _startScale = _scale;
-    _startOffset = _offset;
-    _startFocalPoint = details.localFocalPoint;
+  Size get _size => Size(_image!.width.toDouble(), _image!.height.toDouble());
+
+  /// [point] from the middle of the circle, in circles.
+  Offset _circles(Offset point, Size area) =>
+      (point - area.center(Offset.zero)) / _side;
+
+  void _onScaleStart(ScaleStartDetails details, Size area) {
+    _start = _crop;
+    _startFocal = _circles(details.localFocalPoint, area);
   }
 
-  void _onScaleUpdate(ScaleUpdateDetails details, double side) {
-    final image = _image;
-    if (image == null) return;
-    final fit = _fitScale(image, side);
-    final nextScale = (_startScale * details.scale).clamp(1.0, 5.0);
-    final dimensions = _drawnSize(image, side, fit * nextScale);
-    final maxX = (dimensions.width - side) / 2;
-    final maxY = (dimensions.height - side) / 2;
-    setState(() {
-      _cropSide = side;
-      _scale = nextScale;
-      _offset = Offset(
-        (_startOffset.dx + details.localFocalPoint.dx - _startFocalPoint.dx)
-            .clamp(-maxX, maxX),
-        (_startOffset.dy + details.localFocalPoint.dy - _startFocalPoint.dy)
-            .clamp(-maxY, maxY),
-      );
-    });
+  void _onScaleUpdate(ScaleUpdateDetails details, Size area) {
+    if (_image == null) return;
+    final zoom = (_start.zoom * details.scale).clamp(1.0, maxAvatarZoom);
+    final focal = _circles(details.localFocalPoint, area);
+    // The point under the fingers stays under them.
+    final shift = (_start.shift - _startFocal) * (zoom / _start.zoom) + focal;
+    setState(() => _crop = keepInside(_size, (zoom: zoom, shift: shift)));
+  }
+
+  void _zoomTo(double zoom, {Offset focal = Offset.zero}) {
+    if (_image == null) return;
+    final next = zoom.clamp(1.0, maxAvatarZoom);
+    final shift = (_crop.shift - focal) * (next / _crop.zoom) + focal;
+    setState(() => _crop = keepInside(_size, (zoom: next, shift: shift)));
   }
 
   Future<void> _finish() async {
@@ -75,21 +111,16 @@ class _ProfileAvatarCropPageState extends State<ProfileAvatarCropPage> {
     if (image == null || _saving) return;
     setState(() => _saving = true);
     try {
-      final side = _cropSide > 1
-          ? _cropSide
-          : MediaQuery.sizeOf(context).width.clamp(1.0, 720.0);
-      final sourceRect = _sourceRect(image, side);
       final recorder = ui.PictureRecorder();
-      final canvas = Canvas(recorder);
-      const outputSide = 512.0;
-      canvas.drawImageRect(
+      const side = 512;
+      Canvas(recorder).drawImageRect(
         image,
-        sourceRect,
-        const Rect.fromLTWH(0, 0, outputSide, outputSide),
+        avatarSource(_size, _crop),
+        Rect.fromLTWH(0, 0, side.toDouble(), side.toDouble()),
         Paint()..filterQuality = FilterQuality.high,
       );
       final picture = recorder.endRecording();
-      final output = await picture.toImage(512, 512);
+      final output = await picture.toImage(side, side);
       picture.dispose();
       final data = await output.toByteData(format: ui.ImageByteFormat.png);
       output.dispose();
@@ -100,21 +131,15 @@ class _ProfileAvatarCropPageState extends State<ProfileAvatarCropPage> {
     }
   }
 
-  Rect _sourceRect(ui.Image image, double side) {
-    final fit = _fitScale(image, side);
-    final factor = fit * _scale;
-    final sourceSide = side / factor;
-    final left = (image.width - sourceSide) / 2 - _offset.dx / factor;
-    final top = (image.height - sourceSide) / 2 - _offset.dy / factor;
-    return Rect.fromLTWH(left, top, sourceSide, sourceSide);
-  }
-
   @override
   Widget build(BuildContext context) {
     final strings = AppLocalizations.of(context);
     final image = _image;
     return Scaffold(
+      backgroundColor: Colors.black,
       appBar: AppBar(
+        backgroundColor: Colors.black,
+        foregroundColor: Colors.white,
         leading: IconButton(
           tooltip: MaterialLocalizations.of(context).cancelButtonLabel,
           onPressed: _saving ? null : () => Navigator.pop(context),
@@ -135,176 +160,134 @@ class _ProfileAvatarCropPageState extends State<ProfileAvatarCropPage> {
         ],
       ),
       body: SafeArea(
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final side = constraints.maxWidth < constraints.maxHeight
-                ? constraints.maxWidth
-                : constraints.maxHeight;
-            return Column(
-              children: [
-                Expanded(
-                  child: Center(
-                    child: image == null
-                        ? const CircularProgressIndicator()
-                        : GestureDetector(
+        child: Column(
+          children: [
+            Expanded(
+              child: image == null
+                  ? const Center(child: CircularProgressIndicator())
+                  : LayoutBuilder(
+                      builder: (context, constraints) {
+                        final area = constraints.biggest;
+                        _side = math.max(1, area.shortestSide - 32);
+                        return Listener(
+                          // A mouse wheel zooms where the pointer is.
+                          onPointerSignal: (event) {
+                            if (event is! PointerScrollEvent) return;
+                            _zoomTo(
+                              _crop.zoom *
+                                  math.pow(2, -event.scrollDelta.dy / 400),
+                              focal: _circles(event.localPosition, area),
+                            );
+                          },
+                          child: GestureDetector(
                             key: const ValueKey('profile-crop-canvas'),
                             behavior: HitTestBehavior.opaque,
                             onScaleStart: (details) =>
-                                _onScaleStart(details, side),
+                                _onScaleStart(details, area),
                             onScaleUpdate: (details) =>
-                                _onScaleUpdate(details, side),
-                            child: SizedBox.square(
-                              dimension: side,
-                              child: Stack(
-                                fit: StackFit.expand,
-                                children: [
-                                  CustomPaint(
-                                    painter: _PhotoPainter(
-                                      image: image,
-                                      scale: _scale,
-                                      offset: _offset,
-                                    ),
-                                  ),
-                                  const IgnorePointer(
-                                    child: CustomPaint(painter: _CropMask()),
-                                  ),
-                                ],
+                                _onScaleUpdate(details, area),
+                            child: ClipRect(
+                              child: CustomPaint(
+                                size: area,
+                                painter: _CropPainter(
+                                  image: image,
+                                  crop: _crop,
+                                  side: _side,
+                                ),
                               ),
                             ),
                           ),
+                        );
+                      },
+                    ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+              child: Row(
+                children: [
+                  const Icon(Icons.zoom_out_rounded, color: Colors.white70),
+                  Expanded(
+                    child: Slider(
+                      key: const ValueKey('profile-crop-zoom'),
+                      min: 1,
+                      max: maxAvatarZoom,
+                      value: _crop.zoom,
+                      onChanged: image == null ? null : _zoomTo,
+                    ),
                   ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(24, 12, 24, 24),
-                  child: Row(
-                    children: [
-                      const Icon(Icons.zoom_out_rounded),
-                      Expanded(
-                        child: Slider(
-                          min: 1,
-                          max: 5,
-                          divisions: 40,
-                          value: _scale,
-                          onChangeStart: (_) {
-                            _startScale = _scale;
-                            _startOffset = _offset;
-                          },
-                          onChanged: image == null
-                              ? null
-                              : (value) {
-                                  final current = _image!;
-                                  final side = _cropSide > 1
-                                      ? _cropSide
-                                      : MediaQuery.sizeOf(context).width;
-                                  final dimensions = _drawnSize(
-                                    current,
-                                    side,
-                                    value,
-                                  );
-                                  final maxX = (dimensions.width - side) / 2;
-                                  final maxY = (dimensions.height - side) / 2;
-                                  setState(() {
-                                    _cropSide = side;
-                                    _scale = value;
-                                    _offset = Offset(
-                                      _offset.dx.clamp(-maxX, maxX),
-                                      _offset.dy.clamp(-maxY, maxY),
-                                    );
-                                  });
-                                },
-                        ),
-                      ),
-                      const Icon(Icons.zoom_in_rounded),
-                    ],
-                  ),
-                ),
-              ],
-            );
-          },
+                  const Icon(Icons.zoom_in_rounded, color: Colors.white70),
+                ],
+              ),
+            ),
+          ],
         ),
       ),
     );
   }
 }
 
-ui.Size _drawnSize(ui.Image image, double side, double scale) {
-  final factor = _fitScale(image, side) * scale;
-  return ui.Size(image.width * factor, image.height * factor);
-}
-
-double _fitScale(ui.Image image, double side) =>
-    side / (image.width < image.height ? image.width : image.height);
-
-class _PhotoPainter extends CustomPainter {
-  const _PhotoPainter({
+/// The picture, darkened outside the circle in the middle.
+class _CropPainter extends CustomPainter {
+  const _CropPainter({
     required this.image,
-    required this.scale,
-    required this.offset,
+    required this.crop,
+    required this.side,
   });
 
   final ui.Image image;
-  final double scale;
-  final Offset offset;
+  final AvatarCrop crop;
+  final double side;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final base = _fitScale(image, size.width) * scale;
-    final width = image.width * base;
-    final height = image.height * base;
-    final destination = Rect.fromLTWH(
-      (size.width - width) / 2 + offset.dx,
-      (size.height - height) / 2 + offset.dy,
-      width,
-      height,
+    final picture = Size(image.width.toDouble(), image.height.toDouble());
+    final circle = Rect.fromCenter(
+      center: size.center(Offset.zero),
+      width: side,
+      height: side,
     );
+    final scale = side * crop.zoom / picture.shortestSide;
     canvas.drawImageRect(
       image,
-      Rect.fromLTWH(0, 0, image.width.toDouble(), image.height.toDouble()),
-      destination,
-      Paint()..filterQuality = FilterQuality.high,
+      Offset.zero & picture,
+      Rect.fromCenter(
+        center: circle.center + crop.shift * side,
+        width: picture.width * scale,
+        height: picture.height * scale,
+      ),
+      Paint()..filterQuality = FilterQuality.medium,
     );
-  }
 
-  @override
-  bool shouldRepaint(covariant _PhotoPainter oldDelegate) =>
-      image != oldDelegate.image ||
-      scale != oldDelegate.scale ||
-      offset != oldDelegate.offset;
-}
-
-class _CropMask extends CustomPainter {
-  const _CropMask();
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final bounds = Offset.zero & size;
-    final circle = Path()..addOval(bounds);
-    final outside = Path()
-      ..fillType = PathFillType.evenOdd
-      ..addRect(bounds)
-      ..addPath(circle, Offset.zero);
-    canvas.drawPath(outside, Paint()..color = const Color(0xaa000000));
-
+    final round = Path()..addOval(circle);
+    canvas.drawPath(
+      Path()
+        ..fillType = PathFillType.evenOdd
+        ..addRect(Offset.zero & size)
+        ..addPath(round, Offset.zero),
+      Paint()..color = const Color(0xb0000000),
+    );
     final grid = Paint()
-      ..color = const Color(0x66777777)
+      ..color = const Color(0x55ffffff)
       ..strokeWidth = 1;
     canvas.save();
-    canvas.clipPath(circle);
+    canvas.clipPath(round);
     for (var i = 1; i < 3; i++) {
-      final offset = size.width * i / 3;
-      canvas.drawLine(Offset(offset, 0), Offset(offset, size.height), grid);
-      canvas.drawLine(Offset(0, offset), Offset(size.width, offset), grid);
+      final x = circle.left + side * i / 3;
+      final y = circle.top + side * i / 3;
+      canvas.drawLine(Offset(x, circle.top), Offset(x, circle.bottom), grid);
+      canvas.drawLine(Offset(circle.left, y), Offset(circle.right, y), grid);
     }
     canvas.restore();
     canvas.drawOval(
-      bounds,
+      circle,
       Paint()
-        ..color = const Color(0x99ffffff)
+        ..color = Colors.white
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.5,
+        ..strokeWidth = 2,
     );
   }
 
   @override
-  bool shouldRepaint(covariant _CropMask oldDelegate) => false;
+  bool shouldRepaint(covariant _CropPainter old) =>
+      image != old.image || crop != old.crop || side != old.side;
 }
