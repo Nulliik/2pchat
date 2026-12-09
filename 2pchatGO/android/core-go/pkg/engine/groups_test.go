@@ -24,9 +24,13 @@ func groupNode(t *testing.T, seed []byte, dir string) *node {
 }
 
 // nodeWithGroups opens the groups before routes start, as the application does.
-func nodeWithGroups(t *testing.T, seed []byte, dir string, root []byte) *node {
+func nodeWithGroups(t *testing.T, seed []byte, dir string, root []byte, tune ...func(*Config)) *node {
 	t.Helper()
-	e, err := Open(seed, testConfig(dir))
+	cfg := testConfig(dir)
+	for _, f := range tune {
+		f(&cfg)
+	}
+	e, err := Open(seed, cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -642,21 +646,38 @@ func TestStarGroup(t *testing.T) {
 
 // Those who all know each other are not told twice by everyone.
 func TestRelayIsNotAFlood(t *testing.T) {
-	all := nodes(t, 8)
+	// A relay waits 5 ticks for others to show they have the event. With the
+	// usual 20 ms tick that is shorter than a frame takes under -race on a
+	// small CI runner, and each late frame is a needless relay, so this test
+	// counted the runner's speed. 100 ms keeps the wait well under the 2 s of
+	// a real node.
+	var all []*node
+	for range 8 {
+		all = append(all, nodeWithGroups(t, newSeed(t), t.TempDir(), testRoot, func(c *Config) { c.Tick = 100 * time.Millisecond }))
+	}
 	friends(t, all, everyPair(8)...)
 	id := makeGroup(t, all)
-	time.Sleep(500 * time.Millisecond)
-	before := int64(0)
 	count := func() (sum int64) {
 		for _, n := range all {
 			sum += n.hub().sent.Load()
 		}
 		return sum
 	}
-	before = count()
+	// Making the group goes on for a while (members told, keys, syncs): count
+	// from when it is quiet, or its last frames count as the message's.
+	before := count()
+	for deadline, quiet := time.Now().Add(20*time.Second), time.Now(); time.Since(quiet) < 2*time.Second; {
+		if time.Now().After(deadline) {
+			t.Fatal("the group does not settle")
+		}
+		time.Sleep(100 * time.Millisecond)
+		if now := count(); now != before {
+			before, quiet = now, time.Now()
+		}
+	}
 	all[3].do(t, id, GroupCommand{Do: "text", Text: "one"})
 	converged(t, id, all...)
-	time.Sleep(time.Second)
+	time.Sleep(2 * time.Second) // past the longest relay wait
 	if sent := count() - before; sent > 80 {
 		t.Fatalf("%d frames for one message", sent)
 	} else {
