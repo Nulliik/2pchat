@@ -31,8 +31,6 @@ func startKotlinMember(t *testing.T) *kotlinMember {
 	return &kotlinMember{kotlinPeer: k, t: t, k: group.Signer{Key: k.id.Signing}, seen: map[string]int{}}
 }
 
-func (m *kotlinMember) device() string { return group.DeviceID(m.fingerprint) }
-
 func (m *kotlinMember) apply(changes ...group.Change) {
 	m.t.Helper()
 	for _, c := range changes {
