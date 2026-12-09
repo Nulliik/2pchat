@@ -46,7 +46,7 @@ func Unpack(path, dir string) error {
 		folder := strings.HasSuffix(name, "/")
 		local := filepath.FromSlash(strings.TrimSuffix(name, "/"))
 		if len(name) > maxEntryName || strings.ContainsAny(name, reservedNames) || !filepath.IsLocal(local) ||
-			strings.HasPrefix(local, previousDir) || entry.Mode()&fs.ModeType&^fs.ModeDir != 0 {
+			windowsDevice(name) || strings.HasPrefix(local, previousDir) || entry.Mode()&fs.ModeType&^fs.ModeDir != 0 {
 			return ErrUpdate
 		}
 		target := filepath.Join(dir, local)
@@ -68,6 +68,30 @@ func Unpack(path, dir string) error {
 		}
 	}
 	return nil
+}
+
+// windowsDevice reports whether a part of the name is one Windows keeps for a device
+// (NUL, CON, COM1, ...) or ends in a dot or a space, which Windows drops. A package
+// is unpacked on Windows, so it is checked the same way wherever it is checked.
+func windowsDevice(name string) bool {
+	for _, part := range strings.Split(strings.TrimSuffix(name, "/"), "/") {
+		if strings.HasSuffix(part, ".") || strings.HasSuffix(part, " ") {
+			return true
+		}
+		base, _, _ := strings.Cut(part, ".")
+		base = strings.ToUpper(strings.TrimRight(base, " "))
+		switch base {
+		case "CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$":
+			return true
+		}
+		if len(base) >= 4 && (strings.HasPrefix(base, "COM") || strings.HasPrefix(base, "LPT")) {
+			switch base[3:] {
+			case "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "¹", "²", "³":
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func unpackFile(entry *zip.File, target string, limit int64) (int64, error) {

@@ -108,6 +108,8 @@ internal class YggdrasilUserSpaceStack(
     // retryable because it does not set this flag.
     private val stopRequested = AtomicBoolean(false)
     internal val isRunning: Boolean get() = running.get()
+    /** Whether this stack holds an open SOCKS listener; for tests. */
+    internal val isListening: Boolean get() = synchronized(lifecycleLock) { socksServer?.isClosed == false }
     internal val boundUdpPort: Int? get() = udpRelaySocket?.localPort?.takeIf { it > 0 }
     // A gomobile write may wait for its receive side to drain. Never perform
     // that write (or wait for queue capacity) on the mesh reader: sending an
