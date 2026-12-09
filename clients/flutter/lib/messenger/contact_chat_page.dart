@@ -1037,6 +1037,7 @@ class _ContactChatPageState extends State<ContactChatPage> {
                               focus: _composerFocus,
                               voice: _voice,
                               editing: _editing != null,
+                              busy: _fileBusy,
                               onChanged: (text) {
                                 if (_editing == null) {
                                   widget.preferences.updateDraft(

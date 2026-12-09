@@ -38,6 +38,7 @@ class ConversationRow extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final time = activity?.toLocal();
+    final hasUnread = unread > 0;
     return Padding(
       padding: const EdgeInsets.only(bottom: 2),
       child: Semantics(
@@ -61,6 +62,9 @@ class ConversationRow extends StatelessWidget {
             ),
             selected: selected,
             selectedTileColor: colors.primaryContainer.withValues(alpha: 0.72),
+            tileColor: hasUnread && !selected
+                ? colors.surfaceContainerLow
+                : null,
             leading: avatar,
             title: Row(
               children: [
@@ -70,7 +74,7 @@ class ConversationRow extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.w600,
+                      fontWeight: hasUnread ? FontWeight.w700 : FontWeight.w500,
                     ),
                   ),
                 ),
