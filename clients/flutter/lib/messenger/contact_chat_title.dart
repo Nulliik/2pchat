@@ -32,7 +32,7 @@ class ContactChatTitle extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final presence = thread?.presence ?? PeerPresence.offline;
+    final presence = thread?.shownPresence ?? PeerPresence.offline;
     final typing = thread?.typing ?? false;
     final strings = AppLocalizations.of(context);
     return Tooltip(
