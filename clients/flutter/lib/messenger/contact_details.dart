@@ -34,7 +34,7 @@ class _ContactDetails extends StatelessWidget {
     final profile = hub.shownProfile(peer);
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final presence = thread?.presence ?? PeerPresence.offline;
+    final presence = thread?.shownPresence ?? PeerPresence.offline;
     final address = hub.searchAddressFor(peer);
     return DefaultTabController(
       length: SharedKind.values.length,

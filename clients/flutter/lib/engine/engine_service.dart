@@ -24,6 +24,7 @@ class PeerState {
     required this.presence,
     this.contact = false,
     this.typing = false,
+    this.stalled = false,
     this.route,
     this.lastSeen,
     this.endpoints = const [],
@@ -33,6 +34,10 @@ class PeerState {
   final PeerPresence presence;
   final bool contact;
   final bool typing;
+
+  /// Online, but a frame waits for an overdue acknowledgement while the peer
+  /// is silent: it is likely out of reach although the session is open.
+  final bool stalled;
   final PeerRoute? route;
   final DateTime? lastSeen;
   final List<String> endpoints;
@@ -40,6 +45,7 @@ class PeerState {
   PeerState copyWith({
     PeerPresence? presence,
     bool? typing,
+    bool? stalled,
     PeerRoute? route,
     DateTime? lastSeen,
     List<String>? endpoints,
@@ -48,6 +54,7 @@ class PeerState {
     presence: presence ?? this.presence,
     contact: contact,
     typing: typing ?? this.typing,
+    stalled: stalled ?? this.stalled,
     route: route ?? this.route,
     lastSeen: lastSeen ?? this.lastSeen,
     endpoints: endpoints ?? this.endpoints,
@@ -1032,6 +1039,7 @@ class EngineService extends ChangeNotifier {
         presence: _presence(status['state']),
         contact: status['contact'] == true,
         typing: status['typing'] == true,
+        stalled: status['stalled'] == true,
         route: _route(status['route']),
         lastSeen: _time(status['lastSeen']),
         endpoints: (status['endpoints'] as List?)?.cast<String>() ?? const [],
@@ -1081,6 +1089,7 @@ class EngineService extends ChangeNotifier {
             route: _route(event['route']),
             lastSeen: _time(event['lastSeen']),
             typing: presence == PeerPresence.online ? null : false,
+            stalled: event['stalled'] == true,
           );
           changed = true;
         case 'typing':

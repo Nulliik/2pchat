@@ -138,7 +138,7 @@ class _ConversationListState extends State<ConversationList> {
       selected: widget.wide && thread.peer == widget.activePeer,
       pinned: _isPinned(thread),
       avatar: PresenceDot(
-        presence: thread.presence,
+        presence: thread.shownPresence,
         child: ProfileAvatar(name: thread.title, avatar: thread.profile.avatar),
       ),
       title: thread.title,
@@ -147,7 +147,7 @@ class _ConversationListState extends State<ConversationList> {
           : last == null || showTyping
           ? presenceText(
               context,
-              presence: thread.presence,
+              presence: thread.shownPresence,
               typing: thread.typing,
               lastSeen: thread.lastSeen,
             )

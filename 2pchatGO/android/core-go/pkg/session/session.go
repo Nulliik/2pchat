@@ -88,6 +88,9 @@ type Session struct {
 
 	pendingAcksMu sync.Mutex
 	pendingAcks   map[string]chan bool
+	// ackWaits: when each written frame's first acknowledgement is due; see
+	// Stalled.
+	ackWaits map[string]ackWait
 
 	receivedIDsMu sync.Mutex
 	receivedIDs   map[string]bool
@@ -222,6 +225,7 @@ func NewSession(
 		messageQueue:      make(chan map[string]any, MessageQueueCapacity),
 		inbox:             newInbox(),
 		pendingAcks:       make(map[string]chan bool),
+		ackWaits:          make(map[string]ackWait),
 		receivedIDs:       make(map[string]bool),
 		receivedOrder:     make([]string, 0, MaxReceivedIDsHistory),
 		acks:              newAckQueue(),
@@ -755,14 +759,15 @@ func (s *Session) sendReliablePlaintext(msgID string, raw []byte) (string, error
 	defer func() {
 		s.pendingAcksMu.Lock()
 		delete(s.pendingAcks, msgID)
+		delete(s.ackWaits, msgID)
 		s.pendingAcksMu.Unlock()
 	}()
 
-	delay := s.AckTimeout()
-	if delay <= 0 {
-		delay = DefaultAckTimeout
+	quiet := s.AckTimeout()
+	if quiet <= 0 {
+		quiet = DefaultAckTimeout
 	}
-	delay += s.transferAllowance(len(raw))
+	delay := quiet + s.transferAllowance(len(raw))
 	limit := time.Now().Add(maxPatience)
 	for attempt := 0; attempt <= s.maxRetries; attempt++ {
 		if err := s.sendEncryptedFrame(raw); err != nil {
@@ -774,6 +779,16 @@ func (s *Session) sendReliablePlaintext(msgID string, raw []byte) (string, error
 			// presence indicator cannot remain falsely online.
 			_ = s.Close()
 			return "", err
+		}
+		if attempt == 0 {
+			// From the end of the write: a frame that waited behind a large
+			// one on a slow link is not late yet.
+			s.pendingAcksMu.Lock()
+			if s.ackWaits == nil {
+				s.ackWaits = make(map[string]ackWait)
+			}
+			s.ackWaits[msgID] = ackWait{due: time.Now().Add(delay), quiet: quiet}
+			s.pendingAcksMu.Unlock()
 		}
 
 		for waiting := true; waiting; {
@@ -796,6 +811,30 @@ func (s *Session) sendReliablePlaintext(msgID string, raw []byte) (string, error
 	// and lets the relay reconnect instead of showing a stale green presence.
 	_ = s.Close()
 	return "", ErrAckTimeout
+}
+
+// ackWait is when a frame's acknowledgement is due, and how long the peer may
+// stay silent before a late one counts.
+type ackWait struct {
+	due   time.Time
+	quiet time.Duration
+}
+
+// Stalled reports whether an acknowledgement is overdue while nothing at all
+// arrived from the peer for the frame's ACK timeout. The session is still open
+// and its sends go on retrying, but the peer is likely out of reach: asleep,
+// on another network, or behind a gap in the overlay.
+func (s *Session) Stalled() bool {
+	now := time.Now()
+	quiet := time.Duration(-1)
+	s.pendingAcksMu.Lock()
+	for _, wait := range s.ackWaits {
+		if now.After(wait.due) && (quiet < 0 || wait.quiet < quiet) {
+			quiet = wait.quiet
+		}
+	}
+	s.pendingAcksMu.Unlock()
+	return quiet >= 0 && !s.readSince(quiet)
 }
 
 // SendReliableFileChunk sends the shared binary-v2 file envelope and waits for
