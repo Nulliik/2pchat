@@ -232,7 +232,7 @@ func TestBadStickerPacksAreRefused(t *testing.T) {
 		"same ID":     zipOf(t, manifest(two), zipEntry{"s.webp", good}),
 		"bad hash": zipOf(t, manifest(func(m map[string]any) { m["stickers"].([]any)[0].(map[string]any)["sha256"] = "00" }),
 			zipEntry{"s.webp", good}),
-		"no title":   zipOf(t, manifest(func(m map[string]any) { m["title"] = " ‮" }), zipEntry{"s.webp", good}),
+		"no title":   zipOf(t, manifest(func(m map[string]any) { m["title"] = " \u202e" }), zipEntry{"s.webp", good}),
 		"new format": zipOf(t, manifest(func(m map[string]any) { m["format"] = 2 }), zipEntry{"s.webp", good}),
 		"no archive": []byte("PK"),
 	} {
