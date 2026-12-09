@@ -293,7 +293,7 @@ func TestUnpackStaysInItsFolder(t *testing.T) {
 	if got, _ := os.ReadFile(filepath.Join(dir, "data", "app.so")); string(got) != "new ./data/app.so" {
 		t.Fatalf("%s", got)
 	}
-	for _, bad := range []string{"../x", "data/../../x", "/x", "c:/x", "c:x", "a\\..\\..\\x", "x:stream", previousDir + "-1/x", "NUL", "a/" + strings.Repeat("x", maxEntryName)} {
+	for _, bad := range []string{"../x", "data/../../x", "/x", "c:/x", "c:x", "a\\..\\..\\x", "x:stream", previousDir + "-1/x", "NUL", "nul.txt", "data/Com1.so", "lpt²", "data/con /x", "x.", "data/x /y", "a/" + strings.Repeat("x", maxEntryName)} {
 		if Unpack(pack(t, Program, Helper, bad), filepath.Join(t.TempDir(), "new")) == nil {
 			t.Error(bad)
 		}
