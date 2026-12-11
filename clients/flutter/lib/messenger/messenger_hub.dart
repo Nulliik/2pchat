@@ -1392,18 +1392,6 @@ class MessengerHub extends ChangeNotifier {
   /// The loopback UDP relay of a running Yggdrasil route, for UDP trackers.
   String udpRelay(PeerRoute route) => _routes[route]?.udpRelay ?? '';
 
-  /// Starts a rendezvous search for a saved contact on its overlay route.
-  Future<void> findContact(String peer, String board) async {
-    final route = contactRoute(peer);
-    final local = route == null ? null : routeStatus(route)?.endpoint;
-    if (route == null || local == null) {
-      throw const EngineFailure('route');
-    }
-    await engine.findContact(peer, route, board: board, local: local);
-  }
-
-  Future<void> stopFindContact(String peer) => engine.stopFindContact(peer);
-
   /// The overlay route of a saved contact, or null for Direct or unknown.
   PeerRoute? contactRoute(String peer) {
     final record = _records.where((r) => r.fingerprint == peer).firstOrNull;

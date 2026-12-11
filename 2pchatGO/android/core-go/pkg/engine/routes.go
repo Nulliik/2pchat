@@ -195,7 +195,6 @@ func (e *Engine) StopRoute(route Route) {
 	if r.finder != nil {
 		r.finder.Stop(0)
 	}
-	e.stopSearches(route)
 	for _, s := range sessions {
 		_ = s.Close()
 	}
