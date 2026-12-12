@@ -112,8 +112,6 @@ type Engine struct {
 
 	prekeyGeneration int
 	handshakes       map[[crypto.KeySize]byte]bool // ephemeral keys seen with the prekey
-	// Rendezvous searches by peer fingerprint.
-	searches map[string]*contactSearch
 	// See discover.go.
 	discover  map[Route]*announcer
 	searching map[Route]addressSearch
@@ -178,8 +176,8 @@ func Open(seed []byte, cfg Config) (*Engine, error) {
 		Fingerprint: id.Fingerprint(), cfg: cfg, identity: id, prekey: priv, prekeyPub: pub,
 		ctx: ctx, cancel: cancel, bus: newBus(),
 		routes: make(map[Route]*routeState), peers: make(map[string]*peer), pairing: make(map[string]time.Time),
-		searches: make(map[string]*contactSearch), handshakes: make(map[[crypto.KeySize]byte]bool),
-		files: fileTable{in: map[string]*inboundFile{}, out: map[string]*outboundFile{}, slots: map[string]chan struct{}{}},
+		handshakes: make(map[[crypto.KeySize]byte]bool),
+		files:      fileTable{in: map[string]*inboundFile{}, out: map[string]*outboundFile{}, slots: map[string]chan struct{}{}},
 	}
 	e.loadShared()
 	e.signing = map[string]ed25519.PublicKey{}

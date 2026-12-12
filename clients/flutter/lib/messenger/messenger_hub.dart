@@ -47,6 +47,7 @@ class HubThread {
     required this.presence,
     required this.typing,
     required this.saved,
+    this.stalled = false,
     this.lastSeen,
     this.lastActivity,
     this.unread = 0,
@@ -61,6 +62,9 @@ class HubThread {
   final PeerPresence presence;
   final bool typing;
   final bool saved;
+
+  /// See [PeerState.stalled].
+  final bool stalled;
   final DateTime? lastSeen;
   final DateTime? lastActivity;
   final int unread;
@@ -72,6 +76,12 @@ class HubThread {
 
   /// What the contact shows about itself; [title] is this user's name for it.
   final UserProfile profile;
+
+  /// The presence to show: a stalled session reads as connecting, while
+  /// [presence] still decides what may be sent.
+  PeerPresence get shownPresence => stalled && presence == PeerPresence.online
+      ? PeerPresence.connecting
+      : presence;
 }
 
 /// Owns the engine, the message history and the address book for the whole
@@ -683,7 +693,9 @@ class MessengerHub extends ChangeNotifier {
         '${record.name}: saved ${record.route}'
             '${record.only.isEmpty ? '' : ' only ${record.only}'}'
             ' [${record.endpoints.join(', ')}]; engine'
-            ' ${peer?.presence.name ?? 'unknown'} ${peer?.route?.name ?? '-'}'
+            ' ${peer?.presence.name ?? 'unknown'}'
+            '${peer?.stalled ?? false ? ' stalled' : ''}'
+            ' ${peer?.route?.name ?? '-'}'
             ' [${peer?.endpoints.join(', ') ?? ''}]',
   ];
 
@@ -722,6 +734,7 @@ class MessengerHub extends ChangeNotifier {
             title: names[peer] ?? '${peer.substring(0, 12)}…',
             presence: engine.peer(peer)?.presence ?? PeerPresence.offline,
             typing: engine.peer(peer)?.typing ?? false,
+            stalled: engine.peer(peer)?.stalled ?? false,
             saved: names.containsKey(peer),
             lastSeen: engine.peer(peer)?.lastSeen,
             lastActivity: activity[peer]?.time,
@@ -1394,18 +1407,6 @@ class MessengerHub extends ChangeNotifier {
 
   /// The loopback UDP relay of a running Yggdrasil route, for UDP trackers.
   String udpRelay(PeerRoute route) => _routes[route]?.udpRelay ?? '';
-
-  /// Starts a rendezvous search for a saved contact on its overlay route.
-  Future<void> findContact(String peer, String board) async {
-    final route = contactRoute(peer);
-    final local = route == null ? null : routeStatus(route)?.endpoint;
-    if (route == null || local == null) {
-      throw const EngineFailure('route');
-    }
-    await engine.findContact(peer, route, board: board, local: local);
-  }
-
-  Future<void> stopFindContact(String peer) => engine.stopFindContact(peer);
 
   /// The overlay route of a saved contact, or null for Direct or unknown.
   PeerRoute? contactRoute(String peer) {

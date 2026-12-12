@@ -1050,6 +1050,7 @@ class _GroupPageState extends State<GroupPage> {
           focus: _focus,
           voice: _voice,
           editing: _editing != null,
+          busy: _busy,
           onChanged: (text) {
             if (_editing == null) {
               widget.preferences.updateDraft(_draftKey, text);

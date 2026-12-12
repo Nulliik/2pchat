@@ -25,6 +25,7 @@ type peer struct {
 	since     time.Time // when session was adopted
 	initiator bool
 	lastSeen  time.Time
+	stalled   bool         // an acknowledgement is overdue; see session.Stalled
 	sendMu    sync.Mutex   // serializes frames to one peer; never held with e.mu
 	urgent    atomic.Int32 // frames that go before those of groups
 
@@ -115,6 +116,7 @@ type PeerStatus struct {
 	Route       Route                     `json:"route"`
 	State       string                    `json:"state"`
 	Typing      bool                      `json:"typing,omitempty"`
+	Stalled     bool                      `json:"stalled,omitempty"`
 	LastSeen    int64                     `json:"lastSeen,omitempty"`
 	Endpoints   []string                  `json:"endpoints,omitempty"`
 	Incoming    *preview.AttachmentStatus `json:"incoming,omitempty"`
@@ -287,7 +289,7 @@ func (e *Engine) Snapshot() ([]PeerStatus, uint64) {
 		}
 		status := PeerStatus{
 			Fingerprint: p.fingerprint, Contact: p.contact, Route: p.route, State: p.state(),
-			Typing: p.typing, Endpoints: slices.Clone(p.endpoints),
+			Typing: p.typing, Stalled: p.online() && p.stalled, Endpoints: slices.Clone(p.endpoints),
 		}
 		status.Incoming, status.Outgoing = p.files.Status()
 		if !p.lastSeen.IsZero() {
@@ -436,6 +438,7 @@ func (e *Engine) adopt(s *session.Session, route Route, initiator bool, endpoint
 		return true
 	}
 	p.session, p.initiator, p.route, p.since = s, initiator, route, time.Now()
+	p.stalled = false
 	p.engine = false
 	// Only a request passes trustedLocked without being any of these.
 	p.request = !initiator && !p.contact && !e.pairingLocked(fingerprint) && !e.members[fingerprint]
@@ -515,6 +518,7 @@ func (e *Engine) receive(p *peer, s *session.Session, route Route) {
 	request := current && p.request && !p.personalLocked()
 	if current {
 		p.session = nil
+		p.stalled = false
 		p.files.Expire(false)
 		p.lastSeen = time.Now()
 		// Retry soon: the peer may have changed network or restarted.
@@ -589,7 +593,7 @@ func (e *Engine) publishPresence(fingerprint string) {
 		e.mu.Unlock()
 		return
 	}
-	event := Event{Kind: KindPresence, Peer: fingerprint, State: p.state(), Route: p.route}
+	event := Event{Kind: KindPresence, Peer: fingerprint, State: p.state(), Route: p.route, Stalled: p.online() && p.stalled}
 	if !p.lastSeen.IsZero() {
 		event.LastSeen = p.lastSeen.UnixMilli()
 	}
@@ -621,8 +625,26 @@ func (e *Engine) schedule() {
 			}
 		}
 		e.dialMembersLocked(now)
+		stalled := e.stalledLocked()
 		e.mu.Unlock()
+		for _, fingerprint := range stalled {
+			e.publishPresence(fingerprint)
+		}
 	}
+}
+
+// stalledLocked updates whether each session waits for an overdue
+// acknowledgement and returns the peers whose state changed. Callers hold e.mu.
+func (e *Engine) stalledLocked() []string {
+	var changed []string
+	for _, p := range e.peers {
+		stalled := p.online() && p.session.Stalled()
+		if stalled != p.stalled {
+			p.stalled = stalled
+			changed = append(changed, p.fingerprint)
+		}
+	}
+	return changed
 }
 
 // defaultBackoff grows from 2 s to 5 min with ±20% jitter.

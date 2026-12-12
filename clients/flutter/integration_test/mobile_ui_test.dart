@@ -35,7 +35,6 @@ import 'package:twopchat_preview/messenger/messenger_hub.dart';
 import 'package:twopchat_preview/messenger/pair_page.dart';
 import 'package:twopchat_preview/messenger/profile_avatar_crop.dart';
 import 'package:twopchat_preview/messenger/profile_dialog.dart';
-import 'package:twopchat_preview/messenger/rendezvous_sheet.dart';
 import 'package:twopchat_preview/messenger/settings_dialog.dart';
 import 'package:twopchat_preview/messenger/settings_page.dart';
 import 'package:twopchat_preview/messenger/storage_page.dart';
@@ -155,7 +154,7 @@ void main() {
         await t.pump();
       }
       await t.pump(const Duration(milliseconds: 450));
-      if (name != 'new chat') await capture(name);
+      await capture(name);
       expect(t.takeException(), isNull, reason: name);
     }
 
@@ -195,10 +194,6 @@ void main() {
       await tapKey('chat-${local.id}');
       await capture('local');
       expect(find.text('Тестовое сообщение'), findsOneWidget);
-      await check('new chat', ChatWorkspace(store: store, hub: hub));
-      await tapKey('new-chat');
-      await capture('new chat');
-      expect(find.byKey(const ValueKey('create-chat')), findsOneWidget);
       await check(
         'contact',
         ContactChatPage(hub: hub, peer: peer, preferences: prefs, onBack: back),
@@ -284,7 +279,7 @@ void main() {
       await check('reset', NetworkResetPage(hub: hub));
       await check('debug', NetworkDebuggerPage(hub: hub));
     } else {
-      index = 26;
+      index = 25;
     }
     await check('mesh', MeshPeersPage(hub: hub));
     await check('ygg', YggdrasilSettingsPage(hub: hub));
@@ -292,7 +287,7 @@ void main() {
     await check('trackers', TrackersPage(settings: hub.network));
     await check('traffic', TrafficPage(usage: hub.traffic));
     await check('update', UpdatePage(updates: updates));
-    index++; // Reserve frame 33 for the wallpaper preview.
+    index++; // Reserve frame 32 for the wallpaper preview.
     await check('album', AlbumPage(files: [chosen, chosen]));
     await check('crop sticker', CutoutPage(cutout: await Cutout.of(picture)));
     await check('editor', PictureEditor(image: picture));
@@ -356,11 +351,6 @@ void main() {
     await check('route', base, (c) => showContactRoute(c, hub, peer));
     await check('fingerprint', base, (c) => showFingerprint(c, hub, peer));
     await check(
-      'rendezvous',
-      base,
-      (c) => showRendezvousSheet(c, hub: hub, peer: peer),
-    );
-    await check(
       'search',
       base,
       (c) => showMessageSearch(c, hub: hub, peer: peer),
@@ -376,7 +366,7 @@ void main() {
     await check('stickers', base, (c) => chooseSticker(c, hub));
     await check('GIF', base, (c) => chooseSavedGif(c, hub.gifs));
     await check('lock settings', base, (c) => openLockSettings(c, lock));
-    index = 32;
+    index = 31;
     await check(
       'wallpaper',
       WallpaperPage(wallpapers: hub.wallpapers, peer: peer),

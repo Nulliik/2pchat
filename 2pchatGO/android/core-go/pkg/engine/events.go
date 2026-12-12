@@ -10,7 +10,7 @@ import (
 
 // Event kinds delivered to the application.
 const (
-	KindPresence = "presence" // State, LastSeen
+	KindPresence = "presence" // State, LastSeen, Stalled
 	KindTyping   = "typing"   // Typing
 	KindMessage  = "message"  // ID (empty for legacy chat), Text
 	KindReceipt  = "receipt"  // ID
@@ -41,6 +41,7 @@ type Event struct {
 	Peer      string                    `json:"peer,omitempty"`
 	State     string                    `json:"state,omitempty"`
 	Typing    bool                      `json:"typing,omitempty"`
+	Stalled   bool                      `json:"stalled,omitempty"` // online, but an acknowledgement is overdue and the peer is silent
 	ID        string                    `json:"id,omitempty"`
 	Text      string                    `json:"text,omitempty"`
 	ReplyTo   string                    `json:"replyTo,omitempty"`

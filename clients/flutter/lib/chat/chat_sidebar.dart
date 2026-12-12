@@ -138,7 +138,7 @@ class _ConversationListState extends State<ConversationList> {
       selected: widget.wide && thread.peer == widget.activePeer,
       pinned: _isPinned(thread),
       avatar: PresenceDot(
-        presence: thread.presence,
+        presence: thread.shownPresence,
         child: ProfileAvatar(name: thread.title, avatar: thread.profile.avatar),
       ),
       title: thread.title,
@@ -147,7 +147,7 @@ class _ConversationListState extends State<ConversationList> {
           : last == null || showTyping
           ? presenceText(
               context,
-              presence: thread.presence,
+              presence: thread.shownPresence,
               typing: thread.typing,
               lastSeen: thread.lastSeen,
             )
@@ -299,22 +299,13 @@ class _ConversationListState extends State<ConversationList> {
               color: colors.onSurfaceVariant,
             ),
           ),
-          if (widget.onFind != null || widget.onCreate != null) ...[
+          if (widget.onFind case final find?) ...[
             const SizedBox(height: 20),
-            if (widget.onFind case final find?)
-              FilledButton.icon(
-                onPressed: find,
-                icon: const Icon(Icons.person_search_outlined),
-                label: Text(strings.findFriend),
-              ),
-            if (widget.onCreate case final create?) ...[
-              if (widget.onFind != null) const SizedBox(height: 8),
-              OutlinedButton.icon(
-                onPressed: create,
-                icon: const Icon(Icons.edit_square),
-                label: Text(strings.newChat),
-              ),
-            ],
+            FilledButton.icon(
+              onPressed: find,
+              icon: const Icon(Icons.person_search_outlined),
+              label: Text(strings.findFriend),
+            ),
           ],
         ],
       ),
@@ -470,12 +461,6 @@ class _ConversationListState extends State<ConversationList> {
                       onPressed: create,
                       icon: const Icon(Icons.diversity_3_rounded),
                     ),
-                  IconButton.filledTonal(
-                    key: const ValueKey('new-chat'),
-                    tooltip: strings.newChat,
-                    onPressed: widget.onCreate,
-                    icon: const Icon(Icons.edit_square),
-                  ),
                 ],
               ),
             ),

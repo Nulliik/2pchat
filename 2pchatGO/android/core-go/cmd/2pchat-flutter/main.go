@@ -20,7 +20,6 @@ type request struct {
 	Route     preview.Route             `json:"route"`
 	Peer      string                    `json:"peer"`
 	Endpoint  string                    `json:"endpoint"`
-	Board     string                    `json:"board"`
 	Tracker   string                    `json:"tracker"`
 	Trackers  []string                  `json:"trackers"`
 	SearchID  uint64                    `json:"searchId"`
@@ -86,10 +85,6 @@ func dispatch(req request) response {
 		err = n.Pin(req.Peer)
 	case "dial":
 		err = n.Dial(req.Endpoint, req.Proxy)
-	case "startPresence":
-		err = n.StartPresence(req.Board, req.Endpoint, req.Proxy)
-	case "stopPresence":
-		n.StopPresence()
 	case "findTracker":
 		peers, err := n.FindTracker(req.Tracker, req.Name, req.Code, req.Endpoint, req.Proxy)
 		if err != nil {

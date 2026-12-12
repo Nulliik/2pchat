@@ -14,7 +14,7 @@ var testAvatar = append([]byte{0xff, 0xd8, 0xff}, bytes.Repeat([]byte{7}, 100)..
 func TestProfileReachesContactsAndChanges(t *testing.T) {
 	a := startNode(t, newSeed(t), t.TempDir())
 	b := startNode(t, newSeed(t), t.TempDir())
-	if err := a.SetProfile(Profile{Name: " Ann‮\n ", About: "line\nnext", Avatar: testAvatar}); err != nil {
+	if err := a.SetProfile(Profile{Name: " Ann\u202e\n ", About: "line\nnext", Avatar: testAvatar}); err != nil {
 		t.Fatal(err)
 	}
 	befriend(t, a, b)

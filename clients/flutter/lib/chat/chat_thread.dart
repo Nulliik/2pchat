@@ -166,37 +166,61 @@ class _ChatThreadState extends State<ChatThread> {
       (Icons.emoji_emotions_outlined, strings.attachmentGif, 'image/*'),
       (Icons.insert_drive_file_outlined, strings.attachmentFile, '*/*'),
     ];
-    return AnimatedCrossFade(
-      duration: MediaQuery.disableAnimationsOf(context)
-          ? Duration.zero
-          : const Duration(milliseconds: 240),
-      crossFadeState: _showAttachments
-          ? CrossFadeState.showFirst
-          : CrossFadeState.showSecond,
-      firstChild: Padding(
-        key: const ValueKey('local-attachment-panel'),
-        padding: const EdgeInsets.fromLTRB(8, 4, 8, 2),
-        child: SizedBox(
-          height: 82,
-          child: Row(
-            children: [
-              for (final (icon, label, mimeType) in actions)
-                Expanded(
-                  child: _LocalAttachmentAction(
-                    icon: icon,
-                    label: label,
-                    onTap: () {
-                      setState(() => _showAttachments = false);
-                      _attach(mimeType: mimeType);
-                    },
-                  ),
-                ),
-            ],
+    final duration = MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : const Duration(milliseconds: 220);
+    return ClipRect(
+      child: AnimatedSize(
+        duration: duration,
+        curve: Curves.easeOutCubic,
+        alignment: Alignment.topCenter,
+        child: AnimatedSwitcher(
+          duration: duration,
+          reverseDuration: MediaQuery.disableAnimationsOf(context)
+              ? Duration.zero
+              : const Duration(milliseconds: 160),
+          switchInCurve: Curves.easeOutCubic,
+          switchOutCurve: Curves.easeInCubic,
+          transitionBuilder: (child, animation) => FadeTransition(
+            opacity: animation,
+            child: SlideTransition(
+              position: Tween<Offset>(
+                begin: const Offset(0, 0.08),
+                end: Offset.zero,
+              ).animate(animation),
+              child: child,
+            ),
           ),
+          child: _showAttachments
+              ? Padding(
+                  key: const ValueKey('local-attachment-panel'),
+                  padding: const EdgeInsets.fromLTRB(8, 4, 8, 2),
+                  child: SizedBox(
+                    height: 82,
+                    child: Row(
+                      children: [
+                        for (final (icon, label, mimeType) in actions)
+                          Expanded(
+                            child: _LocalAttachmentAction(
+                              icon: icon,
+                              label: label,
+                              onTap: _saving
+                                  ? null
+                                  : () {
+                                      setState(() => _showAttachments = false);
+                                      _attach(mimeType: mimeType);
+                                    },
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                )
+              : const SizedBox(
+                  key: ValueKey('local-attachment-panel-closed'),
+                  height: 0,
+                ),
         ),
-      ),
-      secondChild: const SizedBox(
-        key: ValueKey('local-attachment-panel-closed'),
       ),
     );
   }
@@ -333,6 +357,35 @@ class _ChatThreadState extends State<ChatThread> {
             mainAxisSize: MainAxisSize.min,
             children: [
               _localAttachmentPanel(context),
+              AnimatedSwitcher(
+                duration: MediaQuery.disableAnimationsOf(context)
+                    ? Duration.zero
+                    : const Duration(milliseconds: 160),
+                switchInCurve: Curves.easeOutCubic,
+                switchOutCurve: Curves.easeInCubic,
+                child: _saving
+                    ? Padding(
+                        key: const ValueKey('local-attachment-busy'),
+                        padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                        child: Row(
+                          children: [
+                            const SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            ),
+                            const SizedBox(width: 10),
+                            Text(
+                              strings.attachmentSending,
+                              style: Theme.of(context).textTheme.bodySmall,
+                            ),
+                          ],
+                        ),
+                      )
+                    : const SizedBox.shrink(
+                        key: ValueKey('local-attachment-idle'),
+                      ),
+              ),
               Container(
                 decoration: BoxDecoration(
                   border: Border(top: BorderSide(color: colors.outlineVariant)),
@@ -610,7 +663,7 @@ class _LocalAttachmentAction extends StatelessWidget {
 
   final IconData icon;
   final String label;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {

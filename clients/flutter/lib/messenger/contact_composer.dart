@@ -68,6 +68,7 @@ class ContactComposer extends StatefulWidget {
     required this.focus,
     required this.voice,
     required this.editing,
+    this.busy = false,
     required this.onChanged,
     required this.onSend,
     required this.onVoiceError,
@@ -85,6 +86,7 @@ class ContactComposer extends StatefulWidget {
   final FocusNode focus;
   final VoiceComposer voice;
   final bool editing;
+  final bool busy;
   final ValueChanged<String> onChanged;
   final VoidCallback onSend;
   final ValueChanged<Object> onVoiceError;
@@ -141,35 +143,59 @@ class _ContactComposerState extends State<ContactComposer> {
       if (widget.onPoll != null)
         (Icons.poll_outlined, strings.groupPoll, widget.onPoll),
     ];
-    return AnimatedCrossFade(
-      duration: MediaQuery.disableAnimationsOf(context)
-          ? Duration.zero
-          : const Duration(milliseconds: 180),
-      crossFadeState: _attachmentsOpen
-          ? CrossFadeState.showFirst
-          : CrossFadeState.showSecond,
-      firstChild: Padding(
-        key: const ValueKey('attachment-panel'),
-        padding: const EdgeInsets.fromLTRB(8, 4, 8, 2),
-        child: SizedBox(
-          height: 82,
-          child: Row(
-            children: [
-              for (final (icon, label, onTap) in actions)
-                Expanded(
-                  child: _AttachmentAction(
-                    icon: icon,
-                    label: label,
-                    onTap: onTap == null
-                        ? null
-                        : () => _chooseAttachment(onTap),
-                  ),
-                ),
-            ],
+    final duration = MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : const Duration(milliseconds: 220);
+    return ClipRect(
+      child: AnimatedSize(
+        duration: duration,
+        curve: Curves.easeOutCubic,
+        alignment: Alignment.topCenter,
+        child: AnimatedSwitcher(
+          duration: duration,
+          reverseDuration: MediaQuery.disableAnimationsOf(context)
+              ? Duration.zero
+              : const Duration(milliseconds: 160),
+          switchInCurve: Curves.easeOutCubic,
+          switchOutCurve: Curves.easeInCubic,
+          transitionBuilder: (child, animation) => FadeTransition(
+            opacity: animation,
+            child: SlideTransition(
+              position: Tween<Offset>(
+                begin: const Offset(0, 0.08),
+                end: Offset.zero,
+              ).animate(animation),
+              child: child,
+            ),
           ),
+          child: _attachmentsOpen
+              ? Padding(
+                  key: const ValueKey('attachment-panel'),
+                  padding: const EdgeInsets.fromLTRB(8, 4, 8, 2),
+                  child: SizedBox(
+                    height: 82,
+                    child: Row(
+                      children: [
+                        for (final (icon, label, onTap) in actions)
+                          Expanded(
+                            child: _AttachmentAction(
+                              icon: icon,
+                              label: label,
+                              onTap: onTap == null || widget.busy
+                                  ? null
+                                  : () => _chooseAttachment(onTap),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                )
+              : const SizedBox(
+                  key: ValueKey('attachment-panel-closed'),
+                  height: 0,
+                ),
         ),
       ),
-      secondChild: const SizedBox(key: ValueKey('attachment-panel-closed')),
     );
   }
 
@@ -180,6 +206,35 @@ class _ContactComposerState extends State<ContactComposer> {
       mainAxisSize: MainAxisSize.min,
       children: [
         _attachmentPanel(context, strings),
+        AnimatedSwitcher(
+          duration: MediaQuery.disableAnimationsOf(context)
+              ? Duration.zero
+              : const Duration(milliseconds: 160),
+          switchInCurve: Curves.easeOutCubic,
+          switchOutCurve: Curves.easeInCubic,
+          child: widget.busy
+              ? Padding(
+                  key: const ValueKey('attachment-busy'),
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                  child: Row(
+                    children: [
+                      const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          strings.attachmentSending,
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                      ),
+                    ],
+                  ),
+                )
+              : const SizedBox.shrink(key: ValueKey('attachment-idle')),
+        ),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
           child: ListenableBuilder(

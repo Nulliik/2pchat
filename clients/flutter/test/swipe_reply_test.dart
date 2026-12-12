@@ -25,11 +25,11 @@ void main() {
               key: const ValueKey('m'),
               outgoing: outgoing,
               onReply: () => replies++,
-              child: const SizedBox(
+              // Coloured, so the bubble itself takes the pointer.
+              child: const ColoredBox(
                 key: ValueKey('bubble'),
-                width: 200,
-                height: 60,
-                child: ColoredBox(color: Colors.blue),
+                color: Color(0xFF808080),
+                child: SizedBox(width: 200, height: 60),
               ),
             ),
           ),

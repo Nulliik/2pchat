@@ -39,7 +39,6 @@ import 'message_actions.dart';
 import 'message_notifier.dart';
 import 'message_search.dart';
 import 'messenger_hub.dart';
-import 'rendezvous_sheet.dart';
 import '../chat/haptics.dart';
 
 /// A conversation with one peer. Leaving this page keeps the session; the
@@ -902,17 +901,6 @@ class _ContactChatPageState extends State<ContactChatPage> {
               onTap: _openContactDetails,
             ),
             actions: [
-              if (widget.hub.contactRoute(widget.peer) != null &&
-                  thread?.presence != PeerPresence.online)
-                IconButton(
-                  onPressed: () => showRendezvousSheet(
-                    context,
-                    hub: widget.hub,
-                    peer: widget.peer,
-                  ),
-                  tooltip: strings.contactSearchStart,
-                  icon: const Icon(Icons.travel_explore_rounded),
-                ),
               IconButton(
                 key: const ValueKey('contact-search'),
                 tooltip: strings.messageSearch,
@@ -1037,6 +1025,7 @@ class _ContactChatPageState extends State<ContactChatPage> {
                               focus: _composerFocus,
                               voice: _voice,
                               editing: _editing != null,
+                              busy: _fileBusy,
                               onChanged: (text) {
                                 if (_editing == null) {
                                   widget.preferences.updateDraft(

@@ -56,7 +56,6 @@ type engineRequest struct {
 	Bootstrap  string                    `json:"bootstrap"`
 	UDPRelay   string                    `json:"udpRelay"`
 	SearchID   uint64                    `json:"searchId"`
-	Board      string                    `json:"board"`
 	Endpoints  []string                  `json:"endpoints"`
 	Enabled    bool                      `json:"enabled"`
 	Routes     []engine.Route            `json:"routes"`
@@ -474,10 +473,6 @@ func engineDispatch(req engineRequest) engineResponse {
 		return engineResponse{DHT: &result}
 	case "stopFind":
 		e.StopFind(req.Route, req.SearchID)
-	case "findContact":
-		err = e.FindContact(req.Peer, req.Route, req.Board, req.Endpoint)
-	case "stopFindContact":
-		e.StopFindContact(req.Peer)
 	case "groupsOpen":
 		defer crypto.Zeroize(req.GroupKey)
 		err = e.OpenGroups(req.GroupKey)
