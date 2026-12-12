@@ -111,6 +111,12 @@ class _TrafficPageState extends State<TrafficPage> {
     final table = widget.usage.table(_period.days);
     final total = TrafficUsage.sumOf(table.values);
     final days = _period.days;
+    final periods = [
+      (_Period.today, strings.trafficToday),
+      (_Period.week, strings.trafficDays(7)),
+      (_Period.month, strings.trafficDays(30)),
+      (_Period.all, strings.trafficAll),
+    ];
     TrafficCount of(bool Function(TrafficKey key) test) => TrafficUsage.sumOf([
       for (final MapEntry(:key, :value) in table.entries)
         if (test(key)) value,
@@ -122,22 +128,33 @@ class _TrafficPageState extends State<TrafficPage> {
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
-            SegmentedButton<_Period>(
-              key: const ValueKey('traffic-period'),
-              showSelectedIcon: false,
-              segments: [
-                for (final (value, label) in [
-                  (_Period.today, strings.trafficToday),
-                  (_Period.week, strings.trafficDays(7)),
-                  (_Period.month, strings.trafficDays(30)),
-                  (_Period.all, strings.trafficAll),
-                ])
-                  ButtonSegment(value: value, label: Text(label)),
-              ],
-              selected: {_period},
-              onSelectionChanged: (chosen) =>
-                  setState(() => _period = chosen.single),
-            ),
+            if (MediaQuery.sizeOf(context).width < 380 ||
+                MediaQuery.textScalerOf(context).scale(16) > 19)
+              Wrap(
+                key: const ValueKey('traffic-period'),
+                spacing: 8,
+                children: [
+                  for (final (value, label) in periods)
+                    ChoiceChip(
+                      label: Text(label),
+                      selected: _period == value,
+                      showCheckmark: false,
+                      onSelected: (_) => setState(() => _period = value),
+                    ),
+                ],
+              )
+            else
+              SegmentedButton<_Period>(
+                key: const ValueKey('traffic-period'),
+                showSelectedIcon: false,
+                segments: [
+                  for (final (value, label) in periods)
+                    ButtonSegment(value: value, label: Text(label)),
+                ],
+                selected: {_period},
+                onSelectionChanged: (chosen) =>
+                    setState(() => _period = chosen.single),
+              ),
             const SizedBox(height: 16),
             _Summary(total: total),
             if (days != null && days > 1)

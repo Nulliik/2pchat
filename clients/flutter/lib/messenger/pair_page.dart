@@ -477,7 +477,11 @@ class _PairPageState extends State<PairPage> {
               ? null
               : widget.onBack ?? () => Navigator.of(context).maybePop(),
         ),
-        title: Text(strings.pairTitle),
+        title: Text(
+          MediaQuery.sizeOf(context).width < 360
+              ? strings.findFriend
+              : strings.pairTitle,
+        ),
         actions: [
           IconButton(
             key: const ValueKey('pair-advanced'),

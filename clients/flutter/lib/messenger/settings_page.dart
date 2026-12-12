@@ -189,6 +189,9 @@ class _SettingsPageState extends State<SettingsPage> {
   @override
   Widget build(BuildContext context) {
     final strings = AppLocalizations.of(context);
+    final compact =
+        MediaQuery.sizeOf(context).width < 380 ||
+        MediaQuery.textScalerOf(context).scale(16) > 19;
     final page = Scaffold(
       appBar: AppBar(
         scrolledUnderElevation: 0,
@@ -210,7 +213,12 @@ class _SettingsPageState extends State<SettingsPage> {
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 920),
             child: ListView(
-              padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
+              padding: EdgeInsets.fromLTRB(
+                compact ? 12 : 20,
+                16,
+                compact ? 12 : 20,
+                32,
+              ),
               children: [
                 if (widget.section == null && widget.onProfile != null) ...[
                   Card(
@@ -341,10 +349,12 @@ class _SettingsPageState extends State<SettingsPage> {
                             widget.themeMode != ThemeMode.light)
                           SwitchListTile(
                             key: const ValueKey('settings-amoled'),
-                            secondary: _SettingsIcon(
-                              icon: Icons.dark_mode_outlined,
-                              color: const Color(0xff78909c),
-                            ),
+                            secondary: compact
+                                ? null
+                                : _SettingsIcon(
+                                    icon: Icons.dark_mode_outlined,
+                                    color: const Color(0xff78909c),
+                                  ),
                             title: Text(strings.amoledMode),
                             value: widget.amoled,
                             onChanged: widget.onAmoledChanged,
@@ -352,10 +362,12 @@ class _SettingsPageState extends State<SettingsPage> {
                         if (widget.onReduceMotionChanged case final change?)
                           SwitchListTile(
                             key: const ValueKey('settings-reduce-motion'),
-                            secondary: const _SettingsIcon(
-                              icon: Icons.motion_photos_off_outlined,
-                              color: Color(0xff42a5f5),
-                            ),
+                            secondary: compact
+                                ? null
+                                : const _SettingsIcon(
+                                    icon: Icons.motion_photos_off_outlined,
+                                    color: Color(0xff42a5f5),
+                                  ),
                             title: Text(strings.reduceMotion),
                             value: widget.reduceMotion,
                             onChanged: change,
@@ -405,10 +417,12 @@ class _SettingsPageState extends State<SettingsPage> {
                         if (widget.notifications case final notifications?) ...[
                           SwitchListTile(
                             key: const ValueKey('settings-notifications'),
-                            secondary: const _SettingsIcon(
-                              icon: Icons.notifications_outlined,
-                              color: Color(0xffef5350),
-                            ),
+                            secondary: compact
+                                ? null
+                                : const _SettingsIcon(
+                                    icon: Icons.notifications_outlined,
+                                    color: Color(0xffef5350),
+                                  ),
                             title: Text(strings.notifications),
                             subtitle: _unavailable
                                 ? Text(strings.notificationUnavailable)
@@ -446,10 +460,12 @@ class _SettingsPageState extends State<SettingsPage> {
                         if (_background case final background?)
                           SwitchListTile(
                             key: const ValueKey('settings-background'),
-                            secondary: const _SettingsIcon(
-                              icon: Icons.sync_rounded,
-                              color: Color(0xff26a69a),
-                            ),
+                            secondary: compact
+                                ? null
+                                : const _SettingsIcon(
+                                    icon: Icons.sync_rounded,
+                                    color: Color(0xff26a69a),
+                                  ),
                             title: Text(strings.backgroundMode),
                             subtitle: Text(strings.backgroundModeHint),
                             value: background,

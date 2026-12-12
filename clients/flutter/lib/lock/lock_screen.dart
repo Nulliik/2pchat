@@ -105,29 +105,37 @@ class _LockScreenState extends State<LockScreen> {
     final strings = AppLocalizations.of(context);
     final theme = Theme.of(context);
     final wait = widget.lock.wait;
+    final keyboard = MediaQuery.viewInsetsOf(context).bottom;
+    final short = MediaQuery.sizeOf(context).height - keyboard < 400;
     return Scaffold(
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
+            padding: EdgeInsets.symmetric(
+              horizontal: 24,
+              vertical: short ? 8 : 24,
+            ),
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 360),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Icon(
-                    Icons.lock_outline_rounded,
-                    size: 48,
-                    color: theme.colorScheme.primary,
-                  ),
-                  const SizedBox(height: 16),
+                  if (!short)
+                    Icon(
+                      Icons.lock_outline_rounded,
+                      size: 48,
+                      color: theme.colorScheme.primary,
+                    ),
+                  if (!short) const SizedBox(height: 16),
                   Text(
                     strings.lockTitle,
                     textAlign: TextAlign.center,
-                    style: theme.textTheme.headlineSmall,
+                    style: short
+                        ? theme.textTheme.titleMedium
+                        : theme.textTheme.headlineSmall,
                   ),
-                  const SizedBox(height: 24),
+                  SizedBox(height: short ? 10 : 24),
                   CodeField(
                     key: const ValueKey('lock-code'),
                     controller: _code,
@@ -207,7 +215,10 @@ Future<void> openLockSettings(BuildContext context, AppLock lock) async {
   if (lock.enabled && !await _confirm(context, lock)) return;
   if (!context.mounted) return;
   if (!lock.enabled) {
-    final code = await _newCode(context, AppLocalizations.of(context).lockCodeNew);
+    final code = await _newCode(
+      context,
+      AppLocalizations.of(context).lockCodeNew,
+    );
     if (code == null) return;
     await lock.setCode(code);
     if (!context.mounted) return;
@@ -369,9 +380,8 @@ class _LockSettings extends StatelessWidget {
     await lock.setCode(code);
     if (!hadErase || !context.mounted) return;
     // It was bound to the previous code.
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(strings.lockEraseGone)));
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(strings.lockEraseGone)));
   }
 
   Future<void> _eraseCode(BuildContext context) async {

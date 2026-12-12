@@ -29,6 +29,7 @@ void main() {
                 key: ValueKey('bubble'),
                 width: 200,
                 height: 60,
+                child: ColoredBox(color: Colors.blue),
               ),
             ),
           ),

@@ -157,23 +157,31 @@ class _DirectCard extends StatelessWidget {
       child: Column(
         children: [
           ListTile(
-            leading: const Icon(Icons.lan_outlined),
-            title: Text(peerRouteLabel(strings, PeerRoute.direct)),
-            subtitle: Text(
-              allowed ? strings.networkDirectHint : strings.networkModeOff,
-            ),
-            trailing: allowed
-                ? _StateChip(
+            title: Wrap(
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 10,
+              runSpacing: 4,
+              children: [
+                const Icon(Icons.lan_outlined),
+                Text(peerRouteLabel(strings, PeerRoute.direct)),
+                if (allowed)
+                  _StateChip(
                     label: port == null
                         ? strings.networkFailed
                         : '${strings.networkPort} $port',
                     good: port != null,
-                  )
-                : null,
+                  ),
+              ],
+            ),
+            subtitle: Text(
+              allowed ? strings.networkDirectHint : strings.networkModeOff,
+            ),
           ),
           SwitchListTile(
             key: const ValueKey('network-mapping'),
-            secondary: const Icon(Icons.router_outlined),
+            secondary: MediaQuery.sizeOf(context).width < 380
+                ? null
+                : const Icon(Icons.router_outlined),
             title: Text(strings.networkMapping),
             subtitle: Text(switch (hub.portMapping) {
               _ when !hub.network.portMapping => strings.networkMappingHint,
@@ -234,7 +242,9 @@ class _VpnSwitchState extends State<_VpnSwitch> {
         (hub.routeStatus(PeerRoute.yggdrasil)?.ready ?? false);
     return SwitchListTile(
       key: const ValueKey('network-vpn'),
-      secondary: const Icon(Icons.vpn_lock_rounded),
+      secondary: MediaQuery.sizeOf(context).width < 380
+          ? null
+          : const Icon(Icons.vpn_lock_rounded),
       title: Text(strings.networkVpn),
       subtitle: Text(
         denied ? strings.networkVpnDenied : strings.networkVpnHint,
@@ -438,7 +448,9 @@ class _RouteCardState extends State<_RouteCard> {
         children: [
           SwitchListTile(
             key: ValueKey('network-${route.name}'),
-            secondary: Icon(widget.icon),
+            secondary: MediaQuery.sizeOf(context).width < 380
+                ? null
+                : Icon(widget.icon),
             value: status != null,
             title: Text(peerRouteLabel(strings, route)),
             subtitle: Text(allowed ? widget.hint : strings.networkModeOff),
@@ -579,11 +591,23 @@ class _MeshPeersPageState extends State<MeshPeersPage> {
               ),
           ],
         ),
-        floatingActionButton: FloatingActionButton.extended(
-          key: const ValueKey('peers-add'),
-          onPressed: _add,
-          icon: const Icon(Icons.add_rounded),
-          label: Text(strings.networkPeerAdd),
+        bottomNavigationBar: SafeArea(
+          minimum: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+          child: Center(
+            heightFactor: 1,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 628),
+              child: SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  key: const ValueKey('peers-add'),
+                  onPressed: _add,
+                  icon: const Icon(Icons.add_rounded),
+                  label: Text(strings.networkPeerAdd),
+                ),
+              ),
+            ),
+          ),
         ),
         body: _Centered(
           children: [
@@ -634,7 +658,6 @@ class _MeshPeersPageState extends State<MeshPeersPage> {
                 ],
               ),
             ),
-            const SizedBox(height: 80),
           ],
         ),
       );
@@ -759,11 +782,23 @@ class TrackersPage extends StatelessWidget {
       final custom = settings.customTrackers;
       return Scaffold(
         appBar: AppBar(title: Text(strings.networkTrackers)),
-        floatingActionButton: FloatingActionButton.extended(
-          key: const ValueKey('trackers-add'),
-          onPressed: () => _add(context),
-          icon: const Icon(Icons.add_rounded),
-          label: Text(strings.networkTrackerAdd),
+        bottomNavigationBar: SafeArea(
+          minimum: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+          child: Center(
+            heightFactor: 1,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 628),
+              child: SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  key: const ValueKey('trackers-add'),
+                  onPressed: () => _add(context),
+                  icon: const Icon(Icons.add_rounded),
+                  label: Text(strings.networkTrackerAdd),
+                ),
+              ),
+            ),
+          ),
         ),
         body: _Centered(
           children: [
@@ -828,7 +863,6 @@ class TrackersPage extends StatelessWidget {
                 ],
               ),
             ),
-            const SizedBox(height: 80),
           ],
         ),
       );

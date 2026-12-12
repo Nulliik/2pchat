@@ -211,15 +211,23 @@ class _NetworkDebuggerPageState extends State<NetworkDebuggerPage> {
                 const SizedBox(height: 12),
               ],
               Card(
-                child: ListTile(
-                  leading: const Icon(Icons.network_check_rounded),
-                  title: Text(strings.networkTest),
-                  subtitle: Text(strings.networkTestHint),
-                  trailing: FilledButton(
-                    onPressed: _testing ? null : _test,
-                    child: Text(
-                      _testing ? strings.networkTesting : strings.networkTest,
-                    ),
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(strings.networkTestHint),
+                      const SizedBox(height: 12),
+                      FilledButton.icon(
+                        icon: const Icon(Icons.network_check_rounded),
+                        onPressed: _testing ? null : _test,
+                        label: Text(
+                          _testing
+                              ? strings.networkTesting
+                              : strings.networkTest,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),

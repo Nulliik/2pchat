@@ -67,6 +67,48 @@ class _StoragePageState extends State<StoragePage> {
     _measure();
   }
 
+  Future<void> _selectLimit() async {
+    final strings = AppLocalizations.of(context);
+    final hub = widget.hub;
+    final limit = await showDialog<int>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: Text(strings.autoReceive),
+        children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
+            child: Text(
+              strings.autoReceiveHint,
+              style: Theme.of(context).textTheme.bodyMedium,
+            ),
+          ),
+          for (final value in MessengerHub.autoReceiveOptions)
+            ListTile(
+              key: ValueKey('auto-receive-$value'),
+              selected: value == hub.autoReceiveMiB,
+              trailing: value == hub.autoReceiveMiB
+                  ? const Icon(Icons.check)
+                  : null,
+              title: Text(value == 0 ? strings.autoReceiveOff : '< $value MiB'),
+              onTap: () => Navigator.pop(context, value),
+            ),
+        ],
+      ),
+    );
+    if (!mounted || limit == null || limit == hub.autoReceiveMiB) return;
+    setState(() => _busy = true);
+    try {
+      await hub.setAutoReceiveMiB(limit);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(strings.autoReceiveError)));
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   Future<void> _measure() async {
     final usage = await measureProfile(await widget.hub.profile.directory());
     final files = await widget.hub.chatFiles();
@@ -124,6 +166,9 @@ class _StoragePageState extends State<StoragePage> {
   Widget build(BuildContext context) {
     final strings = AppLocalizations.of(context);
     final theme = Theme.of(context);
+    final compact =
+        MediaQuery.sizeOf(context).width < 400 ||
+        MediaQuery.textScalerOf(context).scale(16) > 19;
     final usage = _usage;
     final files = _files;
     String size(int? bytes) => bytes == null ? '…' : fileSizeText(bytes);
@@ -132,14 +177,16 @@ class _StoragePageState extends State<StoragePage> {
           key: ValueKey('storage-$key'),
           leading: Icon(icon),
           title: Text(title),
-          subtitle: Text(hint),
-          trailing: Text(size(b), style: theme.textTheme.bodyMedium),
+          subtitle: Text(compact ? '$hint\n${size(b)}' : hint),
+          trailing: compact
+              ? null
+              : Text(size(b), style: theme.textTheme.bodyMedium),
         );
     Widget kind(ChatFileKind kind, IconData icon, String title) {
       final count = files?[kind] ?? (count: 0, bytes: 0);
       return ListTile(
         key: ValueKey('storage-kind-${kind.name}'),
-        leading: Icon(icon),
+        leading: compact ? null : Icon(icon),
         title: Text(title),
         subtitle: Text(
           files == null
@@ -186,6 +233,20 @@ class _StoragePageState extends State<StoragePage> {
                 ),
                 const SizedBox(height: 16),
                 Card(
+                  child: ListTile(
+                    key: const ValueKey('auto-receive'),
+                    title: Text(strings.autoReceive),
+                    subtitle: Text(
+                      widget.hub.autoReceiveMiB == 0
+                          ? strings.autoReceiveOff
+                          : '< ${widget.hub.autoReceiveMiB} MiB',
+                    ),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: _busy ? null : _selectLimit,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Card(
                   child: Column(
                     children: [
                       part(
@@ -226,6 +287,7 @@ class _StoragePageState extends State<StoragePage> {
                 ),
                 const SizedBox(height: 8),
                 if (_busy) const LinearProgressIndicator(),
+                const SizedBox(height: 12),
                 Card(
                   child: Column(
                     children: [

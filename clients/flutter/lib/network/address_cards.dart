@@ -88,7 +88,9 @@ class _ProxyCardState extends State<ProxyCard> {
         children: [
           SwitchListTile(
             key: const ValueKey('network-proxy'),
-            secondary: const Icon(Icons.alt_route_rounded),
+            secondary: MediaQuery.sizeOf(context).width < 380
+                ? null
+                : const Icon(Icons.alt_route_rounded),
             title: Text(strings.networkProxy),
             subtitle: Text(strings.networkProxyHint),
             value: _settings.proxyOn,
@@ -205,15 +207,12 @@ class _ModeCardState extends State<ModeCard> {
                   ),
               ],
             ),
-            Text(
-              switch (mode) {
-                NetworkMode.any => strings.networkModeAnyHint,
-                NetworkMode.overlays => strings.networkModeOverlaysHint,
-                NetworkMode.mesh => strings.networkModeMeshHint,
-                NetworkMode.tor => strings.networkModeTorHint,
-              },
-              style: theme.textTheme.bodySmall,
-            ),
+            Text(switch (mode) {
+              NetworkMode.any => strings.networkModeAnyHint,
+              NetworkMode.overlays => strings.networkModeOverlaysHint,
+              NetworkMode.mesh => strings.networkModeMeshHint,
+              NetworkMode.tor => strings.networkModeTorHint,
+            }, style: theme.textTheme.bodySmall),
             if (!running)
               Text(
                 strings.networkModeIdle,
@@ -277,14 +276,11 @@ class AddressCard extends StatelessWidget {
               onSelectionChanged: (chosen) =>
                   unawaited(hub.setAddressPolicy(chosen.single)),
             ),
-            Text(
-              switch (policy) {
-                AddressPolicy.always => strings.networkAddressAlwaysHint,
-                AddressPolicy.auto => strings.networkAddressAutoHint,
-                AddressPolicy.never => strings.networkAddressNeverHint,
-              },
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
+            Text(switch (policy) {
+              AddressPolicy.always => strings.networkAddressAlwaysHint,
+              AddressPolicy.auto => strings.networkAddressAutoHint,
+              AddressPolicy.never => strings.networkAddressNeverHint,
+            }, style: Theme.of(context).textTheme.bodySmall),
           ],
         ),
       ),

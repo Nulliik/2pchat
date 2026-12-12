@@ -968,6 +968,22 @@ class MessengerHub extends ChangeNotifier {
   }
 
   late final _choices = _ContactChoices(profile);
+  static const autoReceiveOptions = [0, 1, 5, 10, 25];
+  int get autoReceiveMiB => _choices.autoReceiveMiB;
+
+  Future<void> setAutoReceiveMiB(int limit) async {
+    if (!autoReceiveOptions.contains(limit)) throw ArgumentError.value(limit);
+    final previous = autoReceiveMiB;
+    _choices.autoReceiveMiB = limit;
+    try {
+      await _choices.save();
+    } catch (_) {
+      _choices.autoReceiveMiB = previous;
+      rethrow;
+    }
+    notifyListeners();
+  }
+
   bool isMuted(String peer) => _choices.muted.contains(peer);
 
   Future<void> setMuted(String peer, bool muted) async {
@@ -1623,16 +1639,22 @@ class MessengerHub extends ChangeNotifier {
     final FileEvent(:peer, :id) = event;
     switch (event.kind) {
       case FileEventKind.offer:
-        final sticker = isUnaskedOffer(event.meta);
+        final automatic =
+            event.consent &&
+            isUnaskedOffer(
+              event.meta,
+              limitMiB: _records.any((r) => r.fingerprint == peer)
+                  ? autoReceiveMiB
+                  : 0,
+            );
         final (:message, :fresh) = await store.receiveFile(
           peer,
           id,
           event.meta,
-          event.consent && !sticker ? FileState.offered : FileState.receiving,
+          event.consent && !automatic ? FileState.offered : FileState.receiving,
         );
         if (fresh) {
-          // Small, and not decoded by this application itself.
-          if (event.consent && sticker) {
+          if (automatic) {
             unawaited(
               engine.acceptFile(peer, event.meta).catchError((Object _) {}),
             );
@@ -1928,13 +1950,16 @@ const noticeVerifyRequest = 'verify-request';
 const noticeVerifyYes = 'verify-yes';
 const noticeVerifyNo = 'verify-no';
 
-/// Whether an offered file needs no consent: a sticker or a voice message,
-/// which are small and stand for a message.
-bool isUnaskedOffer(String meta) {
+/// Existing voice and sticker rules are independent of the optional file limit.
+bool isUnaskedOffer(String meta, {int limitMiB = 0}) {
   final value = jsonDecode(meta) as Map;
   final name = value['file_name'] as String? ?? '';
   final size = (value['file_size'] as num).toInt();
-  return isSticker(name, size) || isVoice(name, size);
+  if (size <= 0) return false;
+  return isSticker(name, size) ||
+      isVoice(name, size) ||
+      (MessengerHub.autoReceiveOptions.contains(limitMiB) &&
+          size < limitMiB * 1024 * 1024);
 }
 
 /// Whether [now] has an address that [before] lacked. Losing an address or
@@ -1947,6 +1972,8 @@ class _ContactChoices {
   _ContactChoices(this._profile);
 
   final PreviewProfile _profile;
+
+  int autoReceiveMiB = 0;
 
   /// Contacts whose messages do not notify.
   final muted = <String>{};
@@ -1973,6 +2000,10 @@ class _ContactChoices {
           .cast<String>()
           .where(isPeerFingerprint)
           .toList();
+      final limit = value['autoReceiveMiB'];
+      if (limit is int && MessengerHub.autoReceiveOptions.contains(limit)) {
+        autoReceiveMiB = limit;
+      }
       muted.addAll(list('muted'));
       restricted.addAll(list('restricted'));
       verified.addAll(list('verified'));
@@ -1986,6 +2017,7 @@ class _ContactChoices {
   Future<void> save() =>
       _saving = _saving.catchError((Object _) {}).then((_) async {
         final text = jsonEncode({
+          'autoReceiveMiB': autoReceiveMiB,
           'muted': [...muted],
           'restricted': [...restricted],
           'verified': [...verified],

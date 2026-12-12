@@ -610,7 +610,14 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
                               ),
                               NavigationDestination(
                                 icon: const Icon(Icons.people_outline_rounded),
-                                label: AppLocalizations.of(context).findFriend,
+                                label:
+                                    constraints.maxWidth < 360 ||
+                                        MediaQuery.textScalerOf(context)
+                                                .scale(16) >
+                                            19
+                                    ? AppLocalizations.of(context)
+                                          .searchAddressFind
+                                    : AppLocalizations.of(context).findFriend,
                               ),
                               NavigationDestination(
                                 icon: const Icon(Icons.settings_outlined),

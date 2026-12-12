@@ -234,25 +234,6 @@ class _OnboardingPageState extends State<OnboardingPage> {
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.stretch,
                                 children: [
-                                  ProfileAvatar(
-                                    name: _name.text,
-                                    avatar: _avatar,
-                                    radius: 40,
-                                  ),
-                                  const SizedBox(height: 8),
-                                  OutlinedButton.icon(
-                                    key: const ValueKey('onboarding-avatar'),
-                                    onPressed: _busy ? null : _pickAvatar,
-                                    icon: const Icon(
-                                      Icons.add_a_photo_outlined,
-                                    ),
-                                    label: Text(
-                                      _avatar == null
-                                          ? strings.profilePicture
-                                          : strings.profilePictureChange,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 8),
                                   TextField(
                                     key: const ValueKey('onboarding-name'),
                                     controller: _name,
@@ -275,6 +256,26 @@ class _OnboardingPageState extends State<OnboardingPage> {
                                       ),
                                     ),
                                   ],
+                                  const SizedBox(height: 8),
+                                  ProfileAvatar(
+                                    name: _name.text,
+                                    avatar: _avatar,
+                                    radius: 40,
+                                  ),
+                                  const SizedBox(height: 8),
+                                  OutlinedButton.icon(
+                                    key: const ValueKey('onboarding-avatar'),
+                                    onPressed: _busy ? null : _pickAvatar,
+                                    icon: const Icon(
+                                      Icons.add_a_photo_outlined,
+                                    ),
+                                    label: Text(
+                                      _avatar == null
+                                          ? strings.profilePicture
+                                          : strings.profilePictureChange,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 8),
                                 ],
                               ),
                             ),
@@ -472,22 +473,27 @@ class _Step extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final compact = MediaQuery.sizeOf(context).height < 650;
     return SingleChildScrollView(
-      padding: const EdgeInsets.symmetric(vertical: 16),
+      padding: EdgeInsets.symmetric(vertical: compact ? 8 : 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Icon(icon, size: 56, color: theme.colorScheme.primary),
-          const SizedBox(height: 24),
+          Icon(icon, size: compact ? 36 : 56, color: theme.colorScheme.primary),
+          SizedBox(height: compact ? 10 : 24),
           Text(
             title,
-            style: theme.textTheme.headlineSmall,
+            style: compact
+                ? theme.textTheme.titleLarge
+                : theme.textTheme.headlineSmall,
             textAlign: TextAlign.center,
           ),
           const SizedBox(height: 12),
           Text(
             text,
-            style: theme.textTheme.bodyLarge,
+            style: compact
+                ? theme.textTheme.bodyMedium
+                : theme.textTheme.bodyLarge,
             textAlign: TextAlign.center,
           ),
           if (child case final child?) ...[const SizedBox(height: 24), child],

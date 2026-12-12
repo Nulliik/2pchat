@@ -23,6 +23,10 @@ InputDecoration composerDecoration(BuildContext context, String hint) {
   const corners = BorderRadius.all(Radius.circular(24));
   return InputDecoration(
     hintText: hint,
+    hintStyle: MediaQuery.sizeOf(context).width < 360
+        ? Theme.of(context).textTheme.bodySmall
+              ?.copyWith(color: colors.onSurfaceVariant)
+        : null,
     // A long hint on a narrow phone is cut, not wrapped.
     hintMaxLines: 1,
     counterText: '',
@@ -32,7 +36,10 @@ InputDecoration composerDecoration(BuildContext context, String hint) {
     constraints: const BoxConstraints(minHeight: composerHeight),
     filled: true,
     fillColor: colors.surfaceContainerHigh,
-    contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+    contentPadding: EdgeInsets.symmetric(
+      horizontal: MediaQuery.sizeOf(context).width < 360 ? 10 : 18,
+      vertical: 14,
+    ),
     enabledBorder: OutlineInputBorder(
       borderRadius: corners,
       borderSide: BorderSide(color: colors.outlineVariant),

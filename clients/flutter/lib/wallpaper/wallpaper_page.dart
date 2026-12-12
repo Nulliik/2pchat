@@ -254,28 +254,32 @@ class _WallpaperPageState extends State<WallpaperPage> {
                 picture: _shown,
                 dim: _dim,
                 blur: _blur,
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.end,
-                    children: [
-                      MessageBubble(
-                        text: strings.wallpaperSample,
-                        outgoing: false,
-                      ),
-                      MessageBubble(
-                        text: strings.wallpaperSampleReply,
-                        outgoing: true,
-                      ),
-                      MessageBubble(
-                        text: strings.wallpaperSampleFollowup,
-                        outgoing: false,
-                      ),
-                      MessageBubble(
-                        text: strings.wallpaperSampleThanks,
-                        outgoing: true,
-                      ),
-                    ],
+                child: Align(
+                  alignment: Alignment.bottomCenter,
+                  child: SingleChildScrollView(
+                    reverse: true,
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        MessageBubble(
+                          text: strings.wallpaperSample,
+                          outgoing: false,
+                        ),
+                        MessageBubble(
+                          text: strings.wallpaperSampleReply,
+                          outgoing: true,
+                        ),
+                        MessageBubble(
+                          text: strings.wallpaperSampleFollowup,
+                          outgoing: false,
+                        ),
+                        MessageBubble(
+                          text: strings.wallpaperSampleThanks,
+                          outgoing: true,
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
