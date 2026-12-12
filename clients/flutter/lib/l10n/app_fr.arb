@@ -30,7 +30,7 @@
   "@@locale": "fr",
   "chats": "Discussions",
   "chatsEmptyTitle": "Vos discussions commencent ici",
-  "chatsEmptyHint": "Trouvez un contact pour commencer à discuter, ou créez une discussion locale pour vos notes et messages enregistrés.",
+  "chatsEmptyHint": "Trouvez un ami avec son adresse pour discuter.",
   "localOnly": "Sur cet appareil uniquement",
   "savedMessages": "Messages enregistrés",
   "newChat": "Nouvelle discussion locale",

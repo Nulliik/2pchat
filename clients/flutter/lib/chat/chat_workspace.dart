@@ -318,7 +318,10 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
             );
             final showSettings = !showThread && _showSettings;
             final showContacts = !showThread && !showSettings && _showContacts;
-            final listWidth = wide ? 320.0 : constraints.maxWidth;
+            // Keep the chat list readable without crowding the composer in split view.
+            final listWidth = wide
+                ? (constraints.maxWidth * .28).clamp(280.0, 420.0)
+                : constraints.maxWidth;
             final settings = SettingsPage(
               notifications: widget.notifications,
               background: _backgroundEnabled,
@@ -426,7 +429,7 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
                                   openAt: _openAt,
                                   preferences: _preferences,
                                   onBack: onBack,
-                                  onSettings: _settings,
+                                  onSettings: wide ? null : _settings,
                                 )
                               : group != null
                               ? GroupPage(
@@ -435,7 +438,7 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
                                   group: group,
                                   preferences: _preferences,
                                   onBack: onBack,
-                                  onSettings: _settings,
+                                  onSettings: wide ? null : _settings,
                                   onOpenPeer: _openContact,
                                   onOpenGroup: _openGroup,
                                   onGone: () {
@@ -454,7 +457,7 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
                                   preferences: _preferences,
                                   files: _files,
                                   onBack: onBack,
-                                  onSettings: _settings,
+                                  onSettings: wide ? null : _settings,
                                 ),
                         ),
                     ],
@@ -479,6 +482,7 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
                   ? Row(
                       children: [
                         NavigationRail(
+                          scrollable: true,
                           selectedIndex: showSettings
                               ? 2
                               : (showContacts ? 1 : 0),
@@ -518,6 +522,7 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
                             ),
                           ],
                         ),
+                        const VerticalDivider(width: 1),
                         Expanded(
                           child: AnimatedSwitcher(
                             duration:
@@ -584,7 +589,10 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
                             ),
                           ),
                         ),
-                        if (!showThread && !showSettings)
+                        if (!showThread &&
+                            !showSettings &&
+                            MediaQuery.viewInsetsOf(context).bottom == 0) ...[
+                          const Divider(),
                           NavigationBar(
                             selectedIndex: showContacts ? 1 : 0,
                             onDestinationSelected: (index) {
@@ -625,6 +633,7 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
                               ),
                             ],
                           ),
+                        ],
                       ],
                     ),
             );

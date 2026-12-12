@@ -31,7 +31,25 @@ class ProfileAvatar extends StatelessWidget {
       ),
     );
     final image = avatar;
-    if (image == null) return CircleAvatar(radius: radius, child: initials);
+    if (image == null) {
+      final colors = Theme.of(context).colorScheme;
+      final palette = [
+        (colors.primaryContainer, colors.onPrimaryContainer),
+        (colors.secondaryContainer, colors.onSecondaryContainer),
+        (colors.tertiaryContainer, colors.onTertiaryContainer),
+      ];
+      final (background, foreground) =
+          palette[name.trim().runes.fold<int>(
+            0,
+            (n, c) => (n * 31 + c) % palette.length,
+          )];
+      return CircleAvatar(
+        radius: radius,
+        backgroundColor: background,
+        foregroundColor: foreground,
+        child: initials,
+      );
+    }
     final pixels = (radius * 2 * MediaQuery.devicePixelRatioOf(context)).ceil();
     return CircleAvatar(
       radius: radius,

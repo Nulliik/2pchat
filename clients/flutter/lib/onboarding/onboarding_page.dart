@@ -211,7 +211,55 @@ class _OnboardingPageState extends State<OnboardingPage> {
                   padding: EdgeInsets.all(compact ? 12 : 24),
                   child: Column(
                     children: [
-                      SizedBox(height: compact ? 8 : 24),
+                      Row(
+                        children: [
+                          Text(
+                            '2PChat',
+                            style: theme.textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.w800,
+                              color: theme.colorScheme.primary,
+                            ),
+                          ),
+                          const SizedBox(width: 16),
+                          Expanded(
+                            child: Semantics(
+                              liveRegion: true,
+                              child: Text(
+                                strings.onboardingStep(_page + 1, _pages),
+                                key: const ValueKey('onboarding-progress'),
+                                textAlign: TextAlign.end,
+                                style: theme.textTheme.labelLarge?.copyWith(
+                                  color: theme.colorScheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      Row(
+                        children: [
+                          for (var i = 0; i < _pages; i++) ...[
+                            if (i > 0) const SizedBox(width: 5),
+                            Expanded(
+                              child: AnimatedContainer(
+                                duration:
+                                    MediaQuery.disableAnimationsOf(context)
+                                    ? Duration.zero
+                                    : const Duration(milliseconds: 220),
+                                height: 4,
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(4),
+                                  color: i <= _page
+                                      ? theme.colorScheme.primary
+                                      : theme.colorScheme.outlineVariant,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                      const SizedBox(height: 8),
                       Expanded(
                         child: PageView(
                           controller: _pager,
@@ -324,45 +372,33 @@ class _OnboardingPageState extends State<OnboardingPage> {
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.stretch,
                                 children: [
-                                  Text(
-                                    strings.onboardingProfileReview,
-                                    style: theme.textTheme.titleMedium,
-                                  ),
-                                  const SizedBox(height: 12),
-                                  Row(
-                                    children: [
-                                      ProfileAvatar(
-                                        name: _name.text,
-                                        avatar: _avatar,
-                                        radius: 28,
-                                      ),
-                                      const SizedBox(width: 12),
-                                      Expanded(
-                                        child: Text(
-                                          _name.text.trim(),
-                                          style: theme.textTheme.titleMedium,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 12),
-                                  Text(strings.onboardingProfileLocal),
-                                  Align(
-                                    alignment: AlignmentDirectional.centerStart,
-                                    child: TextButton.icon(
+                                  ListTile(
+                                    contentPadding: EdgeInsets.zero,
+                                    leading: ProfileAvatar(
+                                      name: _name.text,
+                                      avatar: _avatar,
+                                      radius: 24,
+                                    ),
+                                    title: Text(
+                                      _name.text.trim(),
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                    subtitle: Text(
+                                      strings.onboardingProfileLocal,
+                                    ),
+                                    trailing: IconButton(
                                       key: const ValueKey(
                                         'onboarding-edit-profile',
                                       ),
+                                      tooltip: strings.onboardingProfileEdit,
                                       onPressed: _busy
                                           ? null
                                           : () => _go(_namePage),
                                       icon: const Icon(Icons.edit_outlined),
-                                      label: Text(
-                                        strings.onboardingProfileEdit,
-                                      ),
                                     ),
                                   ),
-                                  const SizedBox(height: 4),
+                                  const Divider(),
                                   if (_address() case final address?)
                                     ListTile(
                                       contentPadding: EdgeInsets.zero,
@@ -388,38 +424,41 @@ class _OnboardingPageState extends State<OnboardingPage> {
                           ],
                         ),
                       ),
+                      const SizedBox(height: 10),
                       Row(
                         children: [
-                          Expanded(
-                            child: Semantics(
-                              key: const ValueKey('onboarding-progress'),
-                              liveRegion: true,
-                              label: strings.onboardingStep(_page + 1, _pages),
-                              child: Text(
-                                strings.onboardingStep(_page + 1, _pages),
-                                style: theme.textTheme.labelLarge,
-                              ),
-                            ),
-                          ),
-                          if (_page > 0)
-                            TextButton(
+                          if (_page > 0) ...[
+                            IconButton.outlined(
                               key: const ValueKey('onboarding-back'),
+                              tooltip: strings.onboardingBack,
                               onPressed: _busy ? null : () => _go(_page - 1),
-                              child: Text(strings.onboardingBack),
+                              icon: const Icon(Icons.arrow_back_rounded),
                             ),
-                          const SizedBox(width: 8),
-                          FilledButton(
-                            key: const ValueKey('onboarding-next'),
-                            onPressed:
-                                _busy || _page == _routesPage && !_anyRoute
-                                ? null
-                                : last
-                                ? _finish
-                                : () => _go(_page + 1),
-                            child: Text(
-                              last
-                                  ? strings.onboardingStart
-                                  : strings.onboardingNext,
+                            const SizedBox(width: 12),
+                          ],
+                          Expanded(
+                            child: FilledButton.icon(
+                              style: FilledButton.styleFrom(
+                                minimumSize: const Size(0, 52),
+                              ),
+                              iconAlignment: IconAlignment.end,
+                              icon: Icon(
+                                last
+                                    ? Icons.check_rounded
+                                    : Icons.arrow_forward_rounded,
+                              ),
+                              key: const ValueKey('onboarding-next'),
+                              onPressed:
+                                  _busy || _page == _routesPage && !_anyRoute
+                                  ? null
+                                  : last
+                                  ? _finish
+                                  : () => _go(_page + 1),
+                              label: Text(
+                                last
+                                    ? strings.onboardingStart
+                                    : strings.onboardingNext,
+                              ),
                             ),
                           ),
                         ],
@@ -441,13 +480,25 @@ class _OnboardingPageState extends State<OnboardingPage> {
     String hint,
     bool value,
     void Function(bool on) set,
-  ) => SwitchListTile(
-    key: ValueKey('onboarding-route-$key'),
-    contentPadding: EdgeInsets.zero,
-    title: Text(title),
-    subtitle: Text(hint),
-    value: value,
-    onChanged: (on) => setState(() => set(on)),
+  ) => Padding(
+    padding: const EdgeInsets.only(bottom: 12),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SwitchListTile(
+          key: ValueKey('onboarding-route-$key'),
+          contentPadding: EdgeInsets.zero,
+          title: Text(title, style: Theme.of(context).textTheme.titleMedium),
+          value: value,
+          onChanged: (on) => setState(() => set(on)),
+        ),
+        Text(
+          hint,
+          style: Theme.of(context).textTheme.bodyMedium
+              ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
+        ),
+      ],
+    ),
   );
 
   String? _address() {
@@ -473,32 +524,78 @@ class _Step extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final compact = MediaQuery.sizeOf(context).height < 650;
-    return SingleChildScrollView(
-      padding: EdgeInsets.symmetric(vertical: compact ? 8 : 16),
+    final colors = theme.colorScheme;
+    final intro = child == null;
+    final compact =
+        MediaQuery.sizeOf(context).height < 650 ||
+        MediaQuery.textScalerOf(context).scale(16) > 19 ||
+        MediaQuery.viewInsetsOf(context).bottom > 0;
+    final size = intro ? (compact ? 80.0 : 132.0) : 56.0;
+    final content = SingleChildScrollView(
+      padding: EdgeInsets.symmetric(vertical: compact ? 10 : 20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Icon(icon, size: compact ? 36 : 56, color: theme.colorScheme.primary),
-          SizedBox(height: compact ? 10 : 24),
+          if (intro)
+            Center(
+              child: Container(
+                width: size,
+                height: size,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: colors.primaryContainer.withValues(alpha: .42),
+                ),
+                padding: EdgeInsets.all(size * .13),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: colors.primaryContainer,
+                  ),
+                  child: Icon(icon, size: size * .39, color: colors.primary),
+                ),
+              ),
+            )
+          else if (!compact)
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: Container(
+                width: size,
+                height: size,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(18),
+                  color: colors.primaryContainer,
+                ),
+                child: Icon(icon, color: colors.onPrimaryContainer, size: 28),
+              ),
+            ),
+          if (intro || !compact) SizedBox(height: intro && !compact ? 28 : 16),
           Text(
             title,
-            style: compact
-                ? theme.textTheme.titleLarge
-                : theme.textTheme.headlineSmall,
-            textAlign: TextAlign.center,
+            style:
+                (intro && !compact
+                        ? theme.textTheme.headlineMedium
+                        : theme.textTheme.headlineSmall)
+                    ?.copyWith(
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: -.6,
+                      height: 1.16,
+                    ),
+            textAlign: intro ? TextAlign.center : TextAlign.start,
           ),
           const SizedBox(height: 12),
           Text(
             text,
-            style: compact
-                ? theme.textTheme.bodyMedium
-                : theme.textTheme.bodyLarge,
-            textAlign: TextAlign.center,
+            style:
+                (intro && !compact
+                        ? theme.textTheme.bodyLarge
+                        : theme.textTheme.bodyMedium)
+                    ?.copyWith(color: colors.onSurfaceVariant, height: 1.45),
+            textAlign: intro ? TextAlign.center : TextAlign.start,
           ),
-          if (child case final child?) ...[const SizedBox(height: 24), child],
+          if (child case final child?) ...[const SizedBox(height: 20), child],
         ],
       ),
     );
+    return intro ? Center(child: content) : content;
   }
 }

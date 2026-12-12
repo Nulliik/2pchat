@@ -222,6 +222,11 @@ class _SettingsPageState extends State<SettingsPage> {
               children: [
                 if (widget.section == null && widget.onProfile != null) ...[
                   Card(
+                    color: Color.alphaBlend(
+                      Theme.of(context).colorScheme.primary
+                          .withValues(alpha: 0.07),
+                      Theme.of(context).colorScheme.surface,
+                    ),
                     child: ListTile(
                       key: const ValueKey('settings-profile'),
                       minTileHeight: 76,
@@ -234,15 +239,23 @@ class _SettingsPageState extends State<SettingsPage> {
                         avatar: widget.profileAvatar,
                         radius: 28,
                       ),
-                      title: Text(strings.profileTitle),
+                      title: Text(
+                        widget.profileName.trim().isEmpty
+                            ? strings.profileTitle
+                            : widget.profileName.trim(),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.titleLarge
+                            ?.copyWith(fontWeight: FontWeight.w700),
+                      ),
                       subtitle: widget.profileName.trim().isEmpty
                           ? null
                           : Text(
-                              widget.profileName.trim(),
+                              strings.profileTitle,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                             ),
-                      trailing: const Icon(Icons.chevron_right_rounded),
+                      trailing: const Icon(Icons.edit_outlined),
                       onTap: widget.onProfile,
                     ),
                   ),

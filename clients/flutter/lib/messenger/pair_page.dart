@@ -468,15 +468,8 @@ class _PairPageState extends State<PairPage> {
     final ownAbout = widget.hub.ownProfile.about.trim();
     return Scaffold(
       appBar: AppBar(
-        leading: IconButton(
-          tooltip: MaterialLocalizations.of(context).backButtonTooltip,
-          icon: Icon(
-            widget.embedded ? Icons.contacts_rounded : Icons.arrow_back_rounded,
-          ),
-          onPressed: widget.embedded
-              ? null
-              : widget.onBack ?? () => Navigator.of(context).maybePop(),
-        ),
+        automaticallyImplyLeading: false,
+        leading: widget.embedded ? null : BackButton(onPressed: widget.onBack),
         title: Text(
           MediaQuery.sizeOf(context).width < 360
               ? strings.findFriend
@@ -507,7 +500,8 @@ class _PairPageState extends State<PairPage> {
         child: ConstrainedBox(
           constraints: BoxConstraints(maxWidth: widget.embedded ? 820 : 660),
           child: ListView(
-            padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
             children: [
               if (!_advancedOptions) ...[
                 AddressSearchCard(

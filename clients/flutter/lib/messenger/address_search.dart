@@ -82,6 +82,28 @@ class _AddressSearchCardState extends State<AddressSearchCard> {
     super.dispose();
   }
 
+  Future<void> _paste() async {
+    final previous = _address.value;
+    String? value;
+    try {
+      value = (await Clipboard.getData(Clipboard.kTextPlain))?.text?.trim();
+    } on PlatformException {
+      // Manual entry remains available.
+    }
+    if (!mounted || _busy || previous != _address.value) return;
+    if (value == null || value.isEmpty || value.characters.length > 300) {
+      setState(
+        () => _error = AppLocalizations.of(context).searchAddressInvalid,
+      );
+      return;
+    }
+    _address.value = TextEditingValue(
+      text: value,
+      selection: TextSelection.collapsed(offset: value.length),
+    );
+    setState(() => _error = null);
+  }
+
   Future<void> _find() async {
     final strings = AppLocalizations.of(context);
     final address = parseSearchAddress(_address.text);
@@ -177,11 +199,14 @@ class _AddressSearchCardState extends State<AddressSearchCard> {
     return Card(
       margin: EdgeInsets.zero,
       child: Padding(
-        padding: const EdgeInsets.all(20),
+        padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(strings.searchAddressTitle, style: theme.textTheme.titleLarge),
+            Text(
+              strings.searchAddressField,
+              style: theme.textTheme.titleMedium,
+            ),
             const SizedBox(height: 4),
             Text(
               strings.searchAddressHint,
@@ -190,22 +215,50 @@ class _AddressSearchCardState extends State<AddressSearchCard> {
               ),
             ),
             const SizedBox(height: 16),
-            TextField(
-              key: const ValueKey('search-address'),
-              controller: _address,
-              enabled: !_busy,
-              maxLength: 300,
-              autocorrect: false,
-              enableSuggestions: false,
-              textInputAction: TextInputAction.search,
-              decoration: InputDecoration(
-                labelText: strings.searchAddressField,
-                hintText: strings.searchAddressExample,
-                prefixIcon: const Icon(Icons.alternate_email_rounded),
-                counterText: '',
+            Semantics(
+              label: strings.searchAddressField,
+              child: TextField(
+                key: const ValueKey('search-address'),
+                controller: _address,
+                enabled: !_busy,
+                maxLength: 300,
+                autocorrect: false,
+                enableSuggestions: false,
+                textInputAction: TextInputAction.search,
+                decoration: InputDecoration(
+                  suffixIcon: _address.text.isEmpty
+                      ? IconButton(
+                          key: const ValueKey('address-paste'),
+                          tooltip: MaterialLocalizations.of(context)
+                              .pasteButtonLabel,
+                          onPressed: _busy ? null : _paste,
+                          icon: const Icon(Icons.content_paste_rounded),
+                        )
+                      : IconButton(
+                          key: const ValueKey('address-clear'),
+                          tooltip: MaterialLocalizations.of(context)
+                              .clearButtonTooltip,
+                          onPressed: _busy
+                              ? null
+                              : () {
+                                  _address.clear();
+                                  setState(() => _error = null);
+                                },
+                          icon: const Icon(Icons.close_rounded),
+                        ),
+                  hintText:
+                      MediaQuery.sizeOf(context).width < 360 ||
+                          MediaQuery.textScalerOf(context).scale(16) > 19
+                      ? strings.searchAddressField
+                      : strings.searchAddressExample,
+                  hintStyle: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                  counterText: '',
+                ),
+                onChanged: (_) => setState(() => _error = null),
+                onSubmitted: (_) => unawaited(_find()),
               ),
-              onChanged: (_) => setState(() => _error = null),
-              onSubmitted: (_) => unawaited(_find()),
             ),
             const SizedBox(height: 12),
             if (_busy)
@@ -218,7 +271,7 @@ class _AddressSearchCardState extends State<AddressSearchCard> {
             else
               FilledButton.icon(
                 key: const ValueKey('search-address-find'),
-                onPressed: _find,
+                onPressed: _address.text.trim().isEmpty ? null : _find,
                 icon: const Icon(Icons.person_search_rounded),
                 label: Text(strings.searchAddressFind),
               ),
@@ -261,7 +314,7 @@ class MyAddressCard extends StatelessWidget {
     return Card(
       margin: EdgeInsets.zero,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 16, 12, 8),
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -277,32 +330,43 @@ class MyAddressCard extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 8),
-              Row(
-                children: [
-                  Expanded(
-                    child: SelectableText(
-                      own,
-                      key: const ValueKey('my-address'),
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        color: theme.colorScheme.primary,
+              Container(
+                decoration: BoxDecoration(
+                  color: theme.colorScheme.primaryContainer.withValues(
+                    alpha: .42,
+                  ),
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                padding: const EdgeInsetsDirectional.fromSTEB(12, 6, 2, 6),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: SelectableText(
+                        own,
+                        key: const ValueKey('my-address'),
+                        style: theme.textTheme.labelLarge?.copyWith(
+                          color: theme.colorScheme.onPrimaryContainer,
+                        ),
                       ),
                     ),
-                  ),
-                  IconButton(
-                    key: const ValueKey('my-address-copy'),
-                    icon: const Icon(Icons.copy_rounded),
-                    tooltip: MaterialLocalizations.of(context).copyButtonLabel,
-                    onPressed: () async {
-                      await Clipboard.setData(ClipboardData(text: own));
-                      Haptics.select();
-                      if (!context.mounted) return;
-                      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-                        SnackBar(content: Text(strings.myAddressCopied)),
-                      );
-                    },
-                  ),
-                ],
+                    IconButton(
+                      key: const ValueKey('my-address-copy'),
+                      icon: const Icon(Icons.copy_rounded),
+                      tooltip: MaterialLocalizations.of(context)
+                          .copyButtonLabel,
+                      onPressed: () async {
+                        await Clipboard.setData(ClipboardData(text: own));
+                        Haptics.select();
+                        if (!context.mounted) return;
+                        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+                          SnackBar(content: Text(strings.myAddressCopied)),
+                        );
+                      },
+                    ),
+                  ],
+                ),
               ),
+              const SizedBox(height: 8),
             ],
             SwitchListTile(
               key: const ValueKey('discoverable'),

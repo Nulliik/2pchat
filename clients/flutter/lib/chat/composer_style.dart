@@ -1,5 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
+/// Shared reading column for local, direct and group conversations.
+const conversationWidth = 960.0;
+
 /// The height of a composer field with one line, and of the place each
 /// button beside it takes: they line up with that line however the field grows.
 const composerHeight = 52.0;
