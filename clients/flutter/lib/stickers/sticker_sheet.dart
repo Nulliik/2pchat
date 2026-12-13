@@ -59,6 +59,108 @@ class StickerPicture extends StatelessWidget {
   );
 }
 
+/// A pack's cover: the first frame of a sticker with
+/// its transparent margins cut off, fitted whole into a square, so that
+/// every cover looks the same size whatever the sticker's own padding.
+class PackCover extends StatelessWidget {
+  const PackCover({super.key, required this.load, required this.side});
+
+  final Future<Uint8List?> load;
+  final double side;
+
+  /// Trimmed covers, kept as long as the picture they came from.
+  static final _trimmed = Expando<Future<_Trimmed?>>();
+
+  /// The longest side a cover is decoded at, enough for a 2x tab.
+  static const _decodeSide = 128;
+
+  static Future<_Trimmed?> _trim(Future<Uint8List?> load) async {
+    final bytes = await load;
+    if (bytes == null) return null;
+    try {
+      final buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
+      final descriptor = await ui.ImageDescriptor.encoded(buffer);
+      final longest = descriptor.width > descriptor.height
+          ? descriptor.width
+          : descriptor.height;
+      final scale = longest > _decodeSide ? _decodeSide / longest : 1.0;
+      final codec = await descriptor.instantiateCodec(
+        targetWidth: (descriptor.width * scale).round().clamp(1, _decodeSide),
+        targetHeight: (descriptor.height * scale).round().clamp(1, _decodeSide),
+      );
+      final image = (await codec.getNextFrame()).image;
+      codec.dispose();
+      descriptor.dispose();
+      buffer.dispose();
+      final pixels = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
+      final width = image.width, height = image.height;
+      var left = width, top = height, right = -1, bottom = -1;
+      if (pixels != null) {
+        for (var y = 0; y < height; y++) {
+          for (var x = 0; x < width; x++) {
+            // Nearly invisible edges do not count as the sticker.
+            if (pixels.getUint8((y * width + x) * 4 + 3) > 24) {
+              if (x < left) left = x;
+              if (x > right) right = x;
+              if (y < top) top = y;
+              if (y > bottom) bottom = y;
+            }
+          }
+        }
+      }
+      final box = right < 0
+          ? Rect.fromLTWH(0, 0, width.toDouble(), height.toDouble())
+          : Rect.fromLTRB(
+              left.toDouble(),
+              top.toDouble(),
+              right + 1.0,
+              bottom + 1.0,
+            );
+      return (image: image, box: box);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder(
+    future: _trimmed[load] ??= _trim(load),
+    builder: (context, snapshot) => SizedBox.square(
+      dimension: side,
+      child: switch (snapshot.data) {
+        final trimmed? => CustomPaint(painter: _CoverPainter(trimmed)),
+        null when snapshot.connectionState == ConnectionState.done =>
+          const Icon(Icons.broken_image_outlined),
+        null => null,
+      },
+    ),
+  );
+}
+
+typedef _Trimmed = ({ui.Image image, Rect box});
+
+class _CoverPainter extends CustomPainter {
+  _CoverPainter(this.trimmed);
+
+  final _Trimmed trimmed;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final box = trimmed.box;
+    final fitted = applyBoxFit(BoxFit.contain, box.size, size).destination;
+    final place = Alignment.center.inscribe(fitted, Offset.zero & size);
+    canvas.drawImageRect(
+      trimmed.image,
+      box,
+      place,
+      Paint()..filterQuality = FilterQuality.medium,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_CoverPainter old) => old.trimmed != trimmed;
+}
+
 class StickerSheet extends StatefulWidget {
   const StickerSheet({super.key, required this.hub});
 
@@ -525,12 +627,16 @@ class _StickerSheetState extends State<StickerSheet> {
     ),
   );
 
+  /// Every pack tab is the same square, and its cover fills it whole.
+  static const double _packTabSide = 48;
+  static const double _packCoverSide = 36;
+
   Widget _packCover(String key) {
     final stickerPack = _packs.pack(key);
     if (stickerPack?.stickers.isNotEmpty == true) {
-      return StickerPicture(
+      return PackCover(
         load: _packs.picture(stickerPack!.stickers.first),
-        side: 52,
+        side: _packCoverSide,
       );
     }
     final builtin = builtinStickers
@@ -538,13 +644,41 @@ class _StickerSheetState extends State<StickerSheet> {
         .firstOrNull;
     if (builtin != null) {
       return SizedBox.square(
-        dimension: 52,
+        dimension: _packCoverSide,
         child: CustomPaint(painter: _BuiltinPainter(builtin)),
       );
     }
     return const SizedBox.square(
-      dimension: 52,
+      dimension: _packCoverSide,
       child: Icon(Icons.add_photo_alternate_outlined, size: 24),
+    );
+  }
+
+  Widget _packTab(String key, String title) {
+    final scheme = Theme.of(context).colorScheme;
+    final selected = key == _open;
+    const radius = BorderRadius.all(Radius.circular(12));
+    return Semantics(
+      button: true,
+      label: title,
+      selected: selected,
+      child: Tooltip(
+        message: title,
+        child: Material(
+          key: ValueKey('pack-$title'),
+          // No frame: only the open pack is highlighted.
+          color: selected ? scheme.secondaryContainer : Colors.transparent,
+          shape: const RoundedRectangleBorder(borderRadius: radius),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: () => setState(() => _open = key),
+            child: SizedBox.square(
+              dimension: _packTabSide,
+              child: Center(child: _packCover(key)),
+            ),
+          ),
+        ),
+      ),
     );
   }
 
@@ -566,7 +700,7 @@ class _StickerSheetState extends State<StickerSheet> {
         return Column(
           children: [
             SizedBox(
-              height: 72,
+              height: 60,
               child: ListView(
                 scrollDirection: Axis.horizontal,
                 padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -578,23 +712,7 @@ class _StickerSheetState extends State<StickerSheet> {
                   ])
                     Padding(
                       padding: const EdgeInsetsDirectional.only(end: 8),
-                      child: Semantics(
-                        button: true,
-                        label: title,
-                        selected: key == _open,
-                        child: Tooltip(
-                          message: title,
-                          child: ChoiceChip(
-                            key: ValueKey('pack-$title'),
-                            avatar: _packCover(key),
-                            visualDensity: VisualDensity.compact,
-                            padding: const EdgeInsets.all(6),
-                            label: const SizedBox.shrink(),
-                            selected: key == _open,
-                            onSelected: (_) => setState(() => _open = key),
-                          ),
-                        ),
-                      ),
+                      child: Center(child: _packTab(key, title)),
                     ),
                   IconButton(
                     key: const ValueKey('pack-new'),
