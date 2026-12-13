@@ -584,9 +584,11 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
                             ),
                           ),
                         ),
-                        if (!showThread && !showSettings)
+                        if (!showThread)
                           NavigationBar(
-                            selectedIndex: showContacts ? 1 : 0,
+                            selectedIndex: showSettings
+                                ? 2
+                                : (showContacts ? 1 : 0),
                             onDestinationSelected: (index) {
                               if (index == 0) {
                                 Haptics.select();
@@ -594,10 +596,10 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
                                   _showContacts = false;
                                   _showSettings = false;
                                 });
-                              } else if (index == 1) {
+                              } else if (index == 1 && !showContacts) {
                                 _pair();
-                              } else {
-                                _settings();
+                              } else if (index == 2 && !showSettings) {
+                                unawaited(_settings());
                               }
                             },
                             destinations: [
