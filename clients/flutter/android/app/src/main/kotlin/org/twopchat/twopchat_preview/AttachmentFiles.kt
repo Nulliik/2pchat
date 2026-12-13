@@ -32,7 +32,7 @@ internal class AttachmentFiles(private val activity: Activity, messenger: Binary
                     choose(result, copy = true, many = true)
                 }
                 "chooseStickerSources" -> chooseSourceMedia(result, gifOnly = false)
-                "chooseGifSources" -> chooseSourceMedia(result, gifOnly = true)
+                "chooseGifSources" -> chooseGifs(result)
                 "chooseMedia" -> chooseMedia(
                     result,
                     call.argument<String>("mimeType") ?: "image/*",
@@ -152,6 +152,31 @@ internal class AttachmentFiles(private val activity: Activity, messenger: Binary
         } catch (_: RuntimeException) {
             pending = null
             result.error("attachment", "Could not open the sticker media picker", null)
+        }
+    }
+
+    private fun chooseGifs(result: MethodChannel.Result) {
+        if (pending != null) {
+            result.error("attachment", "Media is already being selected", null)
+            return
+        }
+        pending = result
+        copying = true
+        several = true
+        val intent = Intent(Intent.ACTION_PICK).apply {
+            setDataAndType(
+                android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                "image/gif",
+            )
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+        }
+        try {
+            @Suppress("DEPRECATION")
+            activity.startActivityForResult(intent, OPEN_ATTACHMENT)
+        } catch (_: RuntimeException) {
+            pending = null
+            result.error("attachment", "Could not open the GIF gallery", null)
         }
     }
 

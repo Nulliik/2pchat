@@ -140,16 +140,7 @@ Future<List<ChosenFile>> chooseFiles({String mimeType = '*/*'}) async {
     allowedExtensions: switch (mimeType) {
       'image/gif' => const ['gif'],
       'sticker-source' => stickerExtensions,
-      'gif-source' => const [
-        'gif',
-        'mp4',
-        'm4v',
-        'mov',
-        'webm',
-        '3gp',
-        'mkv',
-        'avi',
-      ],
+      'gif-source' => const ['gif'],
       _ => null,
     },
   );

@@ -5,7 +5,6 @@ import 'package:flutter/services.dart';
 import 'package:path/path.dart' as path;
 
 import '../messenger/file_transfer_files.dart';
-import '../media/media_files.dart';
 import '../stickers/builtin_stickers.dart';
 
 import 'package:material_ui/material_ui.dart';
@@ -120,8 +119,7 @@ class _ChatThreadState extends State<ChatThread> {
       if (mimeType == 'gif-source') {
         final supported = <ChosenFile>[];
         for (final file in files) {
-          final extension = path.extension(file.name).toLowerCase();
-          if (extension == '.gif' || isVideoName(file.name)) {
+          if (path.extension(file.name).toLowerCase() == '.gif') {
             supported.add(file);
           } else {
             await file.discard();
@@ -135,11 +133,7 @@ class _ChatThreadState extends State<ChatThread> {
         final size = await File(file.path).length();
         final meta = await store.sealFile(file.path, file.name);
         pending.add(meta);
-        final actualType = mimeType == 'gif-source'
-            ? (path.extension(file.name).toLowerCase() == '.gif'
-                  ? 'image/*'
-                  : 'video/*')
-            : mimeType;
+        final actualType = mimeType == 'gif-source' ? 'image/gif' : mimeType;
         final mime = switch (actualType) {
           'image/*' => 'image/${extension.replaceFirst('.', '').toLowerCase()}',
           'video/*' => 'video/${extension.replaceFirst('.', '').toLowerCase()}',

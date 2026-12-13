@@ -628,8 +628,8 @@ class _StickerSheetState extends State<StickerSheet> {
   );
 
   /// Every pack tab is the same square, and its cover fills it whole.
-  static const double _packTabSide = 48;
-  static const double _packCoverSide = 36;
+  static const double _packTabSide = 56;
+  static const double _packCoverSide = _packTabSide;
 
   Widget _packCover(String key) {
     final stickerPack = _packs.pack(key);
