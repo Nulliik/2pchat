@@ -265,7 +265,7 @@ class _StickerSheetState extends State<StickerSheet> {
   }
 
   Future<void> _addPictures(StickerPack pack) async {
-    final sources = await chooseFiles(mimeType: 'image/*');
+    final sources = await chooseFiles(mimeType: 'sticker-source');
     final supported = <ChosenFile>[];
     for (final source in sources) {
       if (_isStickerSource(source.name)) {
@@ -525,6 +525,29 @@ class _StickerSheetState extends State<StickerSheet> {
     ),
   );
 
+  Widget _packCover(String key) {
+    final stickerPack = _packs.pack(key);
+    if (stickerPack?.stickers.isNotEmpty == true) {
+      return StickerPicture(
+        load: _packs.picture(stickerPack!.stickers.first),
+        side: 52,
+      );
+    }
+    final builtin = builtinStickers
+        .where((sticker) => sticker.pack == key)
+        .firstOrNull;
+    if (builtin != null) {
+      return SizedBox.square(
+        dimension: 52,
+        child: CustomPaint(painter: _BuiltinPainter(builtin)),
+      );
+    }
+    return const SizedBox.square(
+      dimension: 52,
+      child: Icon(Icons.add_photo_alternate_outlined, size: 24),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final strings = AppLocalizations.of(context);
@@ -543,7 +566,7 @@ class _StickerSheetState extends State<StickerSheet> {
         return Column(
           children: [
             SizedBox(
-              height: 56,
+              height: 72,
               child: ListView(
                 scrollDirection: Axis.horizontal,
                 padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -555,11 +578,22 @@ class _StickerSheetState extends State<StickerSheet> {
                   ])
                     Padding(
                       padding: const EdgeInsetsDirectional.only(end: 8),
-                      child: ChoiceChip(
-                        key: ValueKey('pack-$title'),
-                        label: Text(title),
+                      child: Semantics(
+                        button: true,
+                        label: title,
                         selected: key == _open,
-                        onSelected: (_) => setState(() => _open = key),
+                        child: Tooltip(
+                          message: title,
+                          child: ChoiceChip(
+                            key: ValueKey('pack-$title'),
+                            avatar: _packCover(key),
+                            visualDensity: VisualDensity.compact,
+                            padding: const EdgeInsets.all(6),
+                            label: const SizedBox.shrink(),
+                            selected: key == _open,
+                            onSelected: (_) => setState(() => _open = key),
+                          ),
+                        ),
                       ),
                     ),
                   IconButton(

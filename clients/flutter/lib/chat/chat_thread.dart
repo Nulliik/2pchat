@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:path/path.dart' as path;
 
 import '../messenger/file_transfer_files.dart';
+import '../media/media_files.dart';
 import '../stickers/builtin_stickers.dart';
 
 import 'package:material_ui/material_ui.dart';
@@ -116,13 +117,30 @@ class _ChatThreadState extends State<ChatThread> {
     var files = <ChosenFile>[];
     try {
       files = await chooseFiles(mimeType: mimeType);
+      if (mimeType == 'gif-source') {
+        final supported = <ChosenFile>[];
+        for (final file in files) {
+          final extension = path.extension(file.name).toLowerCase();
+          if (extension == '.gif' || isVideoName(file.name)) {
+            supported.add(file);
+          } else {
+            await file.discard();
+          }
+        }
+        files = supported;
+      }
       if (files.isEmpty) return;
       for (final (index, file) in files.indexed) {
         final extension = path.extension(file.name);
         final size = await File(file.path).length();
         final meta = await store.sealFile(file.path, file.name);
         pending.add(meta);
-        final mime = switch (mimeType) {
+        final actualType = mimeType == 'gif-source'
+            ? (path.extension(file.name).toLowerCase() == '.gif'
+                  ? 'image/*'
+                  : 'video/*')
+            : mimeType;
+        final mime = switch (actualType) {
           'image/*' => 'image/${extension.replaceFirst('.', '').toLowerCase()}',
           'video/*' => 'video/${extension.replaceFirst('.', '').toLowerCase()}',
           _ => 'application/octet-stream',
@@ -164,7 +182,7 @@ class _ChatThreadState extends State<ChatThread> {
     final actions = [
       (Icons.photo_library_outlined, strings.attachmentGallery, 'image/*'),
       (Icons.videocam_outlined, strings.video, 'video/*'),
-      (Icons.emoji_emotions_outlined, strings.attachmentGif, 'image/*'),
+      (Icons.emoji_emotions_outlined, strings.attachmentGif, 'gif-source'),
       (Icons.insert_drive_file_outlined, strings.attachmentFile, '*/*'),
     ];
     final duration = MediaQuery.disableAnimationsOf(context)

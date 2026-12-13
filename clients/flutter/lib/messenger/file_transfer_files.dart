@@ -90,7 +90,13 @@ Future<List<ChosenFile>> chooseFiles({String mimeType = '*/*'}) async {
   if (debugChooseFiles case final choose?) return choose(mimeType);
   if (Platform.isAndroid) {
     try {
-      final method = mimeType == 'image/*' || mimeType == 'video/*'
+      final method = mimeType == 'sticker-source'
+          ? 'chooseStickerSources'
+          : mimeType == 'gif-source'
+          ? 'chooseGifSources'
+          : mimeType == 'image/*' ||
+                mimeType == 'video/*' ||
+                mimeType == 'image/gif'
           ? 'chooseMedia'
           : 'chooseFiles';
       final files = await _android.invokeListMethod<Object?>(method, {
@@ -108,15 +114,44 @@ Future<List<ChosenFile>> chooseFiles({String mimeType = '*/*'}) async {
       throw PeerFailure(error.code);
     }
   }
+  const stickerExtensions = [
+    'jpg',
+    'jpeg',
+    'png',
+    'webp',
+    'bmp',
+    'gif',
+    'mp4',
+    'm4v',
+    'mov',
+    'webm',
+    '3gp',
+    'mkv',
+    'avi',
+  ];
   final chosen = <ChosenFile>[];
   final result = await FilePicker.pickFiles(
     type: switch (mimeType) {
       'image/*' => FileType.image,
       'video/*' => FileType.video,
-      'image/gif' => FileType.custom,
+      'image/gif' || 'sticker-source' || 'gif-source' => FileType.custom,
       _ => FileType.any,
     },
-    allowedExtensions: mimeType == 'image/gif' ? const ['gif'] : null,
+    allowedExtensions: switch (mimeType) {
+      'image/gif' => const ['gif'],
+      'sticker-source' => stickerExtensions,
+      'gif-source' => const [
+        'gif',
+        'mp4',
+        'm4v',
+        'mov',
+        'webm',
+        '3gp',
+        'mkv',
+        'avi',
+      ],
+      _ => null,
+    },
   );
   for (final file in result.take(30)) {
     final size = await file.length();
