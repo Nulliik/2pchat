@@ -1,65 +1,10 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../chat/attachment_panel.dart';
 import '../chat/composer_style.dart';
 import '../l10n/app_localizations.dart';
 import '../media/voice_composer.dart';
-
-class _AttachmentAction extends StatelessWidget {
-  const _AttachmentAction({
-    required this.icon,
-    required this.label,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final String label;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    return Semantics(
-      button: true,
-      enabled: onTap != null,
-      label: label,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(14),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 1, horizontal: 2),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 52,
-                height: 52,
-                decoration: BoxDecoration(
-                  color: colors.primaryContainer.withValues(alpha: 0.36),
-                  shape: BoxShape.circle,
-                  border: Border.all(
-                    color: colors.primary.withValues(alpha: 0.28),
-                  ),
-                ),
-                child: Icon(icon, color: colors.primary, size: 27),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.labelLarge
-                    ?.copyWith(fontWeight: FontWeight.w600),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
 
 class ContactComposer extends StatefulWidget {
   const ContactComposer({
@@ -172,22 +117,17 @@ class _ContactComposerState extends State<ContactComposer> {
               ? Padding(
                   key: const ValueKey('attachment-panel'),
                   padding: const EdgeInsets.fromLTRB(8, 4, 8, 2),
-                  child: SizedBox(
-                    height: 82,
-                    child: Row(
-                      children: [
-                        for (final (icon, label, onTap) in actions)
-                          Expanded(
-                            child: _AttachmentAction(
-                              icon: icon,
-                              label: label,
-                              onTap: onTap == null || widget.busy
-                                  ? null
-                                  : () => _chooseAttachment(onTap),
-                            ),
-                          ),
-                      ],
-                    ),
+                  child: AttachmentPanel(
+                    actions: [
+                      for (final (icon, label, onTap) in actions)
+                        (
+                          icon: icon,
+                          label: label,
+                          onTap: onTap == null || widget.busy
+                              ? null
+                              : () => _chooseAttachment(onTap),
+                        ),
+                    ],
                   ),
                 )
               : const SizedBox(

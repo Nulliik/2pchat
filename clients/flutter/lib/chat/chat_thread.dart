@@ -12,6 +12,7 @@ import 'package:material_ui/material_ui.dart';
 import '../l10n/app_localizations.dart';
 import 'chat_store.dart';
 import 'chat_view_model.dart';
+import 'attachment_panel.dart';
 import 'composer_style.dart';
 import 'conversation_preferences.dart';
 import 'local_files.dart';
@@ -195,25 +196,20 @@ class _ChatThreadState extends State<ChatThread> {
               ? Padding(
                   key: const ValueKey('local-attachment-panel'),
                   padding: const EdgeInsets.fromLTRB(8, 4, 8, 2),
-                  child: SizedBox(
-                    height: 82,
-                    child: Row(
-                      children: [
-                        for (final (icon, label, mimeType) in actions)
-                          Expanded(
-                            child: _LocalAttachmentAction(
-                              icon: icon,
-                              label: label,
-                              onTap: _saving
-                                  ? null
-                                  : () {
-                                      setState(() => _showAttachments = false);
-                                      _attach(mimeType: mimeType);
-                                    },
-                            ),
-                          ),
-                      ],
-                    ),
+                  child: AttachmentPanel(
+                    actions: [
+                      for (final (icon, label, mimeType) in actions)
+                        (
+                          icon: icon,
+                          label: label,
+                          onTap: _saving
+                              ? null
+                              : () {
+                                  setState(() => _showAttachments = false);
+                                  _attach(mimeType: mimeType);
+                                },
+                        ),
+                    ],
                   ),
                 )
               : const SizedBox(
@@ -326,7 +322,14 @@ class _ChatThreadState extends State<ChatThread> {
           ),
         ),
         const Divider(height: 1),
-        Expanded(child: _history(context)),
+        Expanded(
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: conversationWidth),
+              child: _history(context),
+            ),
+          ),
+        ),
         if (_showStickers)
           SizedBox(
             height: 190,
@@ -356,7 +359,15 @@ class _ChatThreadState extends State<ChatThread> {
           Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              _localAttachmentPanel(context),
+              Center(
+                heightFactor: 1,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(
+                    maxWidth: conversationWidth,
+                  ),
+                  child: _localAttachmentPanel(context),
+                ),
+              ),
               AnimatedSwitcher(
                 duration: MediaQuery.disableAnimationsOf(context)
                     ? Duration.zero
@@ -397,7 +408,9 @@ class _ChatThreadState extends State<ChatThread> {
                 child: Center(
                   heightFactor: 1,
                   child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 720),
+                    constraints: const BoxConstraints(
+                      maxWidth: conversationWidth - 32,
+                    ),
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.end,
                       children: [
@@ -652,61 +665,6 @@ class _SealedPictureState extends State<_SealedPicture> {
       );
     },
   );
-}
-
-class _LocalAttachmentAction extends StatelessWidget {
-  const _LocalAttachmentAction({
-    required this.icon,
-    required this.label,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final String label;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    return Semantics(
-      button: true,
-      label: label,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(14),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 1, horizontal: 2),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 52,
-                height: 52,
-                decoration: BoxDecoration(
-                  color: colors.primaryContainer.withValues(alpha: 0.36),
-                  shape: BoxShape.circle,
-                  border: Border.all(
-                    color: colors.primary.withValues(alpha: 0.28),
-                  ),
-                ),
-                child: Icon(icon, color: colors.primary, size: 27),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.labelLarge
-                    ?.copyWith(fontWeight: FontWeight.w600),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
 }
 
 class ChatAvatar extends StatelessWidget {

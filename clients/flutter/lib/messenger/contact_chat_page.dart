@@ -3,6 +3,9 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+
+import '../chat/composer_style.dart';
+
 import 'package:path/path.dart' as path;
 
 import '../chat/conversation_preferences.dart';
@@ -890,6 +893,8 @@ class _ContactChatPageState extends State<ContactChatPage> {
         final title = thread?.title ?? '${widget.peer.substring(0, 12)}…';
         return Scaffold(
           appBar: AppBar(
+            titleSpacing: widget.onBack == null ? null : 4,
+            leadingWidth: widget.onBack == null ? null : 48,
             leading: widget.onBack == null
                 ? null
                 : BackButton(onPressed: widget.onBack),
@@ -922,7 +927,7 @@ class _ContactChatPageState extends State<ContactChatPage> {
             peer: widget.peer,
             child: Center(
               child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 760),
+                constraints: const BoxConstraints(maxWidth: conversationWidth),
                 child: Column(
                   children: [
                     if (_pinned case final pinned?)

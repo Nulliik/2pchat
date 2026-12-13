@@ -78,8 +78,21 @@ class ConversationList extends StatefulWidget {
 class _ConversationListState extends State<ConversationList> {
   bool _searching = false;
   String _query = '';
+  final _search = TextEditingController();
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  void _clearSearch() {
+    _search.clear();
+    setState(() => _query = '');
+  }
 
   void _toggleSearch() {
+    _search.clear();
     setState(() {
       _searching = !_searching;
       _query = '';
@@ -211,7 +224,30 @@ class _ConversationListState extends State<ConversationList> {
       key: ValueKey('group-${row.id}'),
       selected: widget.wide && row.id == widget.activeGroup,
       pinned: _isGroupPinned(row),
-      avatar: GroupAvatar(groups: groups, row: row),
+      avatar: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          GroupAvatar(groups: groups, row: row),
+          PositionedDirectional(
+            bottom: -2,
+            end: -3,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: Theme.of(context).colorScheme.surface,
+              ),
+              child: Padding(
+                padding: const EdgeInsets.all(2),
+                child: Icon(
+                  Icons.group_rounded,
+                  size: 15,
+                  color: Theme.of(context).colorScheme.primary,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
       title: row.title,
       preview: draft
           ? strings.chatDraft
@@ -403,80 +439,85 @@ class _ConversationListState extends State<ConversationList> {
           }).toList();
     final saved = local.where((chat) => chat.title == null).firstOrNull;
     final localChats = local.where((chat) => chat.title != null).toList();
+    final requests = _query.isEmpty && widget.onRequest != null
+        ? widget.requests
+        : const <String>[];
+    final pending = invites.length + requests.length;
     return Material(
       color: colors.surface,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 16, 12, 8),
+        padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-              child: Row(
-                children: [
-                  ProfileAvatar(
-                    name: widget.profileName,
-                    avatar: widget.profileAvatar,
-                    radius: 22,
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          widget.profileName.trim().isEmpty
-                              ? '2PChat'
-                              : widget.profileName.trim(),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.headlineSmall?.copyWith(
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: -0.3,
-                          ),
-                        ),
-                        Text(
-                          strings.chats,
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: colors.onSurfaceVariant,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  IconButton(
-                    tooltip: _searching
-                        ? material.closeButtonLabel
-                        : material.searchFieldLabel,
-                    onPressed: _toggleSearch,
-                    icon: Icon(
-                      _searching ? Icons.close_rounded : Icons.search_rounded,
-                    ),
-                  ),
-                  if (widget.onNewGroup case final create?)
-                    IconButton(
-                      key: const ValueKey('new-group'),
-                      tooltip: strings.groupNew,
-                      onPressed: create,
-                      icon: const Icon(Icons.diversity_3_rounded),
-                    ),
-                ],
-              ),
-            ),
-            if (_searching) ...[
-              const SizedBox(height: 12),
+            if (_searching)
               TextField(
                 key: const ValueKey('conversation-search'),
+                controller: _search,
                 autofocus: true,
+                textInputAction: TextInputAction.search,
                 decoration: InputDecoration(
-                  labelText: material.searchFieldLabel,
-                  prefixIcon: const Icon(Icons.search_rounded),
+                  hintText: material.searchFieldLabel,
+                  prefixIcon: IconButton(
+                    tooltip: material.closeButtonLabel,
+                    onPressed: _toggleSearch,
+                    icon: const Icon(Icons.arrow_back_rounded),
+                  ),
+                  suffixIcon: _search.text.isEmpty
+                      ? null
+                      : IconButton(
+                          tooltip: material.clearButtonTooltip,
+                          onPressed: _clearSearch,
+                          icon: const Icon(Icons.close_rounded),
+                        ),
                 ),
                 onChanged: (value) =>
                     setState(() => _query = value.trim().toLowerCase()),
+              )
+            else
+              Row(
+                children: [
+                  if (widget.onSettings != null)
+                    IconButton(
+                      onPressed: widget.onSettings,
+                      tooltip: strings.settings,
+                      padding: const EdgeInsets.all(4),
+                      icon:
+                          widget.profileName.trim().isEmpty &&
+                              widget.profileAvatar == null
+                          ? const Icon(Icons.account_circle_outlined)
+                          : ProfileAvatar(
+                              name: widget.profileName,
+                              avatar: widget.profileAvatar,
+                            ),
+                    ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      strings.chats,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.headlineSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -0.4,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: material.searchFieldLabel,
+                    onPressed: _toggleSearch,
+                    icon: const Icon(Icons.search_rounded),
+                  ),
+                  if (widget.onNewGroup case final create?)
+                    IconButton.filledTonal(
+                      key: const ValueKey('new-group'),
+                      tooltip: strings.groupNew,
+                      onPressed: create,
+                      icon: const Icon(Icons.group_add_outlined),
+                    ),
+                ],
               ),
-            ],
+            const SizedBox(height: 8),
             if (widget.updates case final updates?)
               ListenableBuilder(
                 listenable: updates,
@@ -491,33 +532,19 @@ class _ConversationListState extends State<ConversationList> {
                         onTap: widget.onUpdate,
                       ),
               ),
-            const SizedBox(height: 20),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    strings.chats,
-                    style: theme.textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.w600,
-                    ),
+            if (widget.onFind == null &&
+                widget.network.isEmpty &&
+                matchedGroups.isEmpty &&
+                !_searching)
+              Padding(
+                padding: const EdgeInsets.all(8),
+                child: Text(
+                  strings.localOnly,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: colors.onSurfaceVariant,
                   ),
-                  if (widget.network.isEmpty &&
-                      matchedGroups.isEmpty &&
-                      !_searching) ...[
-                    const SizedBox(height: 4),
-                    Text(
-                      strings.localOnly,
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: colors.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ],
+                ),
               ),
-            ),
-            const SizedBox(height: 8),
             if (groups != null && groups.damaged > 0)
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 8),
@@ -526,9 +553,6 @@ class _ConversationListState extends State<ConversationList> {
                   style: TextStyle(color: colors.error),
                 ),
               ),
-            for (final invite in invites) _inviteRow(context, invite),
-            if (_query.isEmpty && widget.onRequest != null)
-              for (final peer in widget.requests) _requestRow(context, peer),
             Expanded(
               child: model.loadingConversations
                   ? const Center(child: CircularProgressIndicator())
@@ -540,12 +564,45 @@ class _ConversationListState extends State<ConversationList> {
                       ),
                     )
                   : _query.isNotEmpty && network.isEmpty && local.isEmpty
-                  ? Center(child: Text(strings.messageSearchEmpty))
-                  : network.isEmpty && local.isEmpty
+                  ? Center(
+                      child: SingleChildScrollView(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.search_off_rounded,
+                              size: 40,
+                              color: colors.onSurfaceVariant,
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              strings.messageSearchEmpty,
+                              textAlign: TextAlign.center,
+                              style: theme.textTheme.titleMedium,
+                            ),
+                            TextButton(
+                              onPressed: _clearSearch,
+                              child: Text(strings.clear),
+                            ),
+                          ],
+                        ),
+                      ),
+                    )
+                  : network.isEmpty && local.isEmpty && pending == 0
                   ? _emptyChats(context, strings, theme, colors)
                   : ListView.builder(
-                      itemCount: network.length + local.length,
+                      keyboardDismissBehavior:
+                          ScrollViewKeyboardDismissBehavior.onDrag,
+                      itemCount: pending + network.length + local.length,
                       itemBuilder: (context, index) {
+                        if (index < invites.length) {
+                          return _inviteRow(context, invites[index]);
+                        }
+                        index -= invites.length;
+                        if (index < requests.length) {
+                          return _requestRow(context, requests[index]);
+                        }
+                        index -= requests.length;
                         if (saved != null) {
                           if (index == 0) return _localRow(context, saved);
                           index--;

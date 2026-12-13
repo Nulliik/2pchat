@@ -56,7 +56,8 @@ class ConversationRow extends StatelessWidget {
               : (event) => onActions!(context, event.globalPosition),
           child: ListTile(
             contentPadding: const EdgeInsets.symmetric(horizontal: 10),
-            minVerticalPadding: 8,
+            minVerticalPadding: 10,
+            horizontalTitleGap: 12,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(16),
             ),
@@ -73,7 +74,7 @@ class ConversationRow extends StatelessWidget {
                     title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.titleSmall?.copyWith(
+                    style: theme.textTheme.titleMedium?.copyWith(
                       fontWeight: hasUnread ? FontWeight.w700 : FontWeight.w500,
                     ),
                   ),
@@ -88,7 +89,16 @@ class ConversationRow extends StatelessWidget {
               preview.replaceAll('\n', ' '),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: typing ? TextStyle(color: colors.primary) : null,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: typing
+                    ? colors.primary
+                    : hasUnread
+                    ? colors.onSurface
+                    : colors.onSurfaceVariant,
+                fontWeight: typing || hasUnread
+                    ? FontWeight.w500
+                    : FontWeight.w400,
+              ),
             ),
             trailing: time == null && unread == 0 && !muted
                 ? null
@@ -100,11 +110,21 @@ class ConversationRow extends StatelessWidget {
                         Text(
                           _activityLabel(context, time),
                           style: theme.textTheme.labelSmall?.copyWith(
-                            color: colors.onSurfaceVariant,
+                            color: hasUnread && !muted
+                                ? colors.primary
+                                : colors.onSurfaceVariant,
                           ),
                         ),
                       if (unread > 0)
-                        Badge(label: Text(mention ? '@ $unread' : '$unread'))
+                        Badge(
+                          backgroundColor: muted && !mention
+                              ? colors.surfaceContainerHighest
+                              : colors.primary,
+                          textColor: muted && !mention
+                              ? colors.onSurface
+                              : colors.onPrimary,
+                          label: Text(mention ? '@ $unread' : '$unread'),
+                        )
                       else if (muted)
                         const Icon(Icons.notifications_off_outlined, size: 18),
                     ],

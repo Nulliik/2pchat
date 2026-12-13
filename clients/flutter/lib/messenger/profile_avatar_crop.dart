@@ -145,10 +145,15 @@ class _ProfileAvatarCropPageState extends State<ProfileAvatarCropPage> {
           onPressed: _saving ? null : () => Navigator.pop(context),
           icon: const Icon(Icons.close_rounded),
         ),
-        title: Text(strings.profileCropTitle),
+        titleSpacing: 0,
+        title: Text(
+          strings.profileCropTitle,
+          style: const TextStyle(color: Colors.white),
+        ),
         actions: [
           TextButton(
             key: const ValueKey('profile-crop-done'),
+            style: TextButton.styleFrom(foregroundColor: Colors.white),
             onPressed: image == null || _saving ? null : _finish,
             child: _saving
                 ? const SizedBox.square(
