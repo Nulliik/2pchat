@@ -6,8 +6,6 @@ on:
       duration:
         description: "Длительность прогона"
         default: "6h"
-  schedule:
-    - cron: "0 2 * * *"          # nightly 02:00 UTC
 
 permissions:
   contents: read
