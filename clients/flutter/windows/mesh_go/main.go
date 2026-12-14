@@ -180,6 +180,9 @@ func run(port uint16, peers []*url.URL, key ed25519.PrivateKey, stdin io.Reader)
 	if err != nil {
 		return err
 	}
+	if err := tuneStack(stack); err != nil {
+		return err
+	}
 	meshAddress := netip.AddrPortFrom(address, port)
 	incoming, err := stack.ListenTCPAddrPort(meshAddress)
 	if err != nil {
