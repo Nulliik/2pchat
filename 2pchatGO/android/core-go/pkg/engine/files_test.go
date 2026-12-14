@@ -441,3 +441,14 @@ func TestForwardedFile(t *testing.T) {
 		t.Fatalf("%d stored files, had %d", got, files)
 	}
 }
+
+// Yggdrasil keeps a second chunk in flight like Direct: with one the link
+// idles for a round trip after every chunk.
+func TestPushWindowKeepsOverlayBusy(t *testing.T) {
+	if got := pushWindow(false); got != 2 {
+		t.Fatalf("direct/yggdrasil window = %d, want 2", got)
+	}
+	if got := pushWindow(true); got != 1 {
+		t.Fatalf("tor window = %d, want 1", got)
+	}
+}

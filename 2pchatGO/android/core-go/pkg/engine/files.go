@@ -558,6 +558,18 @@ func (e *Engine) endOutbound(out *outboundFile) {
 	e.files.mu.Unlock()
 }
 
+// pushWindow is how many chunks of one file wait for their ACK at once. With
+// one, the link idles for a round trip after every chunk: on Yggdrasil that
+// halves the throughput. Two keep it busy, and a patient session does not
+// resend a chunk while the ACK of the one before it arrives. Tor stays at one:
+// a second chunk behind a slow circuit would miss its ACK deadline.
+func pushWindow(tor bool) int {
+	if tor {
+		return 1
+	}
+	return 2
+}
+
 // startPush sends the chunks the peer lacks. Failures end the attempt; the
 // application offers the file again after a reconnect.
 func (e *Engine) startPush(out *outboundFile, have *transport.TransferBitmask) {
@@ -609,11 +621,7 @@ func (e *Engine) push(ctx context.Context, out *outboundFile, have *transport.Tr
 		return false
 	}
 	defer func() { _ = in.Close() }()
-	// Chunks beyond the link's capacity would miss their ACK deadline.
-	window := 1
-	if !out.session.IsTorTransport() && !out.session.IsYggdrasilTransport() {
-		window = 2
-	}
+	window := pushWindow(out.session.IsTorTransport())
 	var (
 		wg       sync.WaitGroup
 		mu       sync.Mutex
