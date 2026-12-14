@@ -274,6 +274,7 @@ func (e *Engine) Nudge() {
 	for _, p := range e.peers {
 		p.retryAt(time.Time{})
 	}
+	e.remapLocked()
 	e.mu.Unlock()
 }
 

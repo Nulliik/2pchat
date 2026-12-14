@@ -34,6 +34,8 @@ class SettingsPage extends StatefulWidget {
     this.onStorage,
     this.onNetworkReset,
     this.onNetworkDebugger,
+    this.portMapping,
+    this.onPortMappingChanged,
     this.updates,
     this.accent = TwopchatAccent.mint,
     this.onAccentChanged,
@@ -64,6 +66,10 @@ class SettingsPage extends StatefulWidget {
   final VoidCallback? onStorage;
   final VoidCallback? onNetworkReset;
   final VoidCallback? onNetworkDebugger;
+
+  /// Whether the router port is opened automatically; null hides the switch.
+  final bool? portMapping;
+  final ValueChanged<bool>? onPortMappingChanged;
   final UpdateService? updates;
   final TwopchatAccent accent;
   final ValueChanged<TwopchatAccent>? onAccentChanged;
@@ -85,6 +91,16 @@ enum SettingsSection { appearance, messaging, network, language }
 
 class _SettingsPageState extends State<SettingsPage> {
   late bool? _background = widget.background;
+  late bool? _portMapping = widget.portMapping;
+
+  @override
+  void didUpdateWidget(SettingsPage old) {
+    super.didUpdateWidget(old);
+    if (widget.portMapping != old.portMapping) {
+      _portMapping = widget.portMapping;
+    }
+  }
+
   bool _busy = false;
   bool _unavailable = false;
 
@@ -126,6 +142,8 @@ class _SettingsPageState extends State<SettingsPage> {
           onStorage: widget.onStorage,
           onNetworkReset: widget.onNetworkReset,
           onNetworkDebugger: widget.onNetworkDebugger,
+          portMapping: _portMapping,
+          onPortMappingChanged: widget.onPortMappingChanged,
           updates: widget.updates,
           accent: widget.accent,
           onAccentChanged: widget.onAccentChanged,
@@ -543,6 +561,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 ],
                 if (widget.section == null &&
                     (widget.onNetwork != null ||
+                        widget.portMapping != null ||
                         widget.onTrackers != null ||
                         widget.onTraffic != null ||
                         widget.onNetworkReset != null)) ...[
@@ -574,6 +593,24 @@ class _SettingsPageState extends State<SettingsPage> {
                             title: strings.network,
                             subtitle: strings.networkSummary,
                             onTap: open,
+                          ),
+                        if (_portMapping case final mapping?)
+                          SwitchListTile(
+                            key: const ValueKey('settings-port-mapping'),
+                            secondary: const _SettingsIcon(
+                              icon: Icons.router_outlined,
+                              color: Color(0xff66bb6a),
+                            ),
+                            title: Text(strings.networkMapping),
+                            subtitle: Text(strings.networkMappingHint),
+                            value: mapping,
+                            onChanged: switch (widget.onPortMappingChanged) {
+                              final changed? => (value) {
+                                setState(() => _portMapping = value);
+                                changed(value);
+                              },
+                              null => null,
+                            },
                           ),
                         if (widget.onTrackers case final open?)
                           _SettingsRow(

@@ -21,6 +21,7 @@ import '../messenger/profile_dialog.dart';
 import '../messenger/settings_page.dart';
 import '../messenger/storage_page.dart';
 import '../peer/peer_message_store.dart';
+import '../peer/peer_routes.dart';
 import '../peer/peer_notifications.dart';
 import '../profile/preview_profile.dart';
 import '../theme/twopchat_theme.dart';
@@ -371,6 +372,11 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
               onNetworkDebugger: hub == null
                   ? null
                   : () => NetworkDebuggerPage.open(context, hub),
+              portMapping: hub?.network.portMapping,
+              onPortMappingChanged:
+                  hub != null && hub.network.mode.allows(PeerRoute.direct)
+                  ? (on) => unawaited(hub.setPortMapping(on))
+                  : null,
               updates: hub?.updates.supported ?? false ? hub!.updates : null,
               onLock: widget.lock == null
                   ? null

@@ -2,9 +2,11 @@ package transport
 
 import (
 	"context"
+	"encoding/binary"
 	"net"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestBuildSSDPDiscoverPacket(t *testing.T) {
@@ -82,5 +84,73 @@ func TestUPnPDeviceNamesOnlyItself(t *testing.T) {
 	}
 	if deviceURL("http://8.8.8.8/desc.xml", net.ParseIP("8.8.8.8")) {
 		t.Error("a router outside the local network")
+	}
+}
+
+func TestSubnetGateways(t *testing.T) {
+	for _, c := range []struct {
+		cidr string
+		want []string
+	}{
+		{"192.168.31.20/24", []string{"192.168.31.1", "192.168.31.254"}},
+		{"10.1.2.3/16", []string{"10.1.0.1", "10.1.255.254"}},
+		{"192.168.0.1/24", []string{"192.168.0.254"}},
+		{"203.0.113.5/24", nil},
+		{"10.0.0.5/8", nil},
+	} {
+		ip, n, err := net.ParseCIDR(c.cidr)
+		if err != nil {
+			t.Fatal(err)
+		}
+		n.IP = ip
+		var got []string
+		for _, gw := range subnetGateways(n) {
+			got = append(got, gw.String())
+		}
+		if strings.Join(got, ",") != strings.Join(c.want, ",") {
+			t.Fatalf("%s: %v", c.cidr, got)
+		}
+	}
+}
+
+// A NAT-PMP gateway answers the mapping and its public address.
+func TestNATPMPRequestAndExternalIP(t *testing.T) {
+	conn, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	go func() {
+		buf := make([]byte, 64)
+		for {
+			n, from, err := conn.ReadFromUDP(buf)
+			if err != nil {
+				return
+			}
+			var resp []byte
+			switch {
+			case n == 2 && buf[1] == 0:
+				resp = []byte{0, 128, 0, 0, 0, 0, 0, 1, 198, 51, 100, 9}
+			case n == 12 && buf[1] == 2:
+				resp = make([]byte, 16)
+				resp[1] = 130
+				copy(resp[8:10], buf[4:6])
+				binary.BigEndian.PutUint16(resp[10:12], 40001)
+				binary.BigEndian.PutUint32(resp[12:16], 3600)
+			default:
+				continue
+			}
+			_, _ = conn.WriteToUDP(resp, from)
+		}
+	}()
+	gw := conn.LocalAddr().String()
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	resp, err := natPMPRequest(ctx, gw, BuildNATPMPPacket(50001, 50001, 3600), 16)
+	if err != nil || resp[1] != 130 || binary.BigEndian.Uint16(resp[10:12]) != 40001 {
+		t.Fatal(resp, err)
+	}
+	if ip := natPMPExternalIP(ctx, gw); ip != "198.51.100.9" {
+		t.Fatal(ip)
 	}
 }
