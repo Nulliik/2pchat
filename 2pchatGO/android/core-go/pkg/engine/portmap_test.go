@@ -14,6 +14,7 @@ type fakeMapper struct {
 	external string
 	err      error
 	port     int
+	maps     int
 	unmapped int
 }
 
@@ -21,6 +22,7 @@ func (m *fakeMapper) DiscoverAndMapPort(_ context.Context, port int) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.port = port
+	m.maps++
 	return m.err
 }
 
@@ -76,6 +78,40 @@ func TestPortIsMappedOnlyOnRequest(t *testing.T) {
 			t.Fatalf("made %d, unmapped %d", made, mapper.unmapped)
 		}
 	}
+}
+
+// A network change asks the router again soon, and asking again renews the
+// mapping in place instead of closing the port first.
+func TestPortIsRenewedInPlace(t *testing.T) {
+	mapper := &fakeMapper{external: "198.51.101.7"}
+	made := 0
+	before, gap := newPortMapper, mappingGap
+	newPortMapper = func() portMapper { made++; return mapper }
+	mappingGap = 300 * time.Millisecond
+	defer func() { newPortMapper, mappingGap = before, gap }()
+	a := startNode(t, newSeed(t), t.TempDir())
+	defer a.Close()
+	a.SetPortMapping(true)
+	until(t, 5*time.Second, "open", func() bool {
+		state, _ := a.PortMapping()
+		return state == MappingOpen
+	})
+	count := func() (int, int) {
+		mapper.mu.Lock()
+		defer mapper.mu.Unlock()
+		return mapper.maps, mapper.unmapped
+	}
+	first, _ := count()
+	a.Nudge()
+	a.Nudge()
+	a.Nudge()
+	until(t, 5*time.Second, "asked again", func() bool { maps, _ := count(); return maps > first })
+	time.Sleep(3 * mappingGap)
+	if maps, unmapped := count(); maps != first+1 || unmapped != 0 || made != 1 {
+		t.Fatalf("maps %d (first %d), unmapped %d, made %d", maps, first, unmapped, made)
+	}
+	a.SetPortMapping(false)
+	until(t, 5*time.Second, "removed", func() bool { _, unmapped := count(); return unmapped == 1 })
 }
 
 // What a contact no longer tells is not dialed for ever.

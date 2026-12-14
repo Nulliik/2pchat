@@ -74,4 +74,41 @@ void main() {
     expect(find.byKey(const ValueKey('settings-language-en')), findsOneWidget);
     expect(find.byIcon(Icons.check_rounded), findsOneWidget);
   });
+
+  testWidgets('the router port can be opened automatically from settings', (
+    tester,
+  ) async {
+    final asked = <bool>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('ru'),
+        localizationsDelegates: const [
+          AppLocalizations.delegate,
+          ...GlobalMaterialLocalizations.delegates,
+        ],
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: SettingsPage(
+          notifications: null,
+          background: null,
+          onBack: () {},
+          onNetwork: () {},
+          portMapping: false,
+          onPortMappingChanged: asked.add,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('settings-network-category')));
+    await tester.pumpAndSettle();
+    final row = find.byKey(const ValueKey('settings-port-mapping'));
+    expect(row, findsOneWidget);
+    expect(
+      find.text('Автоматически открывать порт на роутере'),
+      findsOneWidget,
+    );
+    await tester.tap(row);
+    await tester.pumpAndSettle();
+    expect(asked, [true]);
+    expect(tester.widget<SwitchListTile>(row).value, isTrue);
+  });
 }
