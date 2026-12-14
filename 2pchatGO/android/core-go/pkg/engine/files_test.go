@@ -441,4 +441,3 @@ func TestForwardedFile(t *testing.T) {
 		t.Fatalf("%d stored files, had %d", got, files)
 	}
 }
-

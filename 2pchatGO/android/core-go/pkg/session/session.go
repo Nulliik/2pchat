@@ -88,9 +88,11 @@ type Session struct {
 
 	// rtt is the shortest acknowledgement time of a small frame lately: a
 	// frame that waited behind file chunks measures the queue, not the path.
-	rttMu sync.Mutex
-	rtt   time.Duration
-	rttAt time.Time
+	// Samples go to the current period; the previous one is still counted.
+	rttMu      sync.Mutex
+	rttCur     time.Duration
+	rttPrev    time.Duration
+	rttStarted time.Time
 
 	pendingAcksMu sync.Mutex
 	pendingAcks   map[string]chan bool
@@ -828,28 +830,47 @@ func (s *Session) sendReliablePlaintext(msgID string, raw []byte) (string, error
 // round trip: a larger one also measures its own transmission.
 const rttProbeSize = 4 << 10
 
-// rttMemory is how long the shortest round trip stands before any newer
-// sample replaces it: a route can change.
+// rttMemory is the length of one sampling period. The round trip is the
+// shortest sample of the current and the previous period: a route that
+// changed is noticed within two periods, and without samples it is unknown.
 const rttMemory = 2 * time.Minute
+
+// rttRotate starts a new period when the current one is over; with rttMu.
+func (s *Session) rttRotate(now time.Time) {
+	switch age := now.Sub(s.rttStarted); {
+	case age < rttMemory:
+	case age < 2*rttMemory:
+		s.rttPrev, s.rttCur, s.rttStarted = s.rttCur, 0, s.rttStarted.Add(rttMemory)
+	default:
+		s.rttPrev, s.rttCur, s.rttStarted = 0, 0, now
+	}
+}
 
 func (s *Session) noteRTT(d time.Duration) {
 	if d <= 0 {
 		return
 	}
-	now := time.Now()
 	s.rttMu.Lock()
-	if s.rtt == 0 || d < s.rtt || now.Sub(s.rttAt) > rttMemory {
-		s.rtt, s.rttAt = d, now
+	defer s.rttMu.Unlock()
+	s.rttRotate(time.Now())
+	if s.rttCur == 0 || d < s.rttCur {
+		s.rttCur = d
 	}
-	s.rttMu.Unlock()
 }
 
 // RTT is the shortest recent time from writing a small reliable frame to
-// its acknowledgement, or 0 before any was measured.
+// its acknowledgement, or 0 when nothing was measured lately.
 func (s *Session) RTT() time.Duration {
 	s.rttMu.Lock()
 	defer s.rttMu.Unlock()
-	return s.rtt
+	s.rttRotate(time.Now())
+	switch {
+	case s.rttCur == 0:
+		return s.rttPrev
+	case s.rttPrev == 0:
+		return s.rttCur
+	}
+	return min(s.rttCur, s.rttPrev)
 }
 
 // ackWait is when a frame's acknowledgement is due, and how long the peer may

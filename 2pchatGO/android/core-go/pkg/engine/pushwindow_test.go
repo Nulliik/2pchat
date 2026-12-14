@@ -43,23 +43,39 @@ func TestTorPushWindowStaysAtOne(t *testing.T) {
 }
 
 // A path whose round trip is long next to a chunk's transmission time lets
-// the window grow; a released place wakes a waiting sender.
+// the window grow to its cap.
 func TestPushWindowGrowsOnLongRoundTrip(t *testing.T) {
 	w := newPushWindow(false, func() time.Duration { return 400 * time.Millisecond })
 	if w.size() != minPushWindow {
 		t.Fatalf("start = %d", w.size())
 	}
-	for range 2 {
+	// Acknowledgements every 20 ms: 12.5 MiB/s, 5 MiB per round trip.
+	for range rateSamples {
+		if !w.acquire(context.Background()) {
+			t.Fatal("acquire failed")
+		}
+		time.Sleep(20 * time.Millisecond)
+		w.release(256<<10, true)
+	}
+	if w.size() != maxPushWindow {
+		t.Fatalf("window = %d, want %d", w.size(), maxPushWindow)
+	}
+}
+
+// A released place wakes a sender that waits for one; a cancelled wait ends.
+func TestPushWindowWakesWaitingSender(t *testing.T) {
+	w := newPushWindow(false, func() time.Duration { return 0 })
+	for range minPushWindow {
 		w.acquire(context.Background())
 	}
 	got := make(chan bool, 1)
 	go func() { got <- w.acquire(context.Background()) }()
-	// Acknowledgements every 20 ms: 12.5 MiB/s, 5 MiB per round trip.
-	for range rateSamples {
-		time.Sleep(20 * time.Millisecond)
-		w.release(256<<10, true)
-		w.acquire(context.Background())
+	select {
+	case <-got:
+		t.Fatal("acquired beyond the window")
+	case <-time.After(20 * time.Millisecond):
 	}
+	w.release(256<<10, true)
 	select {
 	case ok := <-got:
 		if !ok {
@@ -68,7 +84,9 @@ func TestPushWindowGrowsOnLongRoundTrip(t *testing.T) {
 	case <-time.After(time.Second):
 		t.Fatal("waiting sender was not woken")
 	}
-	if w.size() != maxPushWindow {
-		t.Fatalf("window = %d, want %d", w.size(), maxPushWindow)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if w.acquire(ctx) {
+		t.Fatal("acquired on a full window after cancel")
 	}
 }

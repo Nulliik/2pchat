@@ -650,7 +650,9 @@ func (e *Engine) push(ctx context.Context, out *outboundFile, have *transport.Tr
 		go func() {
 			defer wg.Done()
 			_, err := out.session.SendReliableFileChunk(meta.FileID, uint32(idx), record)
-			window.release(len(record), err == nil)
+			// The place is freed only after failed is set: a waiting sender
+			// must not start another chunk after this one failed.
+			defer window.release(len(record), err == nil)
 			mu.Lock()
 			defer mu.Unlock()
 			if err != nil {
