@@ -609,11 +609,7 @@ func (e *Engine) push(ctx context.Context, out *outboundFile, have *transport.Tr
 		return false
 	}
 	defer func() { _ = in.Close() }()
-	// Chunks beyond the link's capacity would miss their ACK deadline.
-	window := 1
-	if !out.session.IsTorTransport() && !out.session.IsYggdrasilTransport() {
-		window = 2
-	}
+	window := newPushWindow(out.session.IsTorTransport(), out.session.RTT)
 	var (
 		wg       sync.WaitGroup
 		mu       sync.Mutex
@@ -621,7 +617,6 @@ func (e *Engine) push(ctx context.Context, out *outboundFile, have *transport.Tr
 		done     int64
 		reported time.Time
 	)
-	slots := make(chan struct{}, window)
 	route, kind := sessionRoute(out.session), trafficKind(meta)
 	for idx := range meta.NumChunks {
 		_, size := recordAt(meta, idx)
@@ -632,19 +627,20 @@ func (e *Engine) push(ctx context.Context, out *outboundFile, have *transport.Tr
 			mu.Unlock()
 			continue
 		}
-		select {
-		case slots <- struct{}{}:
-		case <-ctx.Done():
-		}
+		acquired := window.acquire(ctx)
 		mu.Lock()
 		stop := failed || ctx.Err() != nil
 		mu.Unlock()
 		if stop {
+			if acquired {
+				window.release(0, false)
+			}
 			break
 		}
 		offset, size := recordAt(meta, idx)
 		record := make([]byte, size)
 		if _, err := in.ReadAt(record, offset); err != nil && !errors.Is(err, io.EOF) {
+			window.release(0, false)
 			mu.Lock()
 			failed = true
 			mu.Unlock()
@@ -653,8 +649,10 @@ func (e *Engine) push(ctx context.Context, out *outboundFile, have *transport.Tr
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			defer func() { <-slots }()
 			_, err := out.session.SendReliableFileChunk(meta.FileID, uint32(idx), record)
+			// The place is freed only after failed is set: a waiting sender
+			// must not start another chunk after this one failed.
+			defer window.release(len(record), err == nil)
 			mu.Lock()
 			defer mu.Unlock()
 			if err != nil {

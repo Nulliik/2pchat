@@ -86,6 +86,14 @@ type Session struct {
 	confirmed chan struct{} // closed by the first authenticated frame
 	confirm   sync.Once
 
+	// rtt is the shortest acknowledgement time of a small frame lately: a
+	// frame that waited behind file chunks measures the queue, not the path.
+	// Samples go to the current period; the previous one is still counted.
+	rttMu      sync.Mutex
+	rttCur     time.Duration
+	rttPrev    time.Duration
+	rttStarted time.Time
+
 	pendingAcksMu sync.Mutex
 	pendingAcks   map[string]chan bool
 	// ackWaits: when each written frame's first acknowledgement is due; see
@@ -769,6 +777,7 @@ func (s *Session) sendReliablePlaintext(msgID string, raw []byte) (string, error
 	}
 	delay := quiet + s.transferAllowance(len(raw))
 	limit := time.Now().Add(maxPatience)
+	var written time.Time
 	for attempt := 0; attempt <= s.maxRetries; attempt++ {
 		if err := s.sendEncryptedFrame(raw); err != nil {
 			if errors.Is(err, ErrPayloadTooLarge) {
@@ -781,6 +790,7 @@ func (s *Session) sendReliablePlaintext(msgID string, raw []byte) (string, error
 			return "", err
 		}
 		if attempt == 0 {
+			written = time.Now()
 			// From the end of the write: a frame that waited behind a large
 			// one on a slow link is not late yet.
 			s.pendingAcksMu.Lock()
@@ -796,6 +806,9 @@ func (s *Session) sendReliablePlaintext(msgID string, raw []byte) (string, error
 			case <-s.closeChan:
 				return "", ErrSessionClosed
 			case <-ackChan:
+				if attempt == 0 && len(raw) <= rttProbeSize {
+					s.noteRTT(time.Since(written))
+				}
 				return msgID, nil
 			case <-time.After(delay):
 				waiting = s.patient && s.readSince(delay) && time.Now().Before(limit)
@@ -811,6 +824,53 @@ func (s *Session) sendReliablePlaintext(msgID string, raw []byte) (string, error
 	// and lets the relay reconnect instead of showing a stale green presence.
 	_ = s.Close()
 	return "", ErrAckTimeout
+}
+
+// rttProbeSize bounds the frames whose acknowledgement time counts as a
+// round trip: a larger one also measures its own transmission.
+const rttProbeSize = 4 << 10
+
+// rttMemory is the length of one sampling period. The round trip is the
+// shortest sample of the current and the previous period: a route that
+// changed is noticed within two periods, and without samples it is unknown.
+const rttMemory = 2 * time.Minute
+
+// rttRotate starts a new period when the current one is over; with rttMu.
+func (s *Session) rttRotate(now time.Time) {
+	switch age := now.Sub(s.rttStarted); {
+	case age < rttMemory:
+	case age < 2*rttMemory:
+		s.rttPrev, s.rttCur, s.rttStarted = s.rttCur, 0, s.rttStarted.Add(rttMemory)
+	default:
+		s.rttPrev, s.rttCur, s.rttStarted = 0, 0, now
+	}
+}
+
+func (s *Session) noteRTT(d time.Duration) {
+	if d <= 0 {
+		return
+	}
+	s.rttMu.Lock()
+	defer s.rttMu.Unlock()
+	s.rttRotate(time.Now())
+	if s.rttCur == 0 || d < s.rttCur {
+		s.rttCur = d
+	}
+}
+
+// RTT is the shortest recent time from writing a small reliable frame to
+// its acknowledgement, or 0 when nothing was measured lately.
+func (s *Session) RTT() time.Duration {
+	s.rttMu.Lock()
+	defer s.rttMu.Unlock()
+	s.rttRotate(time.Now())
+	switch {
+	case s.rttCur == 0:
+		return s.rttPrev
+	case s.rttPrev == 0:
+		return s.rttCur
+	}
+	return min(s.rttCur, s.rttPrev)
 }
 
 // ackWait is when a frame's acknowledgement is due, and how long the peer may
