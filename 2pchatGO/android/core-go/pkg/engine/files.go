@@ -558,18 +558,6 @@ func (e *Engine) endOutbound(out *outboundFile) {
 	e.files.mu.Unlock()
 }
 
-// pushWindow is how many chunks of one file wait for their ACK at once. With
-// one, the link idles for a round trip after every chunk: on Yggdrasil that
-// halves the throughput. Two keep it busy, and a patient session does not
-// resend a chunk while the ACK of the one before it arrives. Tor stays at one:
-// a second chunk behind a slow circuit would miss its ACK deadline.
-func pushWindow(tor bool) int {
-	if tor {
-		return 1
-	}
-	return 2
-}
-
 // startPush sends the chunks the peer lacks. Failures end the attempt; the
 // application offers the file again after a reconnect.
 func (e *Engine) startPush(out *outboundFile, have *transport.TransferBitmask) {
@@ -621,7 +609,7 @@ func (e *Engine) push(ctx context.Context, out *outboundFile, have *transport.Tr
 		return false
 	}
 	defer func() { _ = in.Close() }()
-	window := pushWindow(out.session.IsTorTransport())
+	window := newPushWindow(out.session.IsTorTransport(), out.session.RTT)
 	var (
 		wg       sync.WaitGroup
 		mu       sync.Mutex
@@ -629,7 +617,6 @@ func (e *Engine) push(ctx context.Context, out *outboundFile, have *transport.Tr
 		done     int64
 		reported time.Time
 	)
-	slots := make(chan struct{}, window)
 	route, kind := sessionRoute(out.session), trafficKind(meta)
 	for idx := range meta.NumChunks {
 		_, size := recordAt(meta, idx)
@@ -640,19 +627,20 @@ func (e *Engine) push(ctx context.Context, out *outboundFile, have *transport.Tr
 			mu.Unlock()
 			continue
 		}
-		select {
-		case slots <- struct{}{}:
-		case <-ctx.Done():
-		}
+		acquired := window.acquire(ctx)
 		mu.Lock()
 		stop := failed || ctx.Err() != nil
 		mu.Unlock()
 		if stop {
+			if acquired {
+				window.release(0, false)
+			}
 			break
 		}
 		offset, size := recordAt(meta, idx)
 		record := make([]byte, size)
 		if _, err := in.ReadAt(record, offset); err != nil && !errors.Is(err, io.EOF) {
+			window.release(0, false)
 			mu.Lock()
 			failed = true
 			mu.Unlock()
@@ -661,8 +649,8 @@ func (e *Engine) push(ctx context.Context, out *outboundFile, have *transport.Tr
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			defer func() { <-slots }()
 			_, err := out.session.SendReliableFileChunk(meta.FileID, uint32(idx), record)
+			window.release(len(record), err == nil)
 			mu.Lock()
 			defer mu.Unlock()
 			if err != nil {
