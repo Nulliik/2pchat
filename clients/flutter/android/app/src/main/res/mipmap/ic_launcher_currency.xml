@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Before API 26: the adaptive icon's layers drawn as one picture. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@color/ic_launcher_currency_background" />
+    <item android:drawable="@drawable/ic_launcher_currency_foreground" />
+</layer-list>

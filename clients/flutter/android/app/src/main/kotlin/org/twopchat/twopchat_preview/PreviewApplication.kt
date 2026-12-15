@@ -82,7 +82,17 @@ class PreviewApplication : Application() {
                         }
                     }
                 }
+                "appIcon" -> result.success(
+                    mapOf("current" to AppIcon.current(this), "available" to AppIcon.ids),
+                )
+                "setAppIcon" -> {
+                    val id = call.argument<String>("id") ?: ""
+                    val changed = runCatching { AppIcon.set(this, id) }.getOrDefault(false)
+                    if (changed) result.success(null) else result.error("appIcon", "Unknown icon", null)
+                }
                 "erase" -> {
+                    // Component states survive clearing data: bring the launcher entry back first.
+                    runCatching { AppIcon.set(this, AppIcon.DEFAULT) }
                     // Removes files, preferences and Keystore entries, then ends the process.
                     val manager = getSystemService(android.app.ActivityManager::class.java)
                     result.success(manager.clearApplicationUserData())

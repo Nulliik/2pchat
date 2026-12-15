@@ -12,6 +12,7 @@ import '../lock/lock_screen.dart';
 import '../network/network_page.dart';
 import '../network/network_debugger_page.dart';
 import '../network/traffic_page.dart';
+import '../messenger/app_icon_page.dart';
 import '../messenger/background_mode.dart';
 import '../messenger/contact_chat_page.dart';
 import '../messenger/contact_requests.dart';
@@ -342,6 +343,7 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
               onLocaleChanged: widget.onLocaleChanged,
               reduceMotion: widget.reduceMotion,
               onReduceMotionChanged: widget.onReduceMotionChanged,
+              appIcons: AppIcons.supported ? const AppIcons() : null,
               onErase: widget.onErase == null
                   ? null
                   : () async {
