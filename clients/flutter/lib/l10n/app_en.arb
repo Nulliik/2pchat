@@ -940,5 +940,13 @@
   "stickerMaking": "Making a sticker…",
   "stickerAdded": "Sticker added",
   "discoverableDirectTitle": "Also by my internet address",
-  "discoverableDirectHint": "Friends without Yggdrasil find you too, but the trackers' operators and everyone who knows your address see your IP."
+  "discoverableDirectHint": "Friends without Yggdrasil find you too, but the trackers' operators and everyone who knows your address see your IP.",
+  "appIcon": "App icon",
+  "appIconHint": "Choose the icon and name shown on the home screen and in the app list. Notifications always show the standard icon.",
+  "appIconChanged": "The home screen may take a few seconds to show the new icon.",
+  "appIconMint": "Mint",
+  "appIconBlue": "Blue",
+  "appIconNoir": "Noir",
+  "appIconNeon": "Neon",
+  "appIconCurrency": "Currency Rates"
 }

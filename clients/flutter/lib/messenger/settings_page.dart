@@ -11,6 +11,7 @@ import '../peer/peer_route_labels.dart';
 import '../peer/peer_routes.dart';
 import '../update/update_page.dart';
 import '../update/update_service.dart';
+import 'app_icon_page.dart';
 import 'background_mode.dart';
 
 /// Settings destination shared by Android and Windows. Platform-only controls
@@ -47,6 +48,7 @@ class SettingsPage extends StatefulWidget {
     this.onLocaleChanged,
     this.reduceMotion = false,
     this.onReduceMotionChanged,
+    this.appIcons,
     this.section,
   });
 
@@ -81,6 +83,9 @@ class SettingsPage extends StatefulWidget {
   final ValueChanged<Locale>? onLocaleChanged;
   final bool reduceMotion;
   final ValueChanged<bool>? onReduceMotionChanged;
+
+  /// The launcher icon chooser; null hides it.
+  final AppIcons? appIcons;
   final SettingsSection? section;
 
   @override
@@ -155,6 +160,7 @@ class _SettingsPageState extends State<SettingsPage> {
           onLocaleChanged: widget.onLocaleChanged,
           reduceMotion: widget.reduceMotion,
           onReduceMotionChanged: widget.onReduceMotionChanged,
+          appIcons: widget.appIcons,
           section: section,
         ),
       ),
@@ -283,7 +289,8 @@ class _SettingsPageState extends State<SettingsPage> {
                     (widget.onAccentChanged != null ||
                         widget.onThemeModeChanged != null ||
                         widget.onAmoledChanged != null ||
-                        widget.onReduceMotionChanged != null)) ...[
+                        widget.onReduceMotionChanged != null ||
+                        widget.appIcons != null)) ...[
                   Card(
                     clipBehavior: Clip.antiAlias,
                     child: ListTile(
@@ -402,6 +409,17 @@ class _SettingsPageState extends State<SettingsPage> {
                             title: Text(strings.reduceMotion),
                             value: widget.reduceMotion,
                             onChanged: change,
+                          ),
+                        if (widget.appIcons case final icons?)
+                          ListTile(
+                            key: const ValueKey('settings-app-icon'),
+                            leading: const _SettingsIcon(
+                              icon: Icons.apps_rounded,
+                              color: Color(0xffff7043),
+                            ),
+                            title: Text(strings.appIcon),
+                            trailing: const Icon(Icons.chevron_right_rounded),
+                            onTap: () => AppIconPage.open(context, icons),
                           ),
                       ],
                     ),
