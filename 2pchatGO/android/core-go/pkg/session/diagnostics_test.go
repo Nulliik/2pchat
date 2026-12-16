@@ -21,7 +21,9 @@ func diagnosticTestManager(t *testing.T) *Manager {
 		t.Fatal(err)
 	}
 	m := NewManager(id, priv, pub, "", false, EventCallbacks{})
-	t.Cleanup(func() { _ = m.Close(); id.Zeroize(); crypto.Zeroize(priv[:]) })
+	// Close does not wait for handshakes the listener has begun, so the keys
+	// are not zeroized here: a handshake may still read them.
+	t.Cleanup(func() { _ = m.Close() })
 	return m
 }
 
