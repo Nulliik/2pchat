@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../chat/caption_helper.dart';
 import '../engine/engine_service.dart';
 import '../l10n/app_localizations.dart';
+import '../keyboard_privacy.dart';
 import '../messenger/file_message.dart';
 import 'media_controller.dart';
 import 'media_files.dart';
@@ -326,6 +327,8 @@ class _VideoEditorState extends State<VideoEditor> {
           children: [
             Expanded(
               child: TextField(
+                enableIMEPersonalizedLearning: !KeyboardPrivacyScope.of(context)
+                    .enabled,
                 key: const ValueKey('video-caption'),
                 controller: _caption,
                 focusNode: _captionFocus,

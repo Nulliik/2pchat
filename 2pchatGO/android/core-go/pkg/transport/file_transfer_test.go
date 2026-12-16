@@ -206,6 +206,42 @@ func TestReceiveChunkOutOfOrderAndDuplicate(t *testing.T) {
 	}
 }
 
+func TestReceiveChunkBytesAssemblesFile(t *testing.T) {
+	tmpDir := t.TempDir()
+	testFilePath := filepath.Join(tmpDir, "bytes.bin")
+	testData := bytes.Repeat([]byte("chunk"), DefaultChunkSize/5+1)
+	if err := os.WriteFile(testFilePath, testData, 0600); err != nil {
+		t.Fatal(err)
+	}
+	sender := NewFileTransferManager(nil)
+	var frames [][]byte
+	if err := sender.SendFileStream(context.Background(), "peer", "bytes-transfer", testFilePath, "bytes.bin", "", "", func(payload []byte) error {
+		frames = append(frames, append([]byte(nil), payload...))
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	receiver := NewFileTransferManager(nil)
+	downloads := filepath.Join(tmpDir, "downloads")
+	for i, frame := range frames {
+		assembled, err := receiver.ReceiveChunkBytes("peer", "bytes-transfer", frame, downloads)
+		if err != nil {
+			t.Fatalf("frame %d: %v", i, err)
+		}
+		if i == len(frames)-1 {
+			if assembled == nil {
+				t.Fatal("final frame did not assemble")
+			}
+			got, err := os.ReadFile(assembled.FilePath)
+			if err != nil || !bytes.Equal(got, testData) {
+				t.Fatalf("assembled bytes differ: %v", err)
+			}
+		} else if assembled != nil {
+			t.Fatalf("frame %d assembled too early", i)
+		}
+	}
+}
+
 // Concurrent duplicate metadata must initialize one transfer exactly once.
 func TestReceiveChunkConcurrentMetadataInitializesOnce(t *testing.T) {
 	tmpDir := t.TempDir()

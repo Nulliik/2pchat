@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../chat/haptics.dart';
 import '../l10n/app_localizations.dart';
+import '../keyboard_privacy.dart';
 import '../media/media_files.dart';
 import '../messenger/file_transfer_files.dart';
 import '../messenger/messenger_hub.dart';
@@ -1120,6 +1121,8 @@ class _AskEmojiState extends State<_AskEmoji> {
       mainAxisSize: MainAxisSize.min,
       children: [
         TextField(
+          enableIMEPersonalizedLearning: !KeyboardPrivacyScope.of(context)
+              .enabled,
           key: const ValueKey('ask-emoji'),
           controller: _text,
           autofocus: true,
@@ -1185,6 +1188,7 @@ class _AskTextState extends State<_AskText> {
   Widget build(BuildContext context) => AlertDialog(
     title: Text(widget.title),
     content: TextField(
+      enableIMEPersonalizedLearning: !KeyboardPrivacyScope.of(context).enabled,
       key: const ValueKey('ask-text'),
       controller: _text,
       autofocus: true,

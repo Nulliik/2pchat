@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:material_ui/material_ui.dart';
 
 import '../l10n/app_localizations.dart';
+import '../keyboard_privacy.dart';
 import '../profile/user_profile.dart';
 import 'file_transfer_files.dart';
 import 'messenger_hub.dart';
@@ -192,6 +193,8 @@ class _ProfileDialogState extends State<ProfileDialog> {
             ),
             const SizedBox(height: 16),
             TextField(
+              enableIMEPersonalizedLearning: !KeyboardPrivacyScope.of(context)
+                  .enabled,
               key: const ValueKey('profile-name'),
               controller: _name,
               maxLength: 48,
@@ -203,6 +206,8 @@ class _ProfileDialogState extends State<ProfileDialog> {
             ),
             const SizedBox(height: 8),
             TextField(
+              enableIMEPersonalizedLearning: !KeyboardPrivacyScope.of(context)
+                  .enabled,
               key: const ValueKey('profile-about'),
               controller: _about,
               maxLength: 300,

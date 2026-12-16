@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../l10n/app_localizations.dart';
+import '../keyboard_privacy.dart';
 import '../peer/peer_message_store.dart';
 import 'messenger_hub.dart';
 
@@ -88,6 +89,8 @@ class _MessageSearchState extends State<_MessageSearch> {
     return Scaffold(
       appBar: AppBar(
         title: TextField(
+          enableIMEPersonalizedLearning: !KeyboardPrivacyScope.of(context)
+              .enabled,
           key: const ValueKey('message-search'),
           autofocus: true,
           decoration: InputDecoration(hintText: strings.messageSearch),

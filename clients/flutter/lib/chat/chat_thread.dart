@@ -10,6 +10,7 @@ import '../stickers/builtin_stickers.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../l10n/app_localizations.dart';
+import '../keyboard_privacy.dart';
 import 'chat_store.dart';
 import 'chat_view_model.dart';
 import 'attachment_panel.dart';
@@ -454,6 +455,8 @@ class _ChatThreadState extends State<ChatThread> {
                               ): _save,
                             },
                             child: TextField(
+                              enableIMEPersonalizedLearning:
+                                  !KeyboardPrivacyScope.of(context).enabled,
                               key: const ValueKey('message-input'),
                               controller: _draft,
                               onChanged: (text) => widget.preferences

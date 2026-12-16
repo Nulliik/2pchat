@@ -11,6 +11,7 @@ import 'chat/sqlite_chat_store.dart';
 import 'l10n/app_localizations.dart';
 import 'lock/app_lock.dart';
 import 'lock/lock_screen.dart';
+import 'keyboard_privacy.dart';
 import 'messenger/file_transfer_files.dart';
 import 'messenger/message_notifier.dart';
 import 'messenger/messenger_hub.dart';
@@ -86,6 +87,7 @@ class _TwopchatAppState extends State<TwopchatApp> {
   TwopchatAccent _accent = TwopchatAccent.mint;
   bool _amoled = false;
   bool _reduceMotion = false;
+  bool _incognitoKeyboard = false;
   Locale? _locale;
 
   @override
@@ -119,6 +121,7 @@ class _TwopchatAppState extends State<TwopchatApp> {
         );
         _amoled = data['amoled'] == true;
         _reduceMotion = data['reduceMotion'] == true;
+        _incognitoKeyboard = data['incognitoKeyboard'] == true;
         final language = data['language'] as String?;
         _locale = language == null ? null : Locale(language);
       });
@@ -134,6 +137,7 @@ class _TwopchatAppState extends State<TwopchatApp> {
           'accent': _accent.name,
           'amoled': _amoled,
           'reduceMotion': _reduceMotion,
+          'incognitoKeyboard': _incognitoKeyboard,
           'language': _locale?.languageCode,
         }),
       );
@@ -176,11 +180,19 @@ class _TwopchatAppState extends State<TwopchatApp> {
       final content = _lock == null
           ? child!
           : LockGate(lock: _lock!, child: child!);
-      return MediaQuery(
-        data: media.copyWith(
-          disableAnimations: media.disableAnimations || _reduceMotion,
+      return KeyboardPrivacyScope(
+        enabled: _incognitoKeyboard,
+        supported: Platform.isAndroid,
+        onChanged: (value) => setState(() {
+          _incognitoKeyboard = value;
+          unawaited(_savePreferences());
+        }),
+        child: MediaQuery(
+          data: media.copyWith(
+            disableAnimations: media.disableAnimations || _reduceMotion,
+          ),
+          child: content,
         ),
-        child: content,
       );
     },
     home: _OpenWorkspace(

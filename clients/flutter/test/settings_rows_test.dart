@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:twopchat_preview/l10n/app_localizations.dart';
+import 'package:twopchat_preview/keyboard_privacy.dart';
 import 'package:twopchat_preview/messenger/settings_page.dart';
 
 void main() {
@@ -110,5 +111,56 @@ void main() {
     await tester.pumpAndSettle();
     expect(asked, [true]);
     expect(tester.widget<SwitchListTile>(row).value, isTrue);
+  });
+
+  testWidgets('keyboard privacy shares the privacy section with app lock', (
+    tester,
+  ) async {
+    var enabled = false;
+    var lockOpened = false;
+    await tester.pumpWidget(
+      StatefulBuilder(
+        builder: (context, setState) => KeyboardPrivacyScope(
+          enabled: enabled,
+          supported: true,
+          onChanged: (value) => setState(() => enabled = value),
+          child: MaterialApp(
+            locale: const Locale('en'),
+            localizationsDelegates: const [
+              AppLocalizations.delegate,
+              ...GlobalMaterialLocalizations.delegates,
+            ],
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: SettingsPage(
+              notifications: null,
+              background: null,
+              onBack: () {},
+              onLock: () => lockOpened = true,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Privacy'), findsOneWidget);
+    expect(find.byKey(const ValueKey('settings-lock')), findsNothing);
+    expect(
+      find.byKey(const ValueKey('settings-incognito-keyboard')),
+      findsNothing,
+    );
+    await tester.tap(find.byKey(const ValueKey('settings-privacy-category')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Privacy'), findsOneWidget);
+    final row = find.byKey(const ValueKey('settings-incognito-keyboard'));
+    expect(row, findsOneWidget);
+    expect(find.byKey(const ValueKey('settings-lock')), findsOneWidget);
+    expect(tester.widget<SwitchListTile>(row).value, isFalse);
+    await tester.tap(row);
+    await tester.pumpAndSettle();
+    expect(tester.widget<SwitchListTile>(row).value, isTrue);
+    await tester.tap(find.byKey(const ValueKey('settings-lock')));
+    expect(lockOpened, isTrue);
   });
 }

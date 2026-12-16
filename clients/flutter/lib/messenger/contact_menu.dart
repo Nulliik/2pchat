@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../engine/engine_service.dart';
 import '../l10n/app_localizations.dart';
+import '../keyboard_privacy.dart';
 import '../peer/peer_route_labels.dart';
 import '../peer/peer_routes.dart';
 import '../wallpaper/wallpaper_page.dart';
@@ -187,6 +188,8 @@ class _RenameDialogState extends State<_RenameDialog> {
     return AlertDialog(
       title: Text(strings.contactRename),
       content: TextField(
+        enableIMEPersonalizedLearning: !KeyboardPrivacyScope.of(context)
+            .enabled,
         key: const ValueKey('contact-rename'),
         controller: _name,
         autofocus: true,

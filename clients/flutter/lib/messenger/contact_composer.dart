@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../chat/attachment_panel.dart';
 import '../chat/composer_style.dart';
 import '../l10n/app_localizations.dart';
+import '../keyboard_privacy.dart';
 import '../media/voice_composer.dart';
 
 class ContactComposer extends StatefulWidget {
@@ -217,6 +218,8 @@ class _ContactComposerState extends State<ContactComposer> {
                           ): widget.onSend,
                         },
                         child: TextField(
+                          enableIMEPersonalizedLearning:
+                              !KeyboardPrivacyScope.of(context).enabled,
                           key: const ValueKey('contact-draft'),
                           controller: widget.draft,
                           focusNode: widget.focus,

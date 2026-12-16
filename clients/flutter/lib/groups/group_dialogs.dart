@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:material_ui/material_ui.dart';
 
 import '../l10n/app_localizations.dart';
+import '../keyboard_privacy.dart';
 import '../messenger/messenger_hub.dart';
 import '../messenger/profile_dialog.dart';
 import '../profile/picture_limits.dart';
@@ -307,6 +308,8 @@ class _NewGroupPageState extends State<_NewGroupPage> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   TextField(
+                    enableIMEPersonalizedLearning:
+                        !KeyboardPrivacyScope.of(context).enabled,
                     key: const ValueKey('group-name'),
                     controller: _title,
                     autofocus: true,
@@ -315,6 +318,8 @@ class _NewGroupPageState extends State<_NewGroupPage> {
                     decoration: InputDecoration(labelText: strings.groupName),
                   ),
                   TextField(
+                    enableIMEPersonalizedLearning:
+                        !KeyboardPrivacyScope.of(context).enabled,
                     key: const ValueKey('group-about'),
                     controller: _about,
                     maxLength: 1000,
@@ -323,6 +328,8 @@ class _NewGroupPageState extends State<_NewGroupPage> {
                     decoration: InputDecoration(labelText: strings.groupAbout),
                   ),
                   TextField(
+                    enableIMEPersonalizedLearning:
+                        !KeyboardPrivacyScope.of(context).enabled,
                     key: const ValueKey('group-my-name'),
                     controller: _name,
                     maxLength: 48,
@@ -478,6 +485,8 @@ class _InviteDialogState extends State<_InviteDialog> {
           if (invite.torOnly) Text(strings.groupTorOnly),
           const SizedBox(height: 8),
           TextField(
+            enableIMEPersonalizedLearning:
+                !KeyboardPrivacyScope.of(context).enabled,
             key: const ValueKey('group-my-name'),
             controller: _name,
             maxLength: 48,

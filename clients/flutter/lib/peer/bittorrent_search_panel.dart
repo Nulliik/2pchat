@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../l10n/app_localizations.dart';
+import '../keyboard_privacy.dart';
 import 'native_peer_api.dart';
 import 'peer_routes.dart';
 import '../network/network_page.dart';
@@ -210,9 +211,9 @@ class _BitTorrentSearchPanelState extends State<BitTorrentSearchPanel> {
                 ),
               ),
               const SizedBox(height: 8),
-              _field(_name, strings.trackerName, 64),
+              _field(context, _name, strings.trackerName, 64),
               const SizedBox(height: 8),
-              _field(_code, strings.trackerCode, 64, secret: true),
+              _field(context, _code, strings.trackerCode, 64, secret: true),
               const SizedBox(height: 8),
               OutlinedButton(
                 onPressed: _stopping || widget.model.busy
@@ -255,11 +256,13 @@ class _BitTorrentSearchPanelState extends State<BitTorrentSearchPanel> {
   }
 
   Widget _field(
+    BuildContext context,
     TextEditingController controller,
     String label,
     int limit, {
     bool secret = false,
   }) => TextField(
+    enableIMEPersonalizedLearning: !KeyboardPrivacyScope.of(context).enabled,
     controller: controller,
     readOnly: _busy,
     autocorrect: false,

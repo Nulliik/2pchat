@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:material_ui/material_ui.dart';
 
 import '../theme/twopchat_theme.dart';
+import '../keyboard_privacy.dart';
 
 import '../l10n/app_localizations.dart';
 import 'profile_dialog.dart';
@@ -92,7 +93,7 @@ class SettingsPage extends StatefulWidget {
   State<SettingsPage> createState() => _SettingsPageState();
 }
 
-enum SettingsSection { appearance, messaging, network, language }
+enum SettingsSection { appearance, messaging, network, language, privacy }
 
 class _SettingsPageState extends State<SettingsPage> {
   late bool? _background = widget.background;
@@ -229,6 +230,7 @@ class _SettingsPageState extends State<SettingsPage> {
           SettingsSection.messaging => strings.notifications,
           SettingsSection.network => strings.network,
           SettingsSection.language => strings.language,
+          SettingsSection.privacy => strings.privacy,
           null => strings.settings,
         }),
       ),
@@ -426,18 +428,58 @@ class _SettingsPageState extends State<SettingsPage> {
                   ),
                   const SizedBox(height: 16),
                 ],
-                if (widget.section == null && widget.onLock != null) ...[
-                  _SectionLabel(title: strings.accountSecurity),
+                if (widget.section == null &&
+                    (widget.onLock != null ||
+                        KeyboardPrivacyScope.of(context).supported)) ...[
                   Card(
-                    child: _SettingsRow(
-                      key: const ValueKey('settings-lock'),
-                      icon: Icons.lock_outline_rounded,
-                      iconColor: const Color(0xff42a5f5),
-                      title: strings.lockSettings,
-                      onTap: widget.onLock,
+                    child: Column(
+                      children: [
+                        ListTile(
+                          key: const ValueKey('settings-privacy-category'),
+                          leading: const _SettingsIcon(
+                            icon: Icons.shield_outlined,
+                            color: Color(0xff42a5f5),
+                          ),
+                          title: Text(strings.privacy),
+                          trailing: const Icon(Icons.chevron_right_rounded),
+                          onTap: () => _openSection(SettingsSection.privacy),
+                        ),
+                      ],
                     ),
                   ),
                   const SizedBox(height: 16),
+                ],
+                if (widget.section == SettingsSection.privacy) ...[
+                  Card(
+                    clipBehavior: Clip.antiAlias,
+                    child: Column(
+                      children: [
+                        if (KeyboardPrivacyScope.of(context).supported)
+                          SwitchListTile(
+                            key: const ValueKey('settings-incognito-keyboard'),
+                            secondary: compact
+                                ? null
+                                : const _SettingsIcon(
+                                    icon: Icons.keyboard_alt_outlined,
+                                    color: Color(0xff26a69a),
+                                  ),
+                            title: Text(strings.incognitoKeyboard),
+                            subtitle: Text(strings.incognitoKeyboardHint),
+                            value: KeyboardPrivacyScope.of(context).enabled,
+                            onChanged: KeyboardPrivacyScope.of(context)
+                                .onChanged,
+                          ),
+                        if (widget.onLock case final onLock?)
+                          _SettingsRow(
+                            key: const ValueKey('settings-lock'),
+                            icon: Icons.lock_outline_rounded,
+                            iconColor: const Color(0xff42a5f5),
+                            title: strings.lockSettings,
+                            onTap: onLock,
+                          ),
+                      ],
+                    ),
+                  ),
                 ],
                 if (widget.section == null &&
                     (widget.notifications != null ||

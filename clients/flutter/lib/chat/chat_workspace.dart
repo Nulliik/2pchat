@@ -7,6 +7,7 @@ import '../groups/group_dialogs.dart';
 import '../groups/group_models.dart';
 import '../groups/group_page.dart';
 import '../l10n/app_localizations.dart';
+import '../keyboard_privacy.dart';
 import '../lock/app_lock.dart';
 import '../lock/lock_screen.dart';
 import '../network/network_page.dart';
@@ -680,6 +681,8 @@ class _NewConversationDialogState extends State<_NewConversationDialog> {
     return AlertDialog(
       title: Text(strings.newChat),
       content: TextField(
+        enableIMEPersonalizedLearning: !KeyboardPrivacyScope.of(context)
+            .enabled,
         key: const ValueKey('chat-name'),
         controller: _name,
         autofocus: true,

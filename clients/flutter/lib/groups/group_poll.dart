@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../l10n/app_localizations.dart';
+import '../keyboard_privacy.dart';
 import 'group_models.dart';
 
 typedef GroupPollDraft = ({String question, List<String> options});
@@ -59,6 +60,8 @@ class _PollDialogState extends State<_PollDialog> {
         mainAxisSize: MainAxisSize.min,
         children: [
           TextField(
+            enableIMEPersonalizedLearning: !KeyboardPrivacyScope.of(context)
+                .enabled,
             key: const ValueKey('poll-question'),
             controller: _question,
             autofocus: true,
@@ -70,6 +73,8 @@ class _PollDialogState extends State<_PollDialog> {
           ),
           for (final (index, option) in _options.indexed)
             TextField(
+              enableIMEPersonalizedLearning: !KeyboardPrivacyScope.of(context)
+                  .enabled,
               key: ValueKey('poll-option-$index'),
               controller: option,
               maxLength: 200,

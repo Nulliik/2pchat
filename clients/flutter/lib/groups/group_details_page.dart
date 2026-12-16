@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../engine/engine_service.dart';
 import '../l10n/app_localizations.dart';
+import '../keyboard_privacy.dart';
 import '../messenger/file_transfer_files.dart';
 import '../messenger/messenger_hub.dart';
 import '../messenger/profile_dialog.dart';
@@ -569,6 +570,8 @@ class _InfoDialogState extends State<_InfoDialog> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             TextField(
+              enableIMEPersonalizedLearning: !KeyboardPrivacyScope.of(context)
+                  .enabled,
               key: const ValueKey('group-name'),
               controller: _title,
               maxLength: 80,
@@ -580,6 +583,8 @@ class _InfoDialogState extends State<_InfoDialog> {
             ),
             const SizedBox(height: 8),
             TextField(
+              enableIMEPersonalizedLearning: !KeyboardPrivacyScope.of(context)
+                  .enabled,
               key: const ValueKey('group-about'),
               controller: _about,
               maxLength: 1000,

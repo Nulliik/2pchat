@@ -7,6 +7,7 @@ import '../groups/group_page.dart';
 import '../groups/group_text.dart';
 import '../groups/groups.dart';
 import '../l10n/app_localizations.dart';
+import '../keyboard_privacy.dart';
 import '../messenger/message_actions.dart';
 import '../messenger/messenger_hub.dart';
 import '../messenger/presence_text.dart';
@@ -452,6 +453,8 @@ class _ConversationListState extends State<ConversationList> {
           children: [
             if (_searching)
               TextField(
+                enableIMEPersonalizedLearning: !KeyboardPrivacyScope.of(context)
+                    .enabled,
                 key: const ValueKey('conversation-search'),
                 controller: _search,
                 autofocus: true,

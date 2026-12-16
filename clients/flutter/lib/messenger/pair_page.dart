@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../engine/engine_service.dart'
     show EngineFailure, PeerPresence, PortMappingState;
 import '../l10n/app_localizations.dart';
+import '../keyboard_privacy.dart';
 import '../network/local_addresses.dart';
 import '../network/network_page.dart';
 import '../peer/bittorrent_search_panel.dart';
@@ -392,6 +393,8 @@ class _PairPageState extends State<PairPage> {
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       TextField(
+        enableIMEPersonalizedLearning: !KeyboardPrivacyScope.of(context)
+            .enabled,
         key: const ValueKey('pair-peer'),
         controller: _peer,
         readOnly: _busy,
@@ -406,6 +409,8 @@ class _PairPageState extends State<PairPage> {
       ),
       const SizedBox(height: 8),
       TextField(
+        enableIMEPersonalizedLearning: !KeyboardPrivacyScope.of(context)
+            .enabled,
         key: const ValueKey('pair-endpoint'),
         controller: _endpoint,
         readOnly: _busy,
@@ -811,6 +816,8 @@ class _NameDialogState extends State<_NameDialog> {
     return AlertDialog(
       title: Text(strings.saveContact),
       content: TextField(
+        enableIMEPersonalizedLearning: !KeyboardPrivacyScope.of(context)
+            .enabled,
         key: const ValueKey('contact-name'),
         controller: _name,
         autofocus: true,

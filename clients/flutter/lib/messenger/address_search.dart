@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../l10n/app_localizations.dart';
+import '../keyboard_privacy.dart';
 import '../peer/native_peer_api.dart';
 import '../peer/peer_route_labels.dart';
 import '../peer/peer_routes.dart';
@@ -218,6 +219,8 @@ class _AddressSearchCardState extends State<AddressSearchCard> {
             Semantics(
               label: strings.searchAddressField,
               child: TextField(
+                enableIMEPersonalizedLearning: !KeyboardPrivacyScope.of(context)
+                    .enabled,
                 key: const ValueKey('search-address'),
                 controller: _address,
                 enabled: !_busy,

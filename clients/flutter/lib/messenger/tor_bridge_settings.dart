@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../l10n/app_localizations.dart';
+import '../keyboard_privacy.dart';
 import 'messenger_hub.dart';
 import 'tor_bridges.dart';
 
@@ -88,6 +89,8 @@ class _TorBridgeChooserState extends State<TorBridgeChooser> {
         if (_settings.mode == TorBridgeMode.custom) ...[
           const SizedBox(height: 8),
           TextField(
+            enableIMEPersonalizedLearning:
+                !KeyboardPrivacyScope.of(context).enabled,
             key: const ValueKey('bridge-lines'),
             controller: _custom,
             minLines: 2,

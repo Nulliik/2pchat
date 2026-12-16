@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../chat/caption_helper.dart';
 import '../l10n/app_localizations.dart';
+import '../keyboard_privacy.dart';
 import 'picture_edit.dart';
 
 /// An edited picture. [render] draws it with a longer side of at most the
@@ -336,6 +337,8 @@ class _PictureEditorState extends State<PictureEditor> {
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 12),
                 child: TextField(
+                  enableIMEPersonalizedLearning:
+                      !KeyboardPrivacyScope.of(context).enabled,
                   key: const ValueKey('editor-caption'),
                   controller: _caption,
                   focusNode: _captionFocus,

@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as path;
 
 import '../l10n/app_localizations.dart';
+import '../keyboard_privacy.dart';
 import '../messenger/messenger_hub.dart';
 import '../network/network_settings.dart';
 import '../peer/peer_routes.dart';
@@ -283,6 +284,9 @@ class _OnboardingPageState extends State<OnboardingPage> {
                                 crossAxisAlignment: CrossAxisAlignment.stretch,
                                 children: [
                                   TextField(
+                                    enableIMEPersonalizedLearning:
+                                        !KeyboardPrivacyScope.of(context)
+                                            .enabled,
                                     key: const ValueKey('onboarding-name'),
                                     controller: _name,
                                     maxLength: 48,

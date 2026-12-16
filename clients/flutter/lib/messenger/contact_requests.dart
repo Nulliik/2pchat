@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../l10n/app_localizations.dart';
+import '../keyboard_privacy.dart';
 import 'messenger_hub.dart';
 import '../chat/haptics.dart';
 
@@ -69,6 +70,8 @@ class _RequestDialogState extends State<_RequestDialog> {
             ),
             const SizedBox(height: 12),
             TextField(
+              enableIMEPersonalizedLearning: !KeyboardPrivacyScope.of(context)
+                  .enabled,
               key: const ValueKey('request-name'),
               controller: _name,
               maxLength: 48,

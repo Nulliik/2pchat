@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:material_ui/material_ui.dart';
 
 import '../l10n/app_localizations.dart';
+import '../keyboard_privacy.dart';
 import '../chat/caption_helper.dart';
 import '../messenger/file_transfer_files.dart';
 import 'picture_editor.dart';
@@ -86,6 +87,8 @@ class _AlbumPageState extends State<AlbumPage> {
                 children: [
                   Expanded(
                     child: TextField(
+                      enableIMEPersonalizedLearning:
+                          !KeyboardPrivacyScope.of(context).enabled,
                       key: const ValueKey('album-caption'),
                       controller: _caption,
                       focusNode: _captionFocus,

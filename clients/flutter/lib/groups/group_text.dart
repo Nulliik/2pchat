@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:material_ui/material_ui.dart';
 
 import '../l10n/app_localizations.dart';
+import '../keyboard_privacy.dart';
 import '../media/media_files.dart';
 import '../stickers/sticker_packs.dart';
 import 'group_models.dart';
@@ -136,6 +137,8 @@ class _GroupSearchState extends State<_GroupSearch> {
     return Scaffold(
       appBar: AppBar(
         title: TextField(
+          enableIMEPersonalizedLearning: !KeyboardPrivacyScope.of(context)
+              .enabled,
           key: const ValueKey('group-search-text'),
           autofocus: true,
           decoration: InputDecoration(hintText: strings.messageSearch),
