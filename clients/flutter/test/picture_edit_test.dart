@@ -148,4 +148,58 @@ void main() {
     expect(result!.edit.strokes, hasLength(1));
     expect(result!.edit.crop, const Rect.fromLTRB(0, .25, 1, .75));
   });
+
+  testWidgets('the view-once switch sits in the caption only when asked', (
+    tester,
+  ) async {
+    Future<PictureEditorResult?> open({bool? oneTime}) async {
+      final image = (await tester.runAsync(_picture))!;
+      PictureEditorResult? result;
+      await tester.pumpWidget(
+        MaterialApp(
+          key: UniqueKey(),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Builder(
+            builder: (context) => TextButton(
+              onPressed: () async => result = await Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => PictureEditor(
+                    image: image,
+                    mayKeepOriginal: true,
+                    oneTime: oneTime,
+                  ),
+                ),
+              ),
+              child: const Text('open'),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+      final toggle = find.byKey(const ValueKey('editor-one-time'));
+      if (oneTime == null) {
+        expect(toggle, findsNothing);
+      } else {
+        expect(
+          find.descendant(
+            of: find.byKey(const ValueKey('editor-caption')),
+            matching: toggle,
+          ),
+          findsOneWidget,
+        );
+        await tester.tap(toggle);
+        await tester.pump();
+      }
+      await tester.tap(find.byKey(const ValueKey('editor-done')));
+      await tester.pumpAndSettle();
+      return result;
+    }
+
+    expect((await open())!.oneTime, isFalse);
+    expect((await open(oneTime: false))!.oneTime, isTrue);
+    expect((await open(oneTime: true))!.oneTime, isFalse);
+  });
 }

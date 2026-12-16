@@ -197,23 +197,25 @@ class _ContactChatPageState extends State<ContactChatPage> {
             path: source.path,
             name: source.name,
             size: size,
+            oneTime: oneTime,
           );
           if (choice == null) return;
-          final (:caption, :draft) = choice;
+          final (:caption, :draft, oneTime: videoOnce) = choice;
+          _keepOneTime(videoOnce);
           await (draft == null
               ? widget.hub.sendFile(
                   widget.peer,
                   source.path,
                   source.name,
                   caption: caption,
-                  oneTime: oneTime,
+                  oneTime: videoOnce,
                 )
               : widget.hub.sendDraft(
                   widget.peer,
                   draft,
                   '${path.basenameWithoutExtension(source.name)}.mp4',
                   caption: caption,
-                  oneTime: oneTime,
+                  oneTime: videoOnce,
                 ));
           return;
         }
@@ -336,6 +338,11 @@ class _ContactChatPageState extends State<ContactChatPage> {
         '.gif',
       ].contains(path.extension(name).toLowerCase());
 
+  /// The editor's view-once switch is the attachment sheet's too.
+  void _keepOneTime(bool value) {
+    if (mounted && value != _oneTime) setState(() => _oneTime = value);
+  }
+
   Future<bool> _sendEdited(ChosenFile source, {bool oneTime = false}) async {
     final file = File(source.path);
     if (await file.length() > 40 * 1024 * 1024) return false;
@@ -347,14 +354,16 @@ class _ContactChatPageState extends State<ContactChatPage> {
         data,
         mayKeepOriginal: true,
         action: AppLocalizations.of(context).peerSend,
+        oneTime: oneTime,
         use: (edited) async {
+          _keepOneTime(edited.oneTime);
           if (edited.original) {
             await widget.hub.sendFile(
               widget.peer,
               source.path,
               source.name,
               caption: edited.caption,
-              oneTime: oneTime,
+              oneTime: edited.oneTime,
             );
             return true;
           }
@@ -363,7 +372,7 @@ class _ContactChatPageState extends State<ContactChatPage> {
             await edited.render(edited.high ? 2048 : 1280),
             '${path.basenameWithoutExtension(source.name)}.jpg',
             caption: edited.caption,
-            oneTime: oneTime,
+            oneTime: edited.oneTime,
           );
           return true;
         },

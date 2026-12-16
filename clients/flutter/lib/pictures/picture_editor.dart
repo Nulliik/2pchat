@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 import 'package:material_ui/material_ui.dart';
 
 import '../chat/caption_helper.dart';
+import '../chat/view_once_button.dart';
 import '../l10n/app_localizations.dart';
 import '../keyboard_privacy.dart';
 import 'picture_edit.dart';
@@ -18,6 +19,9 @@ typedef EditedPicture = ({
   bool original,
   bool high,
   String caption,
+
+  /// The receiver may open it only once.
+  bool oneTime,
 });
 
 /// Crops, turns and draws on a picture. [use] gets the result.
@@ -29,6 +33,9 @@ Future<T?> editPicture<T>(
   bool mayKeepOriginal = false,
   String? action,
   CaptionHelper? captionHelper,
+
+  /// Shows the view-once switch in the caption, starting at this value.
+  bool? oneTime,
 }) async {
   final image = await decodePicture(data);
   if (image == null) throw const FormatException('picture');
@@ -45,6 +52,7 @@ Future<T?> editPicture<T>(
           mayKeepOriginal: mayKeepOriginal,
           action: action,
           captionHelper: captionHelper,
+          oneTime: oneTime,
         ),
       ),
     );
@@ -54,6 +62,7 @@ Future<T?> editPicture<T>(
       original: result.original,
       high: result.high,
       caption: result.caption,
+      oneTime: result.oneTime,
     ));
   } finally {
     image.dispose();
@@ -65,6 +74,7 @@ typedef PictureEditorResult = ({
   bool original,
   bool high,
   String caption,
+  bool oneTime,
 });
 
 class PictureEditor extends StatefulWidget {
@@ -75,6 +85,7 @@ class PictureEditor extends StatefulWidget {
     this.mayKeepOriginal = false,
     this.action,
     this.captionHelper,
+    this.oneTime,
   });
 
   /// Disposed with this page.
@@ -83,6 +94,9 @@ class PictureEditor extends StatefulWidget {
   final bool mayKeepOriginal;
   final String? action;
   final CaptionHelper? captionHelper;
+
+  /// Null hides the view-once switch.
+  final bool? oneTime;
 
   @override
   State<PictureEditor> createState() => _PictureEditorState();
@@ -114,6 +128,7 @@ class _PictureEditorState extends State<PictureEditor> {
   final _captionFocus = FocusNode();
   bool _drawing = false;
   bool _high = false;
+  late bool _oneTime = widget.oneTime ?? false;
   Color _color = _colors.first;
   double _width = .012;
   List<Offset>? _line;
@@ -232,6 +247,7 @@ class _PictureEditorState extends State<PictureEditor> {
       original: original,
       high: _high,
       caption: _caption.text.trim(),
+      oneTime: _oneTime,
     ));
   }
 
@@ -254,8 +270,7 @@ class _PictureEditorState extends State<PictureEditor> {
           IconButton(
             key: const ValueKey('editor-turn'),
             tooltip: strings.editorTurn,
-            onPressed: () =>
-                setState(() => _edit = _edit.turned(widget.image)),
+            onPressed: () => setState(() => _edit = _edit.turned(widget.image)),
             icon: const Icon(Icons.rotate_right_rounded),
           ),
           IconButton(
@@ -337,8 +352,9 @@ class _PictureEditorState extends State<PictureEditor> {
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 12),
                 child: TextField(
-                  enableIMEPersonalizedLearning:
-                      !KeyboardPrivacyScope.of(context).enabled,
+                  enableIMEPersonalizedLearning: !KeyboardPrivacyScope.of(
+                    context,
+                  ).enabled,
                   key: const ValueKey('editor-caption'),
                   controller: _caption,
                   focusNode: _captionFocus,
@@ -349,6 +365,14 @@ class _PictureEditorState extends State<PictureEditor> {
                   decoration: InputDecoration(
                     hintText: strings.editorCaption,
                     counterText: '',
+                    suffixIcon: widget.oneTime == null
+                        ? null
+                        : ViewOnceButton(
+                            key: const ValueKey('editor-one-time'),
+                            value: _oneTime,
+                            onChanged: (value) =>
+                                setState(() => _oneTime = value),
+                          ),
                   ),
                 ),
               ),
