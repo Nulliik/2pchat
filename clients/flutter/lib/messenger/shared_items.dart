@@ -57,7 +57,6 @@ class SharedItems extends StatefulWidget {
 class _SharedItemsState extends State<SharedItems>
     with AutomaticKeepAliveClientMixin<SharedItems> {
   final _items = <_Item>[];
-  final _scrollController = ScrollController();
   int? _cursor;
   bool _more = true;
   bool _loading = false;
@@ -69,24 +68,19 @@ class _SharedItemsState extends State<SharedItems>
   @override
   void initState() {
     super.initState();
-    _scrollController.addListener(_onScroll);
     unawaited(_load());
   }
 
-  @override
-  void dispose() {
-    _scrollController
-      ..removeListener(_onScroll)
-      ..dispose();
-    super.dispose();
-  }
-
-  void _onScroll() {
-    if (!_scrollController.hasClients ||
-        _scrollController.position.extentAfter > 500) {
-      return;
+  // The grid scrolls through the enclosing NestedScrollView's inner
+  // controller, so paging listens to notifications instead of owning a
+  // ScrollController (which would detach it from the header).
+  bool _onScroll(ScrollNotification notification) {
+    if (notification.depth == 0 &&
+        notification.metrics.axis == Axis.vertical &&
+        notification.metrics.extentAfter <= 500) {
+      unawaited(_load());
     }
-    unawaited(_load());
+    return false;
   }
 
   Future<void> _load() async {
@@ -166,36 +160,38 @@ class _SharedItemsState extends State<SharedItems>
     final strings = AppLocalizations.of(context);
     if (_items.isEmpty && !_more) return SharedEmptyNote(kind: widget.kind);
     if (widget.kind == SharedKind.media) {
-      return GridView.builder(
-        controller: _scrollController,
-        padding: const EdgeInsets.all(2),
-        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-          crossAxisCount: 4,
-          crossAxisSpacing: 2,
-          mainAxisSpacing: 2,
-        ),
-        itemCount: _items.length + (_more ? 1 : 0),
-        itemBuilder: (context, index) {
-          if (index == _items.length) {
-            return Center(
-              child: _loading
-                  ? const CircularProgressIndicator()
-                  : IconButton(
-                      tooltip: _failed ? strings.retry : strings.loadOlder,
-                      onPressed: _load,
-                      icon: const Icon(Icons.more_horiz_rounded),
-                    ),
+      return NotificationListener<ScrollNotification>(
+        onNotification: _onScroll,
+        child: GridView.builder(
+          padding: const EdgeInsets.all(2),
+          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: 4,
+            crossAxisSpacing: 2,
+            mainAxisSpacing: 2,
+          ),
+          itemCount: _items.length + (_more ? 1 : 0),
+          itemBuilder: (context, index) {
+            if (index == _items.length) {
+              return Center(
+                child: _loading
+                    ? const CircularProgressIndicator()
+                    : IconButton(
+                        tooltip: _failed ? strings.retry : strings.loadOlder,
+                        onPressed: _load,
+                        icon: const Icon(Icons.more_horiz_rounded),
+                      ),
+              );
+            }
+            final item = _items[index];
+            return _MediaTile(
+              key: ValueKey(item.message.sequence),
+              hub: widget.hub,
+              peer: widget.peer,
+              item: item,
+              onTap: () => Navigator.pop(context, item.message),
             );
-          }
-          final item = _items[index];
-          return _MediaTile(
-            key: ValueKey(item.message.sequence),
-            hub: widget.hub,
-            peer: widget.peer,
-            item: item,
-            onTap: () => Navigator.pop(context, item.message),
-          );
-        },
+          },
+        ),
       );
     }
     return ListView.builder(
