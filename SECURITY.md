@@ -23,7 +23,7 @@ Instead, please report security vulnerabilities using one of the following metho
 In-scope security topics:
 - **Cryptographic implementations:** Double Ratchet, X3DH, Noise protocol, Key Exchange, Zeroization of keys in RAM.
 - **Network & Protocol Parsers:** Framing, KCP/UDP deframing, BitTorrent BEP 15 Bencode decoding, STUN/UPnP handling.
-- **Local Storage Security:** SQLCipher AES-256 database protection, Android Keystore integration, EncryptedSharedPreferences.
+- **Local Storage Security:** Flutter client message texts, chat titles, attachment metadata and contacts sealed individually with AES-256-GCM under a non-exportable Android Keystore key (Windows: DPAPI). The SQLite files themselves are not encrypted: message-to-chat links, timestamps and attachment paths remain readable, and delivery state is likewise not sealed. Legacy Kotlin client: SQLCipher and EncryptedSharedPreferences.
 - **Privacy & Anonymity:** Tor v3 onion routing leaks, Yggdrasil mesh privacy, EXIF / metadata sanitization, Logcat data leaks.
 - **Memory Safety & IPC:** JNI bridge memory boundaries, Android exported component isolation.
 
