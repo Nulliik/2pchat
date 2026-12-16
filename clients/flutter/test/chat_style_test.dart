@@ -7,6 +7,39 @@ import 'package:twopchat_preview/chat/message_bubble.dart';
 import 'package:twopchat_preview/theme/twopchat_theme.dart';
 
 void main() {
+  test('light palette keeps text readable on every surface', () {
+    double contrast(Color first, Color second) {
+      final luminances = [first.computeLuminance(), second.computeLuminance()]
+        ..sort();
+      return (luminances.last + 0.05) / (luminances.first + 0.05);
+    }
+
+    for (final accent in TwopchatAccent.values) {
+      final colors = twopchatTheme(
+        Brightness.light,
+        accent: accent,
+      ).colorScheme;
+      for (final surface in [
+        colors.surface,
+        colors.surfaceContainerLow,
+        colors.surfaceContainer,
+        colors.surfaceContainerHigh,
+        colors.surfaceContainerHighest,
+      ]) {
+        expect(
+          contrast(colors.onSurface, surface),
+          greaterThanOrEqualTo(4.5),
+          reason: '${accent.name}: onSurface on $surface',
+        );
+        expect(
+          contrast(colors.onSurfaceVariant, surface),
+          greaterThanOrEqualTo(4.5),
+          reason: '${accent.name}: onSurfaceVariant on $surface',
+        );
+      }
+    }
+  });
+
   test('fixed accents are distinct and AMOLED applies only to dark mode', () {
     final accents = TwopchatAccent.values;
     for (final brightness in Brightness.values) {

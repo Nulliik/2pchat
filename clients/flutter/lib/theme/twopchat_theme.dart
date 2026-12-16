@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
-const _defaultLightBackground = Color(0xfff0f4f8);
+const _defaultLightBackground = Color(0xffeef3f8);
 const _darkBackground = Color(0xff0b0e14);
 const _stealthBlack = Color(0xff090a0c);
 
@@ -22,7 +22,7 @@ enum TwopchatAccent {
       container: Color(0xffb8f0dc),
       onContainer: Color(0xff00382a),
       secondary: Color(0xff0f1d1a),
-      raisedSurface: Color(0xffedf2f7),
+      raisedSurface: Color(0xffe7edf4),
     ),
     dark: (
       primary: Color(0xff4ce0a6),
@@ -38,7 +38,7 @@ enum TwopchatAccent {
       container: Color(0xffcce4ff),
       onContainer: Color(0xff001f4a),
       secondary: Color(0xff002d5a),
-      raisedSurface: Color(0xffe2e8f0),
+      raisedSurface: Color(0xffe7eef6),
     ),
     dark: (
       primary: Color(0xff0a84ff),
@@ -56,7 +56,7 @@ enum TwopchatAccent {
       container: Color(0xfff3e8ff),
       onContainer: Color(0xff3b0764),
       secondary: Color(0xff230d35),
-      raisedSurface: Color(0xfff3f0f9),
+      raisedSurface: Color(0xffece9f3),
     ),
     dark: (
       primary: Color(0xffbf5af2),
@@ -65,7 +65,7 @@ enum TwopchatAccent {
       secondary: Color(0xffcdb8e3),
       raisedSurface: Color(0xff1e1728),
     ),
-    lightBackground: Color(0xfffaf8fd),
+    lightBackground: Color(0xfff4f2f9),
   ),
   amber(
     light: (
@@ -73,7 +73,7 @@ enum TwopchatAccent {
       container: Color(0xfffef3c7),
       onContainer: Color(0xff78350f),
       secondary: Color(0xff331d00),
-      raisedSurface: Color(0xfff5f3ed),
+      raisedSurface: Color(0xffeeece4),
     ),
     dark: (
       primary: Color(0xffff9500),
@@ -82,7 +82,7 @@ enum TwopchatAccent {
       secondary: Color(0xffe0bc95),
       raisedSurface: Color(0xff231c14),
     ),
-    lightBackground: Color(0xfffaf9f5),
+    lightBackground: Color(0xfff5f4ef),
   );
 
   const TwopchatAccent({
@@ -145,13 +145,13 @@ ThemeData twopchatTheme(
         onSurface: dark ? const Color(0xffeaecef) : const Color(0xff0f172a),
         onSurfaceVariant: dark
             ? const Color(0xffa3a9b3)
-            : const Color(0xff526278),
+            : const Color(0xff46566b),
         surfaceContainerLowest: dark ? background : Colors.white,
         surfaceContainerLow: black
             ? _stealthBlack
             : dark
             ? const Color(0xff11151d)
-            : const Color(0xfff8fafc),
+            : Colors.white,
         surfaceContainer: black
             ? accent._amoledContainer
             : dark
@@ -159,10 +159,10 @@ ThemeData twopchatTheme(
             : background,
         surfaceContainerHigh: raisedSurface,
         surfaceContainerHighest: highestSurface,
-        outline: dark ? const Color(0xff79818b) : const Color(0xff738197),
+        outline: dark ? const Color(0xff79818b) : const Color(0xff64748b),
         outlineVariant: dark
             ? const Color(0xff303743)
-            : const Color(0xffdce4ed),
+            : const Color(0xffd8e1eb),
       );
   final base = ThemeData(
     colorScheme: colors,
@@ -195,7 +195,7 @@ ThemeData twopchatTheme(
     ),
     dialogTheme: DialogThemeData(
       insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
-      backgroundColor: colors.surfaceContainerHigh,
+      backgroundColor: dark ? colors.surfaceContainerHigh : colors.surface,
       surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(28),
@@ -211,8 +211,8 @@ ThemeData twopchatTheme(
       actionsPadding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
     ),
     bottomSheetTheme: BottomSheetThemeData(
-      backgroundColor: colors.surfaceContainerHigh,
-      modalBackgroundColor: colors.surfaceContainerHigh,
+      backgroundColor: dark ? colors.surfaceContainerHigh : colors.surface,
+      modalBackgroundColor: dark ? colors.surfaceContainerHigh : colors.surface,
       surfaceTintColor: Colors.transparent,
       showDragHandle: true,
       shape: const RoundedRectangleBorder(
@@ -220,7 +220,7 @@ ThemeData twopchatTheme(
       ),
     ),
     popupMenuTheme: PopupMenuThemeData(
-      color: colors.surfaceContainerHigh,
+      color: dark ? colors.surfaceContainerHigh : colors.surface,
       surfaceTintColor: Colors.transparent,
       elevation: 8,
       shape: RoundedRectangleBorder(
