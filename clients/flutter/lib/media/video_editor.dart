@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:material_ui/material_ui.dart';
 
 import '../chat/caption_helper.dart';
+import '../chat/view_once_button.dart';
 import '../engine/engine_service.dart';
 import '../l10n/app_localizations.dart';
 import '../keyboard_privacy.dart';
@@ -14,7 +15,7 @@ import 'video_page.dart';
 import 'video_transcoder.dart';
 
 /// A video that is ready to be sent: the chosen file, or [draft] of it.
-typedef VideoChoice = ({String caption, int? draft});
+typedef VideoChoice = ({String caption, int? draft, bool oneTime});
 
 /// Cuts, compresses and captions a video before it is sent; null if cancelled.
 Future<VideoChoice?> editVideo(
@@ -24,6 +25,9 @@ Future<VideoChoice?> editVideo(
   required String name,
   required int size,
   CaptionHelper? captionHelper,
+
+  /// Shows the view-once switch in the caption, starting at this value.
+  bool? oneTime,
 }) => Navigator.push<VideoChoice>(
   context,
   MaterialPageRoute(
@@ -34,6 +38,7 @@ Future<VideoChoice?> editVideo(
       size: size,
       transcoder: VideoTranscoder(discard: engine.closeMedia),
       captionHelper: captionHelper,
+      oneTime: oneTime,
     ),
   ),
 );
@@ -46,6 +51,7 @@ class VideoEditor extends StatefulWidget {
     required this.size,
     required this.transcoder,
     this.captionHelper,
+    this.oneTime,
   });
 
   final String path;
@@ -53,6 +59,9 @@ class VideoEditor extends StatefulWidget {
   final int size;
   final VideoTranscoder transcoder;
   final CaptionHelper? captionHelper;
+
+  /// Null hides the view-once switch.
+  final bool? oneTime;
 
   @override
   State<VideoEditor> createState() => _VideoEditorState();
@@ -64,6 +73,7 @@ class _VideoEditorState extends State<VideoEditor> {
 
   final _caption = TextEditingController();
   final _captionFocus = FocusNode();
+  late bool _oneTime = widget.oneTime ?? false;
   final _strip = <ui.Image>[];
   MediaController? _player;
   VideoSource? _source;
@@ -183,7 +193,11 @@ class _VideoEditorState extends State<VideoEditor> {
     final plan = _source?.plan(_quality, _range);
     // A file that cannot be played may still be sent as it is.
     if (plan == null || !plan.encode) {
-      Navigator.pop(context, (caption: _caption.text.trim(), draft: null));
+      Navigator.pop(context, (
+        caption: _caption.text.trim(),
+        draft: null,
+        oneTime: _oneTime,
+      ));
       return;
     }
     setState(() => _failed = false);
@@ -197,7 +211,11 @@ class _VideoEditorState extends State<VideoEditor> {
       );
       if (draft == null) return;
       if (!mounted) return await widget.transcoder.discard(draft);
-      Navigator.pop(context, (caption: _caption.text.trim(), draft: draft));
+      Navigator.pop(context, (
+        caption: _caption.text.trim(),
+        draft: draft,
+        oneTime: _oneTime,
+      ));
     } on MediaFailure {
       if (mounted) setState(() => _failed = true);
     }
@@ -338,6 +356,14 @@ class _VideoEditorState extends State<VideoEditor> {
                 decoration: InputDecoration(
                   hintText: strings.editorCaption,
                   counterText: '',
+                  suffixIcon: widget.oneTime == null
+                      ? null
+                      : ViewOnceButton(
+                          key: const ValueKey('video-one-time'),
+                          value: _oneTime,
+                          onChanged: (value) =>
+                              setState(() => _oneTime = value),
+                        ),
                 ),
               ),
             ),

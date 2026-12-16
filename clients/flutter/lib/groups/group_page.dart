@@ -491,7 +491,7 @@ class _GroupPageState extends State<GroupPage> {
         captionHelper: _mentionsIn,
       );
       if (choice == null) return;
-      final (:caption, :draft) = choice;
+      final (:caption, :draft, oneTime: _) = choice;
       if (draft == null) {
         await _groups.sendFiles(widget.group, whole, caption: caption);
         return;
