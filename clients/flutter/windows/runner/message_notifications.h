@@ -21,6 +21,7 @@ class MessageNotifications {
 
   HWND window_;
   flutter::MethodChannel<flutter::EncodableValue> channel_;
+  flutter::MethodChannel<flutter::EncodableValue> engine_channel_;
   bool icon_added_ = false;
 };
 

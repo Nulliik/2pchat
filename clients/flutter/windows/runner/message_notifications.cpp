@@ -23,7 +23,9 @@ MessageNotifications::MessageNotifications(HWND window,
                                            flutter::BinaryMessenger* messenger)
     : window_(window),
       channel_(messenger, "2pchat/preview_notifications",
-               &flutter::StandardMethodCodec::GetInstance()) {
+               &flutter::StandardMethodCodec::GetInstance()),
+      engine_channel_(messenger, "2pchat/engine",
+                      &flutter::StandardMethodCodec::GetInstance()) {
   channel_.SetMethodCallHandler([this](const auto& call, auto result) {
     const auto& method = call.method_name();
     if (method == "enable") {
@@ -40,10 +42,25 @@ MessageNotifications::MessageNotifications(HWND window,
       result->NotImplemented();
     }
   });
+  engine_channel_.SetMethodCallHandler([this](const auto& call, auto result) {
+    if (call.method_name() != "oneTimeSecure") {
+      result->NotImplemented();
+      return;
+    }
+    const auto* enabled = std::get_if<bool>(call.arguments());
+    if (SetWindowDisplayAffinity(window_, enabled && *enabled
+                                              ? WDA_EXCLUDEFROMCAPTURE
+                                              : WDA_NONE)) {
+      result->Success();
+    } else {
+      result->Error("captureProtection", "Could not set display affinity");
+    }
+  });
 }
 
 MessageNotifications::~MessageNotifications() {
   channel_.SetMethodCallHandler(nullptr);
+  engine_channel_.SetMethodCallHandler(nullptr);
   RemoveIcon();
 }
 

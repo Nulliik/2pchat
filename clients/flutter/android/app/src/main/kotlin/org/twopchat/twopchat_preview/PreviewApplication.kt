@@ -30,6 +30,11 @@ class PreviewApplication : Application() {
         notifications = MessageNotifications(this, messenger)
         MethodChannel(messenger, "2pchat/engine").setMethodCallHandler { call, result ->
             when (call.method) {
+                "oneTimeSecure" -> {
+                    oneTimeSecure = call.arguments as? Boolean == true
+                    notifications.activity?.let(::applySecure)
+                    result.success(null)
+                }
                 "open" -> worker.execute {
                     val reply = runCatching { PreviewIdentity.openEngine(this) }
                     MainThread.post {
@@ -142,11 +147,13 @@ class PreviewApplication : Application() {
     }
 
     private var secure = false
+    private var oneTimeSecure = false
 
     /** Keeps the window out of screenshots and the list of applications while a code is set. */
     internal fun applySecure(activity: android.app.Activity) {
         val flag = android.view.WindowManager.LayoutParams.FLAG_SECURE
-        if (secure) activity.window.addFlags(flag) else activity.window.clearFlags(flag)
+        if (secure || oneTimeSecure) activity.window.addFlags(flag)
+        else activity.window.clearFlags(flag)
     }
 
     companion object {

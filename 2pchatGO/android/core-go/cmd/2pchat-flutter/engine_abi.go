@@ -75,6 +75,7 @@ type engineRequest struct {
 	Config     []byte                    `json:"config"`
 	Handle     int64                     `json:"handle"`
 	Album      engine.Album              `json:"album"`
+	OneTime    bool                      `json:"oneTime"`
 	Width      int                       `json:"width"`
 	Height     int                       `json:"height"`
 	Millis     int                       `json:"millis"`
@@ -298,13 +299,13 @@ func engineDispatch(req engineRequest) engineResponse {
 	case "control":
 		err = e.SendControl(req.Peer, engine.Control{Kind: req.Kind, ID: req.ID, Text: req.Text, Control: req.Control, Version: req.Version, Own: req.Outgoing})
 	case "filePrepare":
-		meta, err := e.PrepareLabeledFile(req.Path, engine.FileLabel{Name: req.Name, Caption: req.Caption, Album: req.Album}, req.ID)
+		meta, err := e.PrepareLabeledFile(req.Path, engine.FileLabel{Name: req.Name, Caption: req.Caption, Album: req.Album, OneTime: req.OneTime}, req.ID)
 		if err != nil {
 			return engineResponse{Error: errorCode(err)}
 		}
 		return engineResponse{Meta: meta}
 	case "filePrepareData":
-		meta, err := e.PrepareLabeledData(req.Data, engine.FileLabel{Name: req.Name, Caption: req.Caption, Emoji: req.Emoji, Album: req.Album}, req.ID)
+		meta, err := e.PrepareLabeledData(req.Data, engine.FileLabel{Name: req.Name, Caption: req.Caption, Emoji: req.Emoji, Album: req.Album, OneTime: req.OneTime}, req.ID)
 		if err != nil {
 			return engineResponse{Error: errorCode(err)}
 		}
@@ -314,7 +315,7 @@ func engineDispatch(req engineRequest) engineResponse {
 		if d == nil {
 			return engineResponse{Error: errorCode(engine.ErrFile)}
 		}
-		meta, err := e.PrepareDraft(d, engine.FileLabel{Name: req.Name, Caption: req.Caption}, req.ID)
+		meta, err := e.PrepareDraft(d, engine.FileLabel{Name: req.Name, Caption: req.Caption, OneTime: req.OneTime}, req.ID)
 		if err != nil {
 			return engineResponse{Error: errorCode(err)}
 		}
@@ -336,6 +337,12 @@ func engineDispatch(req engineRequest) engineResponse {
 		err = e.SendWallpaper(req.Peer, req.Meta, req.Dim, req.Blur)
 	case "mediaOpen":
 		m, err := e.OpenMedia(engine.StoredFile{Peer: req.Peer, Outgoing: req.Outgoing, Meta: req.Meta})
+		if err != nil {
+			return engineResponse{Error: errorCode(err)}
+		}
+		return engineResponse{Handle: keepMedia(m), Size: m.Size()}
+	case "mediaOpenOneTime":
+		m, err := e.OpenOneTimeMedia(engine.StoredFile{Peer: req.Peer, Outgoing: req.Outgoing, Meta: req.Meta})
 		if err != nil {
 			return engineResponse{Error: errorCode(err)}
 		}
@@ -404,6 +411,12 @@ func engineDispatch(req engineRequest) engineResponse {
 		err = e.ExportFile(engine.StoredFile{Peer: req.Peer, Outgoing: req.Outgoing, Meta: req.Meta}, req.Path)
 	case "fileRead":
 		data, err := e.ReadFile(engine.StoredFile{Peer: req.Peer, Outgoing: req.Outgoing, Meta: req.Meta})
+		if err != nil {
+			return engineResponse{Error: errorCode(err)}
+		}
+		return engineResponse{Data: data}
+	case "fileReadOneTime":
+		data, err := e.ReadOneTimeFile(engine.StoredFile{Peer: req.Peer, Outgoing: req.Outgoing, Meta: req.Meta})
 		if err != nil {
 			return engineResponse{Error: errorCode(err)}
 		}

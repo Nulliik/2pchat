@@ -70,9 +70,7 @@ class _ReactionPickerState extends State<ReactionPicker> {
               if (!messageReactions.contains(emoji) && !_more) _emoji(emoji),
             IconButton(
               key: const ValueKey('reaction-more'),
-              tooltip: _more
-                  ? strings.collapsedHint
-                  : strings.expandedHint,
+              tooltip: _more ? strings.collapsedHint : strings.expandedHint,
               onPressed: () => setState(() => _more = !_more),
               icon: Icon(
                 _more ? Icons.expand_less_rounded : Icons.add_reaction_outlined,
@@ -113,7 +111,9 @@ String messagePreview(AppLocalizations strings, PeerMessage message) {
   final file = message.file;
   if (file == null) return message.text;
   if (isSticker(file.name, file.size)) {
-    return file.label.isEmpty ? strings.sticker : '${file.label} ${strings.sticker}';
+    return file.label.isEmpty
+        ? strings.sticker
+        : '${file.label} ${strings.sticker}';
   }
   if (isStickerPack(file.name)) return strings.stickerPack;
   if (isVoice(file.name, file.size)) return '🎤 ${strings.voice}';
@@ -167,8 +167,13 @@ Future<MessageChoice?> showMessageActions(
                     Navigator.pop(context, (action: null, emoji: emoji)),
               ),
             ),
-            item(MessageAction.reply, Icons.reply_rounded, strings.messageReply),
+            item(
+              MessageAction.reply,
+              Icons.reply_rounded,
+              strings.messageReply,
+            ),
             if (mayForward &&
+                message.file?.oneTime != true &&
                 (message.file == null ||
                     message.file?.state == FileState.ready))
               item(
@@ -176,7 +181,8 @@ Future<MessageChoice?> showMessageActions(
                 Icons.forward_rounded,
                 strings.messageForward,
               ),
-            if (message.file?.state == FileState.ready)
+            if (message.file?.state == FileState.ready &&
+                message.file?.oneTime != true)
               item(
                 MessageAction.save,
                 Icons.download_rounded,
@@ -184,18 +190,21 @@ Future<MessageChoice?> showMessageActions(
               ),
             if (message.file case final file?
                 when file.state == FileState.ready &&
+                    !file.oneTime &&
                     file.name.toLowerCase().endsWith('.gif'))
               item(
                 MessageAction.saveGif,
                 Icons.gif_box_outlined,
                 strings.gifSave,
               ),
-            item(MessageAction.pin, Icons.push_pin_outlined, strings.messagePin),
+            item(
+              MessageAction.pin,
+              Icons.push_pin_outlined,
+              strings.messagePin,
+            ),
             if (message.file == null || message.file!.label.isNotEmpty)
               item(MessageAction.copy, Icons.copy_rounded, strings.messageCopy),
-            if (message.outgoing &&
-                message.delivered &&
-                message.file == null)
+            if (message.outgoing && message.delivered && message.file == null)
               item(MessageAction.edit, Icons.edit_rounded, strings.messageEdit),
             item(
               MessageAction.delete,

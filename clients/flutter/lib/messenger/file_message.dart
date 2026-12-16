@@ -20,6 +20,7 @@ class FileMessage extends StatelessWidget {
     this.picture,
     this.preview,
     this.onInstall,
+    this.onOpenOneTime,
     this.media,
     this.compact = false,
   });
@@ -41,6 +42,9 @@ class FileMessage extends StatelessWidget {
   /// Adds the sticker pack in the file.
   final VoidCallback? onInstall;
 
+  /// Opens a sealed photo or video after consuming it.
+  final VoidCallback? onOpenOneTime;
+
   /// Loads the picture to show, for files that may be one.
   final Future<Uint8List?> Function()? picture;
 
@@ -57,12 +61,15 @@ class FileMessage extends StatelessWidget {
         file.state == FileState.waiting && progress != null;
     final status = switch (file.state) {
       FileState.waiting =>
-        progress == null ? strings.attachmentAwaiting : strings.attachmentSending,
+        progress == null
+            ? strings.attachmentAwaiting
+            : strings.attachmentSending,
       FileState.offered => strings.attachmentIncoming,
       FileState.receiving => strings.attachmentReceiving,
       FileState.ready => null,
       FileState.ended => strings.attachmentEnded,
       FileState.removed => strings.attachmentRemoved,
+      FileState.viewed => strings.attachmentViewed,
     };
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -73,10 +80,10 @@ class FileMessage extends StatelessWidget {
             padding: EdgeInsets.only(bottom: compact ? 0 : 8),
             child: media,
           ),
-        if (picture case final load?)
-          _Picture(key: ValueKey(file.meta), id: file.meta, load: load),
+        if (!file.oneTime && onOpenOneTime == null && picture != null)
+          _Picture(key: ValueKey(file.meta), id: file.meta, load: picture!),
         if (preview case final load?
-            when file.state == FileState.offered || running)
+            when !file.oneTime && (file.state == FileState.offered || running))
           _Preview(
             key: ValueKey('preview ${file.meta}'),
             load: load,
@@ -86,32 +93,44 @@ class FileMessage extends StatelessWidget {
             onAccept: online ? onAccept : null,
           ),
         if (!compact)
-        Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(Icons.insert_drive_file_outlined),
-            const SizedBox(width: 8),
-            Flexible(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    onInstall == null ? file.name : strings.stickerPack,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  Text(
-                    [?status, fileSizeText(file.size)].join(' · '),
-                    style: theme.textTheme.bodySmall,
-                  ),
-                ],
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.insert_drive_file_outlined),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      onInstall == null ? file.name : strings.stickerPack,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    Text(
+                      [?status, fileSizeText(file.size)].join(' · '),
+                      style: theme.textTheme.bodySmall,
+                    ),
+                  ],
+                ),
               ),
-            ),
-          ],
-        ),
+            ],
+          ),
         if (file.label.isNotEmpty) ...[
           const SizedBox(height: 6),
           Text(file.label, style: theme.textTheme.bodyLarge),
+        ],
+        if (file.oneTime && !outgoing) ...[
+          const SizedBox(height: 8),
+          if (file.state == FileState.ready && onOpenOneTime != null)
+            FilledButton.tonalIcon(
+              key: const ValueKey('one-time-open'),
+              onPressed: onOpenOneTime,
+              icon: const Icon(Icons.visibility_outlined),
+              label: Text(strings.attachmentViewOnce),
+            )
+          else if (file.state == FileState.viewed)
+            Text(strings.attachmentViewed),
         ],
         if (running && preview == null) ...[
           const SizedBox(height: 6),
@@ -131,21 +150,21 @@ class FileMessage extends StatelessWidget {
                 onPressed: onInstall,
                 child: Text(strings.stickerPackAdd),
               ),
-            if (file.state == FileState.ready && !compact)
+            if (file.state == FileState.ready && !compact && !file.oneTime)
               TextButton(
                 onPressed: onSave,
                 child: Text(strings.attachmentSave),
               ),
             if (file.state != FileState.ready &&
                 file.state != FileState.ended &&
-                file.state != FileState.removed)
+                file.state != FileState.removed &&
+                file.state != FileState.viewed)
               TextButton(onPressed: onCancel, child: Text(strings.cancel)),
           ],
         ),
       ],
     );
   }
-
 }
 
 /// `1.5 MiB`.

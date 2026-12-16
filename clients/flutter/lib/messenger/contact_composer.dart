@@ -26,6 +26,8 @@ class ContactComposer extends StatefulWidget {
     this.onVideo,
     this.onFile,
     this.onPoll,
+    this.oneTime = false,
+    this.onOneTimeChanged,
   });
 
   final TextEditingController draft;
@@ -48,6 +50,8 @@ class ContactComposer extends StatefulWidget {
 
   /// Shown in groups.
   final VoidCallback? onPoll;
+  final bool oneTime;
+  final ValueChanged<bool>? onOneTimeChanged;
 
   @override
   State<ContactComposer> createState() => _ContactComposerState();
@@ -118,16 +122,35 @@ class _ContactComposerState extends State<ContactComposer> {
               ? Padding(
                   key: const ValueKey('attachment-panel'),
                   padding: const EdgeInsets.fromLTRB(8, 4, 8, 2),
-                  child: AttachmentPanel(
-                    actions: [
-                      for (final (icon, label, onTap) in actions)
-                        (
-                          icon: icon,
-                          label: label,
-                          onTap: onTap == null || widget.busy
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (widget.onOneTimeChanged != null)
+                        SwitchListTile(
+                          key: const ValueKey('attachment-one-time'),
+                          dense: true,
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                          ),
+                          secondary: const Icon(Icons.timer_outlined),
+                          title: Text(strings.attachmentViewOnce),
+                          value: widget.oneTime,
+                          onChanged: widget.busy
                               ? null
-                              : () => _chooseAttachment(onTap),
+                              : widget.onOneTimeChanged,
                         ),
+                      AttachmentPanel(
+                        actions: [
+                          for (final (icon, label, onTap) in actions)
+                            (
+                              icon: icon,
+                              label: label,
+                              onTap: onTap == null || widget.busy
+                                  ? null
+                                  : () => _chooseAttachment(onTap),
+                            ),
+                        ],
+                      ),
                     ],
                   ),
                 )

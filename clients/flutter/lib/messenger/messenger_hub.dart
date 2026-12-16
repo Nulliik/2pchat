@@ -132,6 +132,30 @@ class MessengerHub extends ChangeNotifier {
 
   String get fingerprint => engine.fingerprint;
   int? get directPort => _directPort;
+  String verificationCode(String peer) =>
+      fingerprintVerificationCode(fingerprint, peer);
+
+  static String fingerprintVerificationCode(String first, String second) {
+    final keys = [first, second]..sort();
+    final hex = sha256.convert(utf8.encode(keys.join(':'))).toString();
+    return [for (var i = 0; i < 24; i += 4) hex.substring(i, i + 4)]
+        .join(' ')
+        .toUpperCase();
+  }
+
+  Future<void> setOneTimeScreenSecure(bool enabled) async {
+    if (Platform.isAndroid || Platform.isWindows) {
+      await _android.invokeMethod<void>('oneTimeSecure', enabled);
+    }
+  }
+
+  Future<void> _purgeViewedFiles() async {
+    for (final (:peer, :message) in await store.viewedFiles()) {
+      final file = message.file;
+      if (file == null) continue;
+      await finishOneTimeMedia(peer, message);
+    }
+  }
 
   static Future<MessengerHub> open(PreviewProfile profile) async {
     final directory = await profile.directory();
@@ -162,6 +186,7 @@ class MessengerHub extends ChangeNotifier {
     });
     await reloadContacts();
     await _choices.load();
+    await _purgeViewedFiles();
     await wallpapers.load([for (final r in _records) r.fingerprint]);
     wallpapers
       ..onShared = _wallpaperNotice
@@ -810,6 +835,7 @@ class MessengerHub extends ChangeNotifier {
   Future<void> forward(String from, PeerMessage message, String to) async {
     if (!mayForward(from)) return;
     final file = message.file;
+    if (file?.oneTime == true) return;
     if (GroupFileRef.groupOf(to) case final group?) {
       if (file == null) return groups.sendText(group, message.text);
       return groups.sendFiles(group, [
@@ -924,12 +950,16 @@ class MessengerHub extends ChangeNotifier {
   ) => _enqueueFile(peer, (id) => stickers.prepare(pack, sticker, peer, id));
 
   /// Sends a saved GIF, as a new file.
-  Future<void> sendGif(String peer, SavedGif gif) async {
+  Future<void> sendGif(
+    String peer,
+    SavedGif gif, {
+    bool oneTime = false,
+  }) async {
     final data = await gifs.picture(gif);
     if (data == null) throw const PeerFailure('attachmentError');
     await _enqueueFile(
       peer,
-      (id) => engine.prepareData(data, 'animation.gif', id),
+      (id) => engine.prepareData(data, 'animation.gif', id, oneTime: oneTime),
     );
   }
 
@@ -942,11 +972,18 @@ class MessengerHub extends ChangeNotifier {
     Uint8List png,
     String name, {
     String caption = '',
+    bool oneTime = false,
   }) async {
     final photo = await engine.encodePicture(png, PictureFormat.photo);
     await _enqueueFile(
       peer,
-      (id) => engine.prepareData(photo, name, id, caption: caption),
+      (id) => engine.prepareData(
+        photo,
+        name,
+        id,
+        caption: caption,
+        oneTime: oneTime,
+      ),
     );
   }
 
@@ -1010,7 +1047,11 @@ class MessengerHub extends ChangeNotifier {
   bool isVerified(String peer) => _choices.verified.contains(peer);
 
   Future<void> setVerified(String peer, bool verified) async {
-    verified ? _choices.verified.add(peer) : _choices.verified.remove(peer);
+    if (verified) {
+      _choices.verified.add(peer);
+    } else {
+      _choices.verified.remove(peer);
+    }
     notifyListeners();
     await _choices.save();
   }
@@ -1080,7 +1121,11 @@ class MessengerHub extends ChangeNotifier {
   /// A small picture of a complete file message, or null.
   Future<Uint8List?> picture(String peer, PeerMessage message) async {
     final file = message.file;
-    if (file == null || !isPicture(file)) return null;
+    if (file == null ||
+        !isPicture(file) ||
+        (file.oneTime && !message.outgoing)) {
+      return null;
+    }
     try {
       final bytes = await engine.readFile(
         peer,
@@ -1099,6 +1144,8 @@ class MessengerHub extends ChangeNotifier {
   /// try; the decoder decides what it is.
   static bool isPicture(PeerFile file) =>
       file.size <= 8 * 1024 * 1024 &&
+      !file.oneTime &&
+      file.state != FileState.viewed &&
       file.state != FileState.offered &&
       file.state != FileState.receiving &&
       file.state != FileState.ended &&
@@ -1144,7 +1191,10 @@ class MessengerHub extends ChangeNotifier {
   }) async {
     final pending = switch (file.state) {
       FileState.waiting || FileState.offered || FileState.receiving => true,
-      FileState.ready || FileState.ended || FileState.removed => false,
+      FileState.ready ||
+      FileState.ended ||
+      FileState.removed ||
+      FileState.viewed => false,
     };
     try {
       await (pending
@@ -1175,9 +1225,16 @@ class MessengerHub extends ChangeNotifier {
     String source,
     String name, {
     String caption = '',
+    bool oneTime = false,
   }) => _enqueueFile(
     peer,
-    (id) => engine.prepareFile(source, name, id, caption: caption),
+    (id) => engine.prepareFile(
+      source,
+      name,
+      id,
+      caption: caption,
+      oneTime: oneTime,
+    ),
   );
 
   /// Sends a file made in the engine's memory, and lets go of it.
@@ -1186,11 +1243,18 @@ class MessengerHub extends ChangeNotifier {
     int draft,
     String name, {
     String caption = '',
+    bool oneTime = false,
   }) async {
     try {
       await _enqueueFile(
         peer,
-        (id) => engine.prepareDraft(draft, name, id, caption: caption),
+        (id) => engine.prepareDraft(
+          draft,
+          name,
+          id,
+          caption: caption,
+          oneTime: oneTime,
+        ),
       );
     } finally {
       await engine.closeMedia(draft);
@@ -1198,7 +1262,11 @@ class MessengerHub extends ChangeNotifier {
   }
 
   /// Sends files that belong together.
-  Future<void> sendAlbum(String peer, AlbumDraft draft) async {
+  Future<void> sendAlbum(
+    String peer,
+    AlbumDraft draft, {
+    bool oneTime = false,
+  }) async {
     final album = PeerMessageStore.newId();
     final count = draft.items.length;
     for (final (index, item) in draft.items.indexed) {
@@ -1216,6 +1284,7 @@ class MessengerHub extends ChangeNotifier {
             id,
             caption: caption,
             album: place,
+            oneTime: oneTime,
           ),
           id: id,
         );
@@ -1230,6 +1299,7 @@ class MessengerHub extends ChangeNotifier {
           id,
           caption: caption,
           album: place,
+          oneTime: oneTime,
         ),
         id: id,
       );
@@ -1244,7 +1314,9 @@ class MessengerHub extends ChangeNotifier {
     id ??= PeerMessageStore.newId();
     final meta = await prepare(id);
     // Before the file is queued: the offer carries it.
-    await previews.make(peer, meta);
+    if (!((jsonDecode(meta) as Map)['view_once'] == true)) {
+      await previews.make(peer, meta);
+    }
     try {
       await store.enqueueFile(peer, id, meta);
     } catch (_) {
@@ -1298,12 +1370,83 @@ class MessengerHub extends ChangeNotifier {
     String peer,
     PeerMessage message,
     String destination,
-  ) => engine.exportFile(
-    peer,
-    message.file!.meta,
-    destination,
-    outgoing: message.outgoing,
-  );
+  ) {
+    if (message.file?.oneTime == true) {
+      throw const PeerFailure('oneTime');
+    }
+    return engine.exportFile(
+      peer,
+      message.file!.meta,
+      destination,
+      outgoing: message.outgoing,
+    );
+  }
+
+  /// Opens an incoming one-time image or video after consuming it in history.
+  Future<int?> consumeOneTimeMedia(String peer, PeerMessage message) async {
+    final file = message.file;
+    if (file == null ||
+        !file.oneTime ||
+        message.outgoing ||
+        file.state != FileState.ready ||
+        !await store.consumeOneTime(peer, message.id)) {
+      return null;
+    }
+    await _changed(peer);
+    try {
+      final handle = await engine.openOneTimeMedia(peer, file.meta);
+      await _changed(peer);
+      return handle;
+    } catch (_) {
+      await engine.deleteFile(peer, file.meta, outgoing: false);
+      rethrow;
+    }
+  }
+
+  Future<void> finishOneTimeMedia(String peer, PeerMessage message) async {
+    final file = message.file;
+    if (file == null ||
+        !await store.isOneTime(peer, message.id) ||
+        !await store.isViewed(peer, message.id)) {
+      return;
+    }
+    try {
+      await engine.deleteFile(peer, file.meta, outgoing: false);
+    } on EngineFailure {
+      // The viewed state remains a tombstone; retry cleanup on the next open.
+    }
+    await _changed(peer);
+  }
+
+  Future<Uint8List> readOneTimePicture(String peer, PeerMessage message) async {
+    final file = message.file;
+    if (file == null || file.size > 8 * 1024 * 1024) {
+      throw const PeerFailure('media');
+    }
+    if (message.outgoing ||
+        !await store.isOneTime(peer, message.id) ||
+        !await store.isViewed(peer, message.id)) {
+      throw const PeerFailure('media');
+    }
+    final data = await engine.readOneTimeFile(peer, file.meta);
+    if (data.length != file.size) throw const PeerFailure('media');
+    return data;
+  }
+
+  Future<bool> identityHistoryWarning(String peer) async {
+    final records = await _contacts.records();
+    final current = records
+        .where((record) => record.fingerprint == peer)
+        .firstOrNull;
+    if (current == null || current.endpoints.isEmpty) return false;
+    final endpoints = current.endpoints.toSet();
+    final changed = records.any(
+      (record) =>
+          record.fingerprint != peer &&
+          record.endpoints.any(endpoints.contains),
+    );
+    return changed;
+  }
 
   /// Transferred share of a running file, or null.
   double? fileProgress(String peer, String id) => _progress[(peer, id)];
@@ -1671,7 +1814,7 @@ class MessengerHub extends ChangeNotifier {
                 engine.acceptFile(peer, event.meta).catchError((Object _) {}),
               );
             }
-          case FileState.ready || FileState.removed:
+          case FileState.ready || FileState.removed || FileState.viewed:
             // Received once; removed here later to free space.
             unawaited(engine.sendReceipt(peer, id).catchError((Object _) {}));
           case null || FileState.ended:

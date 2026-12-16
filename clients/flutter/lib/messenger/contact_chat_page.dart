@@ -83,6 +83,7 @@ class _ContactChatPageState extends State<ContactChatPage> {
   PeerMessage? _editing;
   PeerMessage? _pinned;
   bool _fileBusy = false;
+  bool _oneTime = false;
   int _reloads = 0;
   Timer? _typingIdle;
   bool _typing = false;
@@ -182,6 +183,7 @@ class _ContactChatPageState extends State<ContactChatPage> {
   }
 
   Future<void> _attach({String mimeType = '*/*'}) async {
+    final oneTime = _oneTime;
     final sources = await chooseFiles(mimeType: mimeType);
     try {
       if (sources.length == 1) {
@@ -204,26 +206,44 @@ class _ContactChatPageState extends State<ContactChatPage> {
                   source.path,
                   source.name,
                   caption: caption,
+                  oneTime: oneTime,
                 )
               : widget.hub.sendDraft(
                   widget.peer,
                   draft,
                   '${path.basenameWithoutExtension(source.name)}.mp4',
                   caption: caption,
+                  oneTime: oneTime,
                 ));
           return;
         }
-        if (!_editable(source.name) || !await _sendEdited(source)) {
+        if (oneTime && !_oneTimeMedia(source.name)) {
           await widget.hub.sendFile(widget.peer, source.path, source.name);
+          return;
+        }
+        if (!_editable(source.name) ||
+            !await _sendEdited(source, oneTime: oneTime)) {
+          await widget.hub.sendFile(
+            widget.peer,
+            source.path,
+            source.name,
+            oneTime: oneTime && _oneTimeMedia(source.name),
+          );
         }
         return;
       }
       // Pictures and videos go together, other files one by one.
       final album = [
         for (final source in sources)
-          if (_editable(source.name) || isVideoName(source.name)) source,
+          if (_editable(source.name) ||
+              isVideoName(source.name) ||
+              source.name.toLowerCase().endsWith('.gif'))
+            source,
       ];
-      if (album.length > 1) {
+      final sendAlbum =
+          album.length > 1 &&
+          (!oneTime || album.every((source) => _oneTimeMedia(source.name)));
+      if (sendAlbum) {
         if (!mounted) return;
         final draft = await Navigator.push<AlbumDraft>(
           context,
@@ -233,11 +253,20 @@ class _ContactChatPageState extends State<ContactChatPage> {
           ),
         );
         if (draft == null) return;
-        await widget.hub.sendAlbum(widget.peer, draft);
+        await widget.hub.sendAlbum(widget.peer, draft, oneTime: oneTime);
       }
       for (final source in sources) {
-        if (album.length > 1 && album.contains(source)) continue;
-        await widget.hub.sendFile(widget.peer, source.path, source.name);
+        if (sendAlbum && album.contains(source)) continue;
+        if (oneTime && !_oneTimeMedia(source.name)) {
+          await widget.hub.sendFile(widget.peer, source.path, source.name);
+          continue;
+        }
+        await widget.hub.sendFile(
+          widget.peer,
+          source.path,
+          source.name,
+          oneTime: oneTime && _oneTimeMedia(source.name),
+        );
       }
     } finally {
       for (final source in sources) {
@@ -263,8 +292,24 @@ class _ContactChatPageState extends State<ContactChatPage> {
         // As it is now.
         final current = _messages.where((m) => m.sequence == part.sequence);
         if (current.isEmpty) return const SizedBox.shrink();
+        final file = current.first.file;
+        final oneTime = file?.oneTime == true && !current.first.outgoing;
         return AlertDialog(
-          content: _body(current.first, widget.hub.thread(widget.peer)),
+          content: oneTime
+              ? FileMessage(
+                  file: file!,
+                  outgoing: false,
+                  online: false,
+                  progress: null,
+                  onAccept: () {},
+                  onCancel: () {},
+                  onSave: () {},
+                  onOpenOneTime: () {
+                    Navigator.pop(context);
+                    unawaited(_openOneTime(current.first));
+                  },
+                )
+              : _body(current.first, widget.hub.thread(widget.peer)),
         );
       },
     ),
@@ -280,7 +325,18 @@ class _ContactChatPageState extends State<ContactChatPage> {
   ].contains(path.extension(name).toLowerCase());
 
   /// Edits and sends a picture; false to send the file as it is.
-  Future<bool> _sendEdited(ChosenFile source) async {
+  static bool _oneTimeMedia(String name) =>
+      isVideoName(name) ||
+      const [
+        '.jpg',
+        '.jpeg',
+        '.png',
+        '.webp',
+        '.bmp',
+        '.gif',
+      ].contains(path.extension(name).toLowerCase());
+
+  Future<bool> _sendEdited(ChosenFile source, {bool oneTime = false}) async {
     final file = File(source.path);
     if (await file.length() > 40 * 1024 * 1024) return false;
     final data = await file.readAsBytes();
@@ -298,6 +354,7 @@ class _ContactChatPageState extends State<ContactChatPage> {
               source.path,
               source.name,
               caption: edited.caption,
+              oneTime: oneTime,
             );
             return true;
           }
@@ -306,6 +363,7 @@ class _ContactChatPageState extends State<ContactChatPage> {
             await edited.render(edited.high ? 2048 : 1280),
             '${path.basenameWithoutExtension(source.name)}.jpg',
             caption: edited.caption,
+            oneTime: oneTime,
           );
           return true;
         },
@@ -326,7 +384,7 @@ class _ContactChatPageState extends State<ContactChatPage> {
   Future<void> _gif() async {
     final gif = await chooseSavedGif(context, widget.hub.gifs);
     if (gif == null || !mounted) return;
-    await widget.hub.sendGif(widget.peer, gif);
+    await widget.hub.sendGif(widget.peer, gif, oneTime: _oneTime);
   }
 
   Future<void> _sendSticker(StickerChoice choice) async {
@@ -371,13 +429,22 @@ class _ContactChatPageState extends State<ContactChatPage> {
 
   Future<void> _openVideo(PeerMessage message) async {
     final file = message.file!;
+    final oneTime = file.oneTime && !message.outgoing;
     int? handle;
+    var secureEnabled = false;
     try {
-      handle = await widget.hub.engine.openMedia(
-        widget.peer,
-        file.meta,
-        outgoing: message.outgoing,
-      );
+      if (oneTime) {
+        await widget.hub.setOneTimeScreenSecure(true);
+        secureEnabled = true;
+      }
+      handle = oneTime
+          ? await widget.hub.consumeOneTimeMedia(widget.peer, message)
+          : await widget.hub.engine.openMedia(
+              widget.peer,
+              file.meta,
+              outgoing: message.outgoing,
+            );
+      if (handle == null) return;
       if (!mounted) return;
       final opened = handle;
       await Navigator.push<void>(
@@ -387,7 +454,7 @@ class _ContactChatPageState extends State<ContactChatPage> {
           builder: (_) => VideoPage(
             title: file.name,
             open: () => MediaController.open(handle: opened, video: true),
-            onSave: file.state == FileState.ready
+            onSave: file.state == FileState.ready && !file.oneTime
                 ? () => unawaited(_file(() => _save(message)))
                 : null,
           ),
@@ -397,12 +464,86 @@ class _ContactChatPageState extends State<ContactChatPage> {
       if (mounted) _notice(AppLocalizations.of(context).mediaError);
     } finally {
       if (handle != null) await widget.hub.engine.closeMedia(handle);
+      if (oneTime && handle != null) {
+        await widget.hub.finishOneTimeMedia(widget.peer, message);
+      }
+      if (secureEnabled) {
+        await widget.hub
+            .setOneTimeScreenSecure(false)
+            .catchError((Object _) {});
+      }
+    }
+  }
+
+  Future<void> _openOneTime(PeerMessage message) async {
+    final file = message.file!;
+    if (isVideoName(file.name)) {
+      await _openVideo(message);
+      return;
+    }
+    final strings = AppLocalizations.of(context);
+    int? handle;
+    var secureEnabled = false;
+    try {
+      await widget.hub.setOneTimeScreenSecure(true);
+      secureEnabled = true;
+      handle = await widget.hub.consumeOneTimeMedia(widget.peer, message);
+      if (handle == null) return;
+      try {
+        final bytes = await widget.hub.readOneTimePicture(widget.peer, message);
+        if (!mounted) return;
+        await showDialog<void>(
+          context: context,
+          builder: (context) => Dialog.fullscreen(
+            child: Stack(
+              children: [
+                Positioned.fill(
+                  child: InteractiveViewer(
+                    maxScale: 6,
+                    child: Center(
+                      child: Image.memory(
+                        bytes,
+                        fit: BoxFit.contain,
+                        cacheWidth: 2048,
+                      ),
+                    ),
+                  ),
+                ),
+                SafeArea(
+                  child: IconButton(
+                    tooltip: MaterialLocalizations.of(context)
+                        .closeButtonTooltip,
+                    onPressed: () => Navigator.pop(context),
+                    icon: const Icon(Icons.close_rounded),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      } finally {
+        await widget.hub.engine.closeMedia(handle);
+      }
+    } catch (_) {
+      if (mounted) _notice(strings.mediaError);
+    } finally {
+      if (handle != null) {
+        await widget.hub.finishOneTimeMedia(widget.peer, message);
+      }
+      if (secureEnabled) {
+        await widget.hub
+            .setOneTimeScreenSecure(false)
+            .catchError((Object _) {});
+      }
     }
   }
 
   /// A player for a sound or a video that is complete on this device.
   Widget? _media(PeerMessage message) {
     final file = message.file!;
+    if (file.oneTime && !message.outgoing && file.state == FileState.viewed) {
+      return null;
+    }
     final complete =
         file.state == FileState.ready ||
         message.outgoing && file.state == FileState.waiting;
@@ -419,6 +560,14 @@ class _ContactChatPageState extends State<ContactChatPage> {
       );
     }
     if (isVideoName(file.name)) {
+      if (file.oneTime && !message.outgoing) {
+        return VideoTile(
+          key: ValueKey(file.meta),
+          unasked: false,
+          poster: () async => null,
+          onOpen: () => _openOneTime(message),
+        );
+      }
       return VideoTile(
         key: ValueKey(file.meta),
         unasked: decodesUnasked(outgoing: message.outgoing),
@@ -464,7 +613,8 @@ class _ContactChatPageState extends State<ContactChatPage> {
     final choice = await showMessageActions(
       context,
       message,
-      mayForward: widget.hub.mayForward(widget.peer),
+      mayForward:
+          widget.hub.mayForward(widget.peer) && message.file?.oneTime != true,
     );
     if (choice == null || !mounted) return;
     try {
@@ -477,17 +627,21 @@ class _ContactChatPageState extends State<ContactChatPage> {
         case MessageAction.reply:
           _startReply(message);
         case MessageAction.save:
-          await _file(() => _save(message));
+          if (message.file?.oneTime != true) {
+            await _file(() => _save(message));
+          }
         case MessageAction.saveGif:
-          await saveGif(
-            context,
-            widget.hub.gifs,
-            () => widget.hub.engine.readFile(
-              widget.peer,
-              message.file!.meta,
-              outgoing: message.outgoing,
-            ),
-          );
+          if (message.file?.oneTime != true) {
+            await saveGif(
+              context,
+              widget.hub.gifs,
+              () => widget.hub.engine.readFile(
+                widget.peer,
+                message.file!.meta,
+                outgoing: message.outgoing,
+              ),
+            );
+          }
         case MessageAction.copy:
           await Clipboard.setData(ClipboardData(text: message.text));
           Haptics.select();
@@ -773,14 +927,16 @@ class _ContactChatPageState extends State<ContactChatPage> {
     final file = message.file;
     if (file == null) return null;
     final media = _media(message);
+    final showPicture =
+        MessengerHub.isPicture(file) && !(file.oneTime && !message.outgoing);
     final body = FileMessage(
       file: file,
       media: media,
       compact: media != null && isAudioName(file.name),
-      picture: MessengerHub.isPicture(file)
+      picture: showPicture
           ? () => widget.hub.picture(widget.peer, message)
           : null,
-      preview: message.outgoing
+      preview: message.outgoing || file.oneTime
           ? null
           : () =>
                 widget.hub.previews.of(widget.peer, file.meta, outgoing: false),
@@ -788,6 +944,9 @@ class _ContactChatPageState extends State<ContactChatPage> {
       online: thread?.presence == PeerPresence.online,
       progress: widget.hub.fileProgress(widget.peer, message.id),
       onInstall: isStickerPack(file.name) ? () => _install(message) : null,
+      onOpenOneTime: file.oneTime && !message.outgoing
+          ? () => _openOneTime(message)
+          : null,
       onAccept: () => _file(() => widget.hub.acceptFile(widget.peer, message)),
       onCancel: () => _file(() => widget.hub.cancelFile(widget.peer, message)),
       onSave: () => _file(() => _save(message)),
@@ -1058,6 +1217,10 @@ class _ContactChatPageState extends State<ContactChatPage> {
                                     ),
                               onFile: _fileBusy ? null : () => _file(_attach),
                               onGif: _fileBusy ? null : () => _file(_gif),
+                              oneTime: _oneTime,
+                              onOneTimeChanged: (value) => setState(() {
+                                _oneTime = value;
+                              }),
                             ),
                           ],
                         ),

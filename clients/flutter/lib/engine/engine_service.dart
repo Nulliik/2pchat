@@ -416,7 +416,10 @@ class EngineService extends ChangeNotifier {
   ) => _fileCall(command, args);
 
   Future<int> startRoute(PeerRoute route, {String proxy = ''}) async =>
-      ((await _call('startRoute', {'route': route.name, 'proxy': proxy}))['port']
+      ((await _call('startRoute', {
+                'route': route.name,
+                'proxy': proxy,
+              }))['port']
               as num)
           .toInt();
 
@@ -448,12 +451,10 @@ class EngineService extends ChangeNotifier {
   /// Lets a fingerprint the user verified connect before it is saved.
   Future<void> allowPairing(String peer) => _call('pair', {'peer': peer});
 
-  Future<void> connect(String peer, PeerRoute route, String endpoint) =>
-      _call('connect', {
-        'peer': peer,
-        'route': route.name,
-        'endpoint': endpoint,
-      });
+  Future<void> connect(String peer, PeerRoute route, String endpoint) => _call(
+    'connect',
+    {'peer': peer, 'route': route.name, 'endpoint': endpoint},
+  );
 
   Future<void> sendMessage(
     String peer,
@@ -499,6 +500,7 @@ class EngineService extends ChangeNotifier {
     String id, {
     String caption = '',
     FileAlbum? album,
+    bool oneTime = false,
   }) async =>
       (await _fileCall('filePrepare', {
             'path': source,
@@ -506,6 +508,7 @@ class EngineService extends ChangeNotifier {
             'caption': caption,
             'album': ?_album(album),
             'id': id,
+            'oneTime': oneTime,
           }))['meta']
           as String;
 
@@ -599,8 +602,17 @@ class EngineService extends ChangeNotifier {
       'peer': peer,
       'meta': meta,
       'outgoing': outgoing,
-    }))['data'],
+  }))['data'],
   );
+
+  Future<Uint8List> readOneTimeFile(String peer, String meta) async =>
+      engineBytes(
+        (await _fileCall('fileReadOneTime', {
+          'peer': peer,
+          'meta': meta,
+          'outgoing': false,
+        }))['data'],
+      );
 
   /// Writes a complete file in the clear to [destination] after checking it.
   Future<void> exportFile(
@@ -632,6 +644,7 @@ class EngineService extends ChangeNotifier {
     String caption = '',
     String emoji = '',
     FileAlbum? album,
+    bool oneTime = false,
   }) async =>
       (await _fileCall('filePrepareData', {
             'data': data,
@@ -640,6 +653,7 @@ class EngineService extends ChangeNotifier {
             'emoji': emoji,
             'album': ?_album(album),
             'id': id,
+            'oneTime': oneTime,
           }))['meta']
           as String;
 
@@ -649,12 +663,14 @@ class EngineService extends ChangeNotifier {
     String name,
     String id, {
     String caption = '',
+    bool oneTime = false,
   }) async =>
       (await _fileCall('filePrepareDraft', {
             'handle': draft,
             'name': name,
             'caption': caption,
             'id': id,
+            'oneTime': oneTime,
           }))['meta']
           as String;
 
@@ -765,6 +781,15 @@ class EngineService extends ChangeNotifier {
     }
     return await _openStored(peer, meta, outgoing: outgoing);
   }
+
+  Future<int> openOneTimeMedia(String peer, String meta) async =>
+      ((await _fileCall('mediaOpenOneTime', {
+                'peer': peer,
+                'meta': meta,
+                'outgoing': false,
+              }))['handle']
+              as num)
+          .toInt();
 
   Future<int> _openStored(
     String peer,
@@ -993,10 +1018,7 @@ class EngineService extends ChangeNotifier {
 
   /// The overlay key of [route] for a stored seed, or a new one without it.
   Future<RouteKeyMaterial> routeKey(PeerRoute route, String? seed) async {
-    final reply = await _call('routeKey', {
-      'route': route.name,
-      'seed': ?seed,
-    });
+    final reply = await _call('routeKey', {'route': route.name, 'seed': ?seed});
     final key = (reply['routeKey'] as Map).cast<String, Object?>();
     return (
       seed: key['seed'] as String,
@@ -1055,13 +1077,12 @@ class EngineService extends ChangeNotifier {
       final peer = event['peer'] as String? ?? '';
       switch (event['kind']) {
         case 'resync':
-          _messages.add(
-            const GroupEvent('', GroupEventKind.changed, ''),
-          );
+          _messages.add(const GroupEvent('', GroupEventKind.changed, ''));
           unawaited(_resync().catchError((Object _) {}));
           return;
         case 'presence':
-          final current = _peers[peer] ??
+          final current =
+              _peers[peer] ??
               PeerState(fingerprint: peer, presence: PeerPresence.offline);
           final presence = _presence(event['state']);
           _peers[peer] = current.copyWith(
@@ -1080,10 +1101,13 @@ class EngineService extends ChangeNotifier {
         case 'message':
           final id = event['id'] as String?;
           _messages.add(
-            IncomingMessage(peer, id == null || id.isEmpty ? null : id,
-                event['text'] as String? ?? '',
-                replyTo: event['replyTo'] as String?,
-                replyText: event['replyText'] as String? ?? ''),
+            IncomingMessage(
+              peer,
+              id == null || id.isEmpty ? null : id,
+              event['text'] as String? ?? '',
+              replyTo: event['replyTo'] as String?,
+              replyText: event['replyText'] as String? ?? '',
+            ),
           );
         case 'read' || 'edit' || 'delete' || 'reaction' || 'unreact' || 'ack':
           _messages.add(
@@ -1190,7 +1214,8 @@ class EngineService extends ChangeNotifier {
           if (_route(event['route']) case final route?) {
             final endpoints =
                 (event['endpoints'] as List?)?.cast<String>() ?? const [];
-            final current = _peers[peer] ??
+            final current =
+                _peers[peer] ??
                 PeerState(fingerprint: peer, presence: PeerPresence.offline);
             _peers[peer] = current.copyWith(endpoints: endpoints);
             _messages.add(EndpointsChanged(peer, route, endpoints));

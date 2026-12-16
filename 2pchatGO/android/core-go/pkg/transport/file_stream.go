@@ -83,6 +83,7 @@ type FileMetadata struct {
 	AlbumID    string `json:"album_id,omitempty"`
 	AlbumIndex *int   `json:"album_index,omitempty"`
 	AlbumCount int    `json:"album_count,omitempty"`
+	OneTime    bool   `json:"view_once,omitempty"`
 
 	// Wire Base64 JSON fields
 	FileIDB64          string `json:"file_id"`

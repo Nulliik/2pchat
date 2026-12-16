@@ -63,7 +63,7 @@ func encodePreview(width, height int, encode func(quality int) ([]byte, error)) 
 // its metadata, carry.
 func (e *Engine) SetFilePreview(raw string, data []byte) error {
 	ref, err := outgoingRef(raw)
-	if err != nil || !validPreview(data) {
+	if err != nil || ref.OneTime || !validPreview(data) {
 		return ErrFile
 	}
 	if _, err := os.Stat(e.filePath(ref, ".enc")); err != nil {
@@ -84,8 +84,8 @@ func outgoingRef(raw string) (fileRef, error) {
 // FilePreview returns the preview of a file; ErrFile if it has none.
 func (e *Engine) FilePreview(f StoredFile) ([]byte, error) {
 	ref, err := refOf(f)
-	if err != nil {
-		return nil, err
+	if err != nil || ref.OneTime {
+		return nil, ErrFile
 	}
 	return e.loadPreview(ref)
 }
@@ -133,6 +133,9 @@ func (e *Engine) loadPreview(ref fileRef) ([]byte, error) {
 // encodedPreview is the offer's preview field of an outgoing file, empty if it
 // has none.
 func (e *Engine) encodedPreview(ref fileRef) string {
+	if ref.OneTime {
+		return ""
+	}
 	data, err := e.loadPreview(ref)
 	if err != nil {
 		return ""
@@ -143,6 +146,9 @@ func (e *Engine) encodedPreview(ref fileRef) string {
 // receivePreview stores the preview of an offer from a contact, if it is one.
 // A wrong one is dropped: the file comes all the same.
 func (e *Engine) receivePreview(ref fileRef, msg map[string]any) {
+	if ref.OneTime {
+		return
+	}
 	text, _ := msg[previewField].(string)
 	if text == "" || len(text) > base64.StdEncoding.EncodedLen(maxPreview) {
 		return

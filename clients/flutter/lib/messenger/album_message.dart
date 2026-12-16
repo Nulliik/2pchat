@@ -96,7 +96,8 @@ class _Part extends StatefulWidget {
 
 class _PartState extends State<_Part> {
   late final Future<Uint8List?> _picture =
-      MessengerHub.isPicture(widget.part.file!)
+      MessengerHub.isPicture(widget.part.file!) &&
+          !(widget.part.file!.oneTime && !widget.part.outgoing)
       ? widget.hub.picture(widget.peer, widget.part)
       : Future.value();
 
@@ -104,6 +105,8 @@ class _PartState extends State<_Part> {
   Widget build(BuildContext context) {
     final file = widget.part.file!;
     final video = isVideoName(file.name);
+    final sealed = file.oneTime && !widget.part.outgoing;
+    final viewed = file.state == FileState.viewed;
     final progress = widget.hub.fileProgress(widget.peer, widget.part.id);
     const side = 112.0;
     return Semantics(
@@ -116,7 +119,7 @@ class _PartState extends State<_Part> {
           child: Material(
             color: Theme.of(context).colorScheme.surfaceContainerHighest,
             child: InkWell(
-              onTap: widget.onOpen,
+              onTap: sealed && viewed ? null : widget.onOpen,
               onLongPress: widget.onActions,
               onSecondaryTap: widget.onActions,
               child: Stack(
@@ -143,6 +146,31 @@ class _PartState extends State<_Part> {
                         Icons.play_circle_outline_rounded,
                         size: 40,
                         color: Colors.white,
+                      ),
+                    ),
+                  if (sealed)
+                    ColoredBox(
+                      color: Theme.of(context)
+                          .colorScheme
+                          .surfaceContainerHighest,
+                      child: Center(
+                        child: Icon(
+                          viewed
+                              ? Icons.visibility_off_outlined
+                              : Icons.lock_outline_rounded,
+                          size: 32,
+                          color: Theme.of(context).colorScheme.onSurface,
+                        ),
+                      ),
+                    ),
+                  if (sealed && !viewed)
+                    PositionedDirectional(
+                      end: 6,
+                      bottom: 6,
+                      child: Icon(
+                        Icons.visibility_outlined,
+                        size: 18,
+                        color: Theme.of(context).colorScheme.onSurface,
                       ),
                     ),
                   if (file.state == FileState.receiving || progress != null)

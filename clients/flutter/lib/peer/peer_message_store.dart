@@ -32,7 +32,7 @@ typedef PeerMessage = ({
 /// waiting: not received by the peer yet; offered: the user has not accepted;
 /// ready: complete on this device; ended: cancelled, declined or damaged;
 /// removed: deleted from this device to free space, the message stays.
-enum FileState { waiting, offered, receiving, ready, ended, removed }
+enum FileState { waiting, offered, receiving, ready, ended, removed, viewed }
 
 /// A file message. [meta] is the engine's metadata with the key. [label] is
 /// the caption, or the emoji of a sticker.
@@ -41,6 +41,7 @@ typedef PeerFile = ({
   String name,
   String label,
   int size,
+  bool oneTime,
   FileAlbum? album,
   FileState state,
 });
@@ -57,6 +58,7 @@ typedef PeerControl = ({
   bool outgoing,
   int tries,
 });
+
 /// A conversation in the list; [last] is its newest message.
 typedef PeerThread = ({
   String peer,
@@ -206,18 +208,15 @@ class PeerMessageStore {
 
   /// Records something that happened in the conversation. A notice stays on
   /// this device and is never unread.
-  Future<void> addNotice(
-    String peer,
-    String text, {
-    required bool outgoing,
-  }) => _insert(
-    _history.database,
-    peer,
-    newId(),
-    text,
-    outgoing: outgoing,
-    notice: true,
-  );
+  Future<void> addNotice(String peer, String text, {required bool outgoing}) =>
+      _insert(
+        _history.database,
+        peer,
+        newId(),
+        text,
+        outgoing: outgoing,
+        notice: true,
+      );
 
   /// Queues a prepared file. The message text is its label or its name.
   Future<PeerMessage> enqueueFile(String peer, String id, String meta) =>
@@ -255,10 +254,7 @@ class PeerMessageStore {
     }
     if (row['deleted'] == 1) return (message: null, fresh: false);
     final known = await _decode(row);
-    return (
-      message: known.file?.meta == meta ? known : null,
-      fresh: false,
-    );
+    return (message: known.file?.meta == meta ? known : null, fresh: false);
   });
 
   /// Files complete on this device, of every peer, oldest first.
@@ -285,10 +281,7 @@ class PeerMessageStore {
   }) async =>
       await _history.database.update(
         'peer_message',
-        {
-          'file_state': state.name,
-          if (outgoing) 'delivered': 1,
-        },
+        {'file_state': state.name, if (outgoing) 'delivered': 1},
         where:
             'peer = ? AND outgoing = ? AND message_id = ? AND deleted = 0 '
             'AND file_state IN (${from.map((s) => "'${s.name}'").join(', ')})',
@@ -296,27 +289,63 @@ class PeerMessageStore {
       ) !=
       0;
 
+  /// Consumes a one-time attachment before opening it. Only one caller can
+  /// change a complete attachment from ready to viewed.
+  Future<bool> consumeOneTime(String peer, String id) async {
+    final row = await message(peer, id, outgoing: false);
+    if (row?.file?.oneTime != true) return false;
+    return await _history.database.update(
+          'peer_message',
+          {'file_state': FileState.viewed.name},
+          where:
+              'peer = ? AND outgoing = 0 AND message_id = ? AND deleted = 0 '
+              "AND file_state = 'ready' AND sealed_file IS NOT NULL",
+          whereArgs: [_id(peer), id],
+        ) !=
+        0;
+  }
+
+  Future<bool> isViewed(String peer, String id) async =>
+      (await message(peer, id, outgoing: false))?.file?.state ==
+      FileState.viewed;
+
+  Future<bool> isOneTime(String peer, String id) async =>
+      (await message(peer, id, outgoing: false))?.file?.oneTime == true;
+
+  /// Files consumed just before their viewer was closed, for crash cleanup.
+  Future<List<({String peer, PeerMessage message})>> viewedFiles() async {
+    final peers = {for (final e in _index.entries) e.value.id: e.key};
+    return [
+      for (final row in await _history.database.query(
+        'peer_message',
+        where: "deleted = 0 AND file_state = 'viewed'",
+      ))
+        if (peers[row['peer']] case final peer?)
+          (peer: peer, message: await _decode(row)),
+    ];
+  }
+
   /// Outgoing files the peer has not received, oldest first. Most only wait
   /// to be accepted; one must not hold up the others.
-  Future<List<PeerMessage>> pendingFiles(String peer, {int limit = 64}) async => [
-    for (final row in await _history.database.query(
-      'peer_message',
-      where:
-          'peer = ? AND outgoing = 1 AND delivered = 0 AND deleted = 0 '
-          'AND file_state IS NOT NULL',
-      whereArgs: [_id(peer)],
-      orderBy: 'sequence',
-      limit: limit,
-    ))
-      await _decode(row),
-  ];
+  Future<List<PeerMessage>> pendingFiles(String peer, {int limit = 64}) async =>
+      [
+        for (final row in await _history.database.query(
+          'peer_message',
+          where:
+              'peer = ? AND outgoing = 1 AND delivered = 0 AND deleted = 0 '
+              'AND file_state IS NOT NULL',
+          whereArgs: [_id(peer)],
+          orderBy: 'sequence',
+          limit: limit,
+        ))
+          await _decode(row),
+      ];
 
   /// Accepted files of the peer that are not complete.
   Future<List<PeerMessage>> receivingFiles(String peer) async => [
     for (final row in await _history.database.query(
       'peer_message',
-      where:
-          "peer = ? AND outgoing = 0 AND deleted = 0 AND file_state = 'receiving'",
+      where: "peer = ? AND outgoing = 0 AND deleted = 0 AND file_state = 'receiving'",
       whereArgs: [_id(peer)],
       orderBy: 'sequence',
     ))
@@ -333,10 +362,15 @@ class PeerMessageStore {
       await _decode(row),
   ];
 
-  static ({String name, String label, String text, int size, FileAlbum? album})
-  _fileInfo(
-    String meta,
-  ) {
+  static ({
+    String name,
+    String label,
+    String text,
+    int size,
+    bool oneTime,
+    FileAlbum? album,
+  })
+  _fileInfo(String meta) {
     final value = jsonDecode(meta) as Map;
     final name = value['file_name'] as String? ?? 'file';
     final label = [
@@ -348,6 +382,7 @@ class PeerMessageStore {
       label: label ?? '',
       text: label ?? name,
       size: (value['file_size'] as num).toInt(),
+      oneTime: value['view_once'] == true,
       album: switch (value['album_id']) {
         final String id when id.isNotEmpty => (
           id: id,
@@ -649,14 +684,7 @@ class PeerMessageStore {
         next == currentVersion && peer.compareTo(actor) <= 0) {
       return false;
     }
-    await _setPin(
-      db,
-      peer,
-      id,
-      outgoing: outgoing,
-      version: next,
-      actor: peer,
-    );
+    await _setPin(db, peer, id, outgoing: outgoing, version: next, actor: peer);
     await db.delete(
       'peer_control',
       where: "peer = ? AND kind = 'pin'",
@@ -798,20 +826,19 @@ class PeerMessageStore {
   }
 
   /// Erases the conversation with [peer] on this device.
-  Future<void> clear(String peer) =>
-      _history.database.transaction((db) async {
-        // The version stays: an older pin of the peer must not come back.
-        await db.update(
-          'peer_pin',
-          {'message_id': null},
-          where: 'peer = ?',
-          whereArgs: [_id(peer)],
-        );
-        await db.delete('peer_message', where: 'peer = ?', whereArgs: [_id(peer)]);
-        await db.delete('peer_control', where: 'peer = ?', whereArgs: [_id(peer)]);
-        final id = _id(peer);
-        _opened.removeWhere((_, opened) => opened.$1['peer'] == id);
-      });
+  Future<void> clear(String peer) => _history.database.transaction((db) async {
+    // The version stays: an older pin of the peer must not come back.
+    await db.update(
+      'peer_pin',
+      {'message_id': null},
+      where: 'peer = ?',
+      whereArgs: [_id(peer)],
+    );
+    await db.delete('peer_message', where: 'peer = ?', whereArgs: [_id(peer)]);
+    await db.delete('peer_control', where: 'peer = ?', whereArgs: [_id(peer)]);
+    final id = _id(peer);
+    _opened.removeWhere((_, opened) => opened.$1['peer'] == id);
+  });
 
   Future<bool> markDelivered(String peer, String id) async {
     return await _history.database.rawUpdate(
@@ -925,6 +952,7 @@ class PeerMessageStore {
           label: _fileInfo(meta).label,
           album: _fileInfo(meta).album,
           size: _fileInfo(meta).size,
+          oneTime: _fileInfo(meta).oneTime,
           state: state,
         ),
         null => null,
@@ -1004,6 +1032,7 @@ class PeerMessageStore {
       label: info.label,
       album: info.album,
       size: info.size,
+      oneTime: info.oneTime,
       state: FileState.values.asNameMap()[state] ?? FileState.ended,
     );
   }

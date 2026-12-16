@@ -41,6 +41,7 @@ class FilePreviews {
       final fields = jsonDecode(meta) as Map<String, Object?>;
       final name = fields['file_name'] as String? ?? '';
       final size = (fields['file_size'] as num?)?.toInt() ?? 0;
+      if (fields['view_once'] == true) return;
       final ui.Image? image;
       if (isVideoName(name)) {
         image = await _videoFrame(peer, meta);

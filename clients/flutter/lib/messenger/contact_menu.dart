@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 
 import '../engine/engine_service.dart';
 import '../l10n/app_localizations.dart';
@@ -378,6 +379,37 @@ class _Fingerprint extends StatelessWidget {
             const SizedBox(height: 16),
             Text(strings.verifyOwn, style: theme.textTheme.labelLarge),
             SelectableText(hub.fingerprint),
+            const SizedBox(height: 12),
+            Center(
+              child: QrImageView(
+                data: hub.fingerprint,
+                size: 200,
+                padding: const EdgeInsets.all(12),
+                backgroundColor: Colors.white,
+                semanticsLabel: strings.verifyQrLabel,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(strings.verifyCode, style: theme.textTheme.labelLarge),
+            SelectableText(
+              hub.verificationCode(peer),
+              key: const ValueKey('fingerprint-safety-code'),
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+            FutureBuilder<bool>(
+              future: hub.identityHistoryWarning(peer),
+              builder: (context, snapshot) => snapshot.data == true
+                  ? Padding(
+                      padding: const EdgeInsets.only(top: 12),
+                      child: Text(
+                        strings.verifyIdentityChanged,
+                        style: TextStyle(color: theme.colorScheme.error),
+                      ),
+                    )
+                  : const SizedBox.shrink(),
+            ),
             const SizedBox(height: 16),
             Text(strings.verifyHint),
             if (saved && !answering)
@@ -385,8 +417,16 @@ class _Fingerprint extends StatelessWidget {
                 key: const ValueKey('verify-mark'),
                 contentPadding: EdgeInsets.zero,
                 value: verified,
-                title: Text(strings.verifyMark),
+                title: Text(verified ? strings.verified : strings.verifyMark),
                 onChanged: (value) => hub.setVerified(peer, value),
+              ),
+            if (verified)
+              Semantics(
+                liveRegion: true,
+                child: Text(
+                  strings.verifyPersonallyVerified,
+                  style: theme.textTheme.bodyMedium,
+                ),
               ),
           ],
         ),

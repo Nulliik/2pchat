@@ -119,6 +119,7 @@ type FileLabel struct {
 	Caption string
 	Emoji   string // of a sticker
 	Album   Album
+	OneTime bool
 }
 
 // Album names the files that belong together.
@@ -237,8 +238,8 @@ func (e *Engine) PrepareLabeledFile(src string, label FileLabel, id string) (str
 // with a key of its own. The content is never written in the clear.
 func (e *Engine) ForwardFile(f StoredFile, name, id string) (string, error) {
 	ref, err := refOf(f)
-	if err != nil {
-		return "", err
+	if err != nil || ref.OneTime {
+		return "", ErrFile
 	}
 	if e.cfg.StateDir == "" || !validID(id) {
 		return "", ErrFile
@@ -249,7 +250,7 @@ func (e *Engine) ForwardFile(f StoredFile, name, id string) (string, error) {
 		defer close(done)
 		_ = pw.CloseWithError(e.decryptFile(ref, pw))
 	}()
-	raw, err := e.sealFile(pr, ref.FileSize, FileLabel{Name: name, Caption: ref.Caption, Emoji: ref.Emoji}, id)
+	raw, err := e.sealFile(pr, ref.FileSize, FileLabel{Name: name, Caption: ref.Caption, Emoji: ref.Emoji, OneTime: ref.OneTime}, id)
 	_ = pr.Close()
 	<-done
 	if err == nil {
@@ -280,6 +281,7 @@ func (e *Engine) sealFile(in io.Reader, size int64, label FileLabel, id string) 
 	if label.Album.valid() {
 		meta.AlbumID, meta.AlbumIndex, meta.AlbumCount = label.Album.ID, &label.Album.Index, label.Album.Count
 	}
+	meta.OneTime = label.OneTime
 	meta.NumChunks = int((meta.FileSize + int64(meta.ChunkSize) - 1) / int64(meta.ChunkSize))
 	for _, secret := range [][]byte{meta.FileID, meta.FileKey, meta.FileNoncePrefix} {
 		if _, err := rand.Read(secret); err != nil {
@@ -363,8 +365,8 @@ func sendable(source io.Reader, size int64) (io.Reader, int64, error) {
 // ExportFile checks a complete file and writes it in the clear to dest.
 func (e *Engine) ExportFile(f StoredFile, dest string) error {
 	ref, err := refOf(f)
-	if err != nil {
-		return err
+	if err != nil || ref.OneTime {
+		return ErrFile
 	}
 	tmp, err := os.CreateTemp(filepath.Dir(dest), ".2pchat-*")
 	if err != nil {
@@ -390,9 +392,19 @@ const maxInMemory = 8 << 20
 
 // ReadFile checks a small complete file and returns its content.
 func (e *Engine) ReadFile(f StoredFile) ([]byte, error) {
+	return e.readFile(f, false)
+}
+
+// ReadOneTimeFile reads sealed content for the viewer after its history
+// record has atomically moved to viewed.
+func (e *Engine) ReadOneTimeFile(f StoredFile) ([]byte, error) {
+	return e.readFile(f, true)
+}
+
+func (e *Engine) readFile(f StoredFile, allowOneTime bool) ([]byte, error) {
 	ref, err := refOf(f)
-	if err != nil {
-		return nil, err
+	if err != nil || ref.OneTime && (!allowOneTime || f.Outgoing) {
+		return nil, ErrFile
 	}
 	if ref.FileSize > maxInMemory {
 		return nil, ErrFile

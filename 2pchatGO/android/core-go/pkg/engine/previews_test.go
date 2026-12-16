@@ -174,3 +174,49 @@ func TestStrangerOfferStoresNoPreview(t *testing.T) {
 		t.Fatalf("stored: %v", found)
 	}
 }
+
+func TestOneTimeFileHasNoPreview(t *testing.T) {
+	a, b := pair(t)
+	src, _ := writeFile(t, 2000)
+	raw, err := a.PrepareLabeledFile(src, FileLabel{Name: "photo.jpg", OneTime: true}, fileMsg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	preview := makePreview(t, 40, 40)
+	if err := a.SetFilePreview(raw, preview); err == nil {
+		t.Fatal("one-time preview was stored")
+	}
+	out := StoredFile{b.Fingerprint, true, raw}
+	if _, err := a.FilePreview(out); err == nil {
+		t.Fatal("one-time file exposed a local preview")
+	}
+	if err := a.SendFile(b.Fingerprint, raw); err != nil {
+		t.Fatal(err)
+	}
+	offer := b.expect(t, "offer", fileEvent(KindFileOffer, "consent"))
+	if strings.Contains(offer.Text, previewField) {
+		t.Fatal("one-time offer included a preview")
+	}
+	in := StoredFile{a.Fingerprint, false, offer.Text}
+	if _, err := b.FilePreview(in); err == nil {
+		t.Fatal("one-time received file exposed a local preview")
+	}
+	if _, err := b.ReadFile(in); err == nil {
+		t.Fatal("ordinary file read exposed a one-time attachment")
+	}
+	if _, err := b.OpenMedia(in); err == nil {
+		t.Fatal("ordinary media open exposed a one-time attachment")
+	}
+	if err := b.AcceptFile(a.Fingerprint, offer.Text); err != nil {
+		t.Fatal(err)
+	}
+	b.expect(t, "done", fileEvent(KindFileDone, "in"))
+	if _, err := b.ReadOneTimeFile(in); err != nil {
+		t.Fatalf("one-time content should remain readable before viewing: %v", err)
+	}
+	media, err := b.OpenOneTimeMedia(in)
+	if err != nil {
+		t.Fatalf("one-time viewer could not open the file: %v", err)
+	}
+	media.Close()
+}

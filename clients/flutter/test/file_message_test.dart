@@ -22,11 +22,12 @@ Widget _app(Widget child) => MaterialApp(
   home: Scaffold(body: child),
 );
 
-PeerFile _file(FileState state) => (
+PeerFile _file(FileState state, {bool oneTime = false}) => (
   meta: '{}',
   name: 'clip.mp4',
   label: '',
   size: 1000,
+  oneTime: oneTime,
   album: null,
   state: state,
 );
@@ -101,5 +102,66 @@ void main() {
     await tester.pump();
     expect(find.byKey(const ValueKey('preview-accept')), findsNothing);
     expect(find.byType(LinearProgressIndicator), findsNothing);
+  });
+
+  testWidgets('a one-time file offers viewing and cannot be saved', (
+    tester,
+  ) async {
+    var opened = 0;
+    await tester.pumpWidget(
+      _app(
+        FileMessage(
+          file: _file(FileState.ready, oneTime: true),
+          outgoing: false,
+          online: true,
+          progress: null,
+          onAccept: () {},
+          onCancel: () {},
+          onSave: () {},
+          onOpenOneTime: () => opened++,
+        ),
+      ),
+    );
+    expect(find.byKey(const ValueKey('one-time-open')), findsOneWidget);
+    expect(find.text('Save file'), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('one-time-open')));
+    expect(opened, 1);
+
+    await tester.pumpWidget(
+      _app(
+        FileMessage(
+          file: _file(FileState.viewed, oneTime: true),
+          outgoing: false,
+          online: true,
+          progress: null,
+          onAccept: () {},
+          onCancel: () {},
+          onSave: () {},
+        ),
+      ),
+    );
+    expect(find.byKey(const ValueKey('one-time-open')), findsNothing);
+    expect(find.text('Already viewed'), findsOneWidget);
+  });
+
+  testWidgets('a one-time offer never shows the sender preview', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _app(
+        FileMessage(
+          file: _file(FileState.offered, oneTime: true),
+          outgoing: false,
+          online: true,
+          progress: null,
+          preview: () async => _picture,
+          onAccept: () {},
+          onCancel: () {},
+          onSave: () {},
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(Image), findsNothing);
   });
 }

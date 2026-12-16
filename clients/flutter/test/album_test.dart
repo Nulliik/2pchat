@@ -2,7 +2,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:twopchat_preview/messenger/album_message.dart';
 import 'package:twopchat_preview/peer/peer_message_store.dart';
 
-PeerMessage _message(int sequence, {String? album, int index = 0, bool outgoing = false}) => (
+PeerMessage _message(
+  int sequence, {
+  String? album,
+  int index = 0,
+  bool outgoing = false,
+}) => (
   sequence: sequence,
   id: '$sequence',
   text: 'x',
@@ -19,6 +24,7 @@ PeerMessage _message(int sequence, {String? album, int index = 0, bool outgoing 
           name: 'f$index',
           label: '',
           size: 1,
+          oneTime: false,
           album: (id: album, index: index, count: 3),
           state: FileState.ready,
         ),
