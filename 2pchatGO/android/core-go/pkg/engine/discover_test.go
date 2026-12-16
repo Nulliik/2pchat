@@ -204,6 +204,14 @@ func TestRequestsAreLimited(t *testing.T) {
 		if i < maxRequests && err != nil {
 			t.Fatalf("request %d: %v", i, err)
 		}
+		// The stranger's handshake ends once a acknowledges it, which can be
+		// before a adopts the session and counts it as an open request.
+		for deadline := time.Now().Add(5 * time.Second); i < maxRequests && len(a.Requests()) <= i; {
+			if time.Now().After(deadline) {
+				t.Fatalf("request %d is not open: %v", i, a.Requests())
+			}
+			time.Sleep(5 * time.Millisecond)
+		}
 		if i == maxRequests && !errors.Is(err, ErrNotFound) {
 			t.Fatalf("request over the limit: %v", err)
 		}

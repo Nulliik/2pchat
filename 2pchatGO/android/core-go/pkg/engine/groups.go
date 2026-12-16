@@ -1296,7 +1296,11 @@ func (r *groupRun) sent(key string, s *session.Session, err error) {
 			try.next = now.Add(inviteRepeat)
 			return
 		case group.TaskAnswer:
-			try.next = now.Add(answerRepeat)
+			// Nothing acknowledges an answer, and the owner drops one it cannot
+			// take yet (full queue, session not introduced): ask again soon at
+			// first, then from time to time.
+			try.count++
+			try.next = now.Add(min(r.ackWait()<<min(try.count-1, 10), answerRepeat))
 			return
 		}
 		if try.count == 0 {
