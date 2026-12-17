@@ -93,6 +93,16 @@ class _ReactionPickerState extends State<ReactionPicker> {
 
 /// What a message is called where it is not shown itself.
 String messagePreview(AppLocalizations strings, PeerMessage message) {
+  if (message.file?.oneTime == true) {
+    return message.file!.state == FileState.viewed
+        ? strings.messageDeleted
+        : strings.attachmentViewOnce;
+  }
+  if (message.oneTime) {
+    return message.text.isEmpty
+        ? strings.messageExpired
+        : strings.attachmentViewOnce;
+  }
   if (message.notice) {
     return switch ((message.text, message.outgoing)) {
       (noticeWallpaperSet, true) => strings.noticeWallpaperSetByMe,

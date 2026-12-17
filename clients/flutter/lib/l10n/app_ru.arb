@@ -134,6 +134,8 @@
   "attachmentRemoved": "Удалён с устройства",
   "attachmentViewOnce": "Просмотр один раз",
   "attachmentViewed": "Уже просмотрено",
+  "messageDeleted": "Удалено",
+  "messageExpired": "Срок истёк",
   "attachmentAccept": "Принять",
   "attachmentSave": "Сохранить файл",
   "attachmentDismiss": "Убрать файл",

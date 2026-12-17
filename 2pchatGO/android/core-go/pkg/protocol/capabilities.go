@@ -26,10 +26,11 @@ const GroupSuccession = "group_succession_v1"
 const GroupSuccessionQuery = "group_succession_query_v1"
 const GroupSuccessionV3 = "group_succession_v3"
 const GroupInviteRelay = "group_invite_relay_v1"
+const ViewOnceText = "view_once_text_v1"
 
 var known = map[string]int{
 	X3DH: 1, DoubleRatchet: 1, GroupSuiteV1: 1, GroupSuiteV2: 1, GroupTombstones: 1, GroupSuccession: 1,
-	GroupSuccessionQuery: 1, GroupSuccessionV3: 1, GroupInviteRelay: 1,
+	GroupSuccessionQuery: 1, GroupSuccessionV3: 1, GroupInviteRelay: 1, ViewOnceText: 1,
 }
 var capabilityName = regexp.MustCompile(`^[a-z][a-z0-9_]*_v[1-9][0-9]*$`)
 var ErrIncompatible = errors.New("incompatible application protocol")

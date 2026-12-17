@@ -1,4 +1,5 @@
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
 
@@ -71,6 +72,42 @@ class FileMessage extends StatelessWidget {
       FileState.removed => strings.attachmentRemoved,
       FileState.viewed => strings.attachmentViewed,
     };
+    if (file.oneTime && file.state == FileState.viewed) {
+      return Text(strings.messageDeleted, style: theme.textTheme.bodySmall);
+    }
+    if (file.oneTime && !outgoing) {
+      if (file.state == FileState.ready && onOpenOneTime != null) {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Semantics(
+              button: true,
+              label: strings.attachmentViewOnce,
+              child: InkWell(
+                onTap: onOpenOneTime,
+                borderRadius: BorderRadius.circular(14),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(14),
+                  child: SizedBox(
+                    width: 240,
+                    height: 150,
+                    child: _OneTimePreview(load: preview),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 6),
+            TextButton.icon(
+              key: const ValueKey('one-time-open'),
+              onPressed: onOpenOneTime,
+              icon: const Icon(Icons.visibility_outlined),
+              label: Text(strings.attachmentViewOnce),
+            ),
+          ],
+        );
+      }
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
@@ -163,6 +200,48 @@ class FileMessage extends StatelessWidget {
           ],
         ),
       ],
+    );
+  }
+}
+
+class _OneTimePreview extends StatefulWidget {
+  const _OneTimePreview({required this.load});
+  final Future<Uint8List?> Function()? load;
+
+  @override
+  State<_OneTimePreview> createState() => _OneTimePreviewState();
+}
+
+class _OneTimePreviewState extends State<_OneTimePreview> {
+  late final Future<Uint8List?> _bytes = widget.load?.call() ?? Future.value();
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return FutureBuilder<Uint8List?>(
+      future: _bytes,
+      builder: (context, snapshot) => Stack(
+        fit: StackFit.expand,
+        children: [
+          ColoredBox(color: colors.primaryContainer),
+          if (snapshot.data case final bytes?)
+            ImageFiltered(
+              imageFilter: ui.ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+              child: Image.memory(
+                bytes,
+                fit: BoxFit.cover,
+                excludeFromSemantics: true,
+              ),
+            ),
+          Center(
+            child: Icon(
+              Icons.visibility_outlined,
+              color: colors.onPrimaryContainer,
+              size: 32,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

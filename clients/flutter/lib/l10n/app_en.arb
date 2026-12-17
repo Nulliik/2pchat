@@ -155,6 +155,8 @@
   "attachmentRemoved": "Removed from this device",
   "attachmentViewOnce": "View once",
   "attachmentViewed": "Already viewed",
+  "messageDeleted": "Deleted",
+  "messageExpired": "Expired",
   "attachmentAccept": "Accept",
   "attachmentSave": "Save file",
   "attachmentDismiss": "Dismiss file",

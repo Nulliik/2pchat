@@ -96,11 +96,13 @@ class IncomingMessage extends EngineEvent {
     this.text, {
     this.replyTo,
     this.replyText = '',
+    this.oneTime = false,
   });
   final String? id;
   final String text;
   final String? replyTo;
   final String replyText;
+  final bool oneTime;
 }
 
 class IncomingReceipt extends EngineEvent {
@@ -462,10 +464,12 @@ class EngineService extends ChangeNotifier {
     String text, {
     String? replyTo,
     String? replyText,
+    bool oneTime = false,
   }) => _call('send', {
     'peer': peer,
     'id': id,
     'text': text,
+    if (oneTime) 'oneTime': true,
     'replyTo': ?replyTo,
     'replyText': ?replyText,
   });
@@ -602,7 +606,7 @@ class EngineService extends ChangeNotifier {
       'peer': peer,
       'meta': meta,
       'outgoing': outgoing,
-  }))['data'],
+    }))['data'],
   );
 
   Future<Uint8List> readOneTimeFile(String peer, String meta) async =>
@@ -1107,6 +1111,7 @@ class EngineService extends ChangeNotifier {
               event['text'] as String? ?? '',
               replyTo: event['replyTo'] as String?,
               replyText: event['replyText'] as String? ?? '',
+              oneTime: event['oneTime'] == true,
             ),
           );
         case 'read' || 'edit' || 'delete' || 'reaction' || 'unreact' || 'ack':

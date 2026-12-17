@@ -79,6 +79,21 @@ func TestReplyAndControlsReachThePeer(t *testing.T) {
 	}
 }
 
+func TestOneTimeTextReachesCapablePeer(t *testing.T) {
+	a, b := pair(t)
+	const id = "0123456789abcdef0123456789abcdef"
+	until(t, 5*time.Second, "view-once negotiation", func() bool {
+		return a.supportsViewOnceText(a.sessionOf(b.Fingerprint).p) && b.supportsViewOnceText(b.sessionOf(a.Fingerprint).p)
+	})
+	if err := a.SendMessage(b.Fingerprint, Message{ID: id, Text: "private", OneTime: true}); err != nil {
+		t.Fatal(err)
+	}
+	got := b.expect(t, "one-time text", kind(KindMessage))
+	if got.ID != id || got.Text != "private" || !got.OneTime {
+		t.Fatalf("one-time event: %+v", got)
+	}
+}
+
 // The Kotlin client sends text frames with UUIDs and expects delivery_receipt.
 func TestKotlinTextIsReadAndReceipted(t *testing.T) {
 	a, b := pair(t)

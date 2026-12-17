@@ -37,6 +37,7 @@ const (
 // capabilities of this core. Group frames pass only when both sides have them.
 func (e *Engine) capabilities() protocol.Declaration {
 	d := protocol.LocalCapabilities()
+	d.Capabilities = append(d.Capabilities, protocol.ViewOnceText)
 	if e.groupsOn.Load() {
 		d.Capabilities = append(d.Capabilities, protocol.GroupSuiteV1, protocol.GroupTombstones)
 	}

@@ -38,7 +38,7 @@ class PeerHistoryDatabase {
       final db = await databaseFactoryFfi.openDatabase(
         path.join(folder, _fileName),
         options: OpenDatabaseOptions(
-          version: 6,
+          version: 7,
           singleInstance: false,
           onConfigure: (db) async {
             await db.execute('PRAGMA synchronous = FULL');
@@ -76,6 +76,7 @@ class PeerHistoryDatabase {
             await _upgradeToV4(db);
             await _upgradeToV5(db);
             await _upgradeToV6(db);
+            await _upgradeToV7(db);
           },
           onUpgrade: (db, from, _) async {
             if (from < 2) await _upgradeToV2(db);
@@ -86,6 +87,7 @@ class PeerHistoryDatabase {
               await _upgradeToV6(db);
               upgraded = true;
             }
+            if (from < 7) await _upgradeToV7(db);
           },
         ),
       );
@@ -169,8 +171,11 @@ class PeerHistoryDatabase {
         sealed BLOB NOT NULL
       )
     ''');
-    final create =
-        (await db.query('peer_message', columns: ['sequence'], limit: 1)).isEmpty;
+    final create = (await db.query(
+      'peer_message',
+      columns: ['sequence'],
+      limit: 1,
+    )).isEmpty;
     for (final row in await db.query('profile_identity')) {
       await db.insert('profile_owner', {
         'singleton': 1,
@@ -188,7 +193,11 @@ class PeerHistoryDatabase {
     const tables = ['peer_message', 'peer_control', 'peer_pin'];
     final peers = {
       for (final table in tables)
-        for (final row in await db.query(table, distinct: true, columns: ['peer']))
+        for (final row in await db.query(
+          table,
+          distinct: true,
+          columns: ['peer'],
+        ))
           row['peer'] as String,
     };
     for (final peer in peers) {
@@ -198,9 +207,24 @@ class PeerHistoryDatabase {
         'sealed': await cipher.seal(peerIndexScope(id), peer, create: create),
       });
       for (final table in tables) {
-        await db.update(table, {'peer': id}, where: 'peer = ?', whereArgs: [peer]);
+        await db.update(
+          table,
+          {'peer': id},
+          where: 'peer = ?',
+          whereArgs: [peer],
+        );
       }
     }
+  }
+
+  /// Version 7: one-time text state and its locally persisted expiry deadline.
+  static Future<void> _upgradeToV7(DatabaseExecutor db) async {
+    await db.execute(
+      'ALTER TABLE peer_message ADD COLUMN one_time INTEGER NOT NULL DEFAULT 0',
+    );
+    await db.execute(
+      'ALTER TABLE peer_message ADD COLUMN expires_at_ms INTEGER',
+    );
   }
 
   Future<void> close() async {

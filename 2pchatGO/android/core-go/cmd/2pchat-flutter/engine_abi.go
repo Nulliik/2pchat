@@ -294,7 +294,7 @@ func engineDispatch(req engineRequest) engineResponse {
 		if req.Receipt {
 			err = e.SendReceipt(req.Peer, req.ID)
 		} else {
-			err = e.SendMessage(req.Peer, engine.Message{ID: req.ID, Text: req.Text, ReplyTo: req.ReplyTo, ReplyText: req.ReplyText})
+			err = e.SendMessage(req.Peer, engine.Message{ID: req.ID, Text: req.Text, ReplyTo: req.ReplyTo, ReplyText: req.ReplyText, OneTime: req.OneTime})
 		}
 	case "control":
 		err = e.SendControl(req.Peer, engine.Control{Kind: req.Kind, ID: req.ID, Text: req.Text, Control: req.Control, Version: req.Version, Own: req.Outgoing})

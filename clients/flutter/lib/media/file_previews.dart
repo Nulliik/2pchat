@@ -23,6 +23,7 @@ class FilePreviews {
 
   final EngineService _engine;
   final _shown = <String, Future<Uint8List?>>{};
+  final _oneTime = <String, Future<Uint8List?>>{};
 
   /// The preview of a file, kept while it is likely to be shown again.
   Future<Uint8List?> of(String peer, String meta, {required bool outgoing}) {
@@ -65,6 +66,90 @@ class FilePreviews {
       await _engine.setFilePreview(meta, preview);
     } catch (_) {
       // Not a picture after all, or one the decoder cannot read.
+    }
+  }
+
+  /// Builds a blurred thumbnail locally without exposing the original in the UI.
+  Future<Uint8List?> oneTimeIncoming(String peer, String meta) {
+    if (_oneTime.length >= 48) _oneTime.clear();
+    return _oneTime['$peer|$meta'] ??= _makeOneTimeIncoming(peer, meta);
+  }
+
+  Future<Uint8List?> _makeOneTimeIncoming(String peer, String meta) async {
+    try {
+      final fields = jsonDecode(meta) as Map<String, Object?>;
+      final name = fields['file_name'] as String? ?? '';
+      final size = (fields['file_size'] as num?)?.toInt() ?? 0;
+      ui.Image? image;
+      if (isVideoName(name)) {
+        final handle = await _engine.openOneTimeMedia(peer, meta);
+        try {
+          image = await VideoFrames.open(
+            handle: handle,
+            side: side,
+            use: (length, next) async {
+              final frame = await next(0);
+              if (frame == null) return null;
+              final done = Completer<ui.Image>();
+              ui.decodeImageFromPixels(
+                frame.pixels,
+                frame.width,
+                frame.height,
+                ui.PixelFormat.rgba8888,
+                done.complete,
+              );
+              return done.future;
+            },
+          );
+        } finally {
+          await _engine.closeMedia(handle);
+        }
+      } else if (_pictures.contains(path.extension(name).toLowerCase()) &&
+          size <= _maxPicture) {
+        image = await _picture(await _engine.readOneTimeFile(peer, meta));
+      }
+      if (image == null) return null;
+      try {
+        final small = await _pictureFromImage(image, 8);
+        try {
+          final blurred = await _pictureFromImage(small, 96);
+          try {
+            final png = await blurred.toByteData(
+              format: ui.ImageByteFormat.png,
+            );
+            return png?.buffer.asUint8List();
+          } finally {
+            blurred.dispose();
+          }
+        } finally {
+          small.dispose();
+        }
+      } finally {
+        image.dispose();
+      }
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<ui.Image> _pictureFromImage(ui.Image image, int side) async {
+    final scale =
+        side / (image.width > image.height ? image.width : image.height);
+    final width = (image.width * scale).round().clamp(1, side);
+    final height = (image.height * scale).round().clamp(1, side);
+    final recorder = ui.PictureRecorder();
+    final canvas = ui.Canvas(recorder);
+    canvas.drawImageRect(
+      image,
+      ui.Rect.fromLTWH(0, 0, image.width.toDouble(), image.height.toDouble()),
+      ui.Rect.fromLTWH(0, 0, width.toDouble(), height.toDouble()),
+      ui.Paint()..filterQuality = ui.FilterQuality.high,
+    );
+    final picture = recorder.endRecording();
+    try {
+      return await picture.toImage(width, height);
+    } finally {
+      picture.dispose();
     }
   }
 

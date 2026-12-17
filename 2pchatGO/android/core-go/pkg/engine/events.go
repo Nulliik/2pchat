@@ -36,6 +36,7 @@ const (
 
 // Event is one change observed by the engine. Seq increases by one per event.
 type Event struct {
+	OneTime   bool                      `json:"oneTime,omitempty"`
 	Seq       uint64                    `json:"seq"`
 	Kind      string                    `json:"kind"`
 	Peer      string                    `json:"peer,omitempty"`

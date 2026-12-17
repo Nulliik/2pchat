@@ -26,6 +26,7 @@ typedef PeerMessage = ({
   List<PeerReaction> reactions,
   PeerFile? file,
   bool notice,
+  bool oneTime,
   DateTime time,
 });
 
@@ -179,8 +180,8 @@ class PeerMessageStore {
     final rows = await _history.database.query(
       'peer_message',
       where: before == null
-          ? 'peer = ? AND deleted = 0'
-          : 'peer = ? AND deleted = 0 AND sequence < ?',
+          ? 'peer = ? AND (deleted = 0 OR one_time = 1)'
+          : 'peer = ? AND (deleted = 0 OR one_time = 1) AND sequence < ?',
       whereArgs: [_id(peer), ?before],
       orderBy: 'sequence DESC',
       limit: _pageSize + 1,
@@ -196,15 +197,20 @@ class PeerMessageStore {
     (_) => _random.nextInt(256).toRadixString(16).padLeft(2, '0'),
   ).join();
 
-  Future<PeerMessage> enqueue(String peer, String text, {PeerReply? reply}) =>
-      _insert(
-        _history.database,
-        peer,
-        newId(),
-        text,
-        outgoing: true,
-        reply: reply,
-      );
+  Future<PeerMessage> enqueue(
+    String peer,
+    String text, {
+    PeerReply? reply,
+    bool oneTime = false,
+  }) => _insert(
+    _history.database,
+    peer,
+    newId(),
+    text,
+    outgoing: true,
+    reply: reply,
+    oneTime: oneTime,
+  );
 
   /// Records something that happened in the conversation. A notice stays on
   /// this device and is never unread.
@@ -288,6 +294,105 @@ class PeerMessageStore {
         whereArgs: [_id(peer), outgoing ? 1 : 0, id],
       ) !=
       0;
+
+  /// Starts the view-once window on first open and removes the text once due.
+  Future<DateTime?> openOneTimeText(String peer, String id) =>
+      _history.database.transaction((db) async {
+        final rows = await db.query(
+          'peer_message',
+          columns: ['one_time', 'expires_at_ms', 'deleted'],
+          where: 'peer = ? AND message_id = ? AND outgoing = 0',
+          whereArgs: [_id(peer), id],
+          limit: 1,
+        );
+        if (rows.isEmpty ||
+            rows.first['one_time'] != 1 ||
+            rows.first['deleted'] == 1) {
+          return null;
+        }
+        final now = DateTime.now();
+        final expiry =
+            rows.first['expires_at_ms'] as int? ??
+            now.add(const Duration(seconds: 10)).millisecondsSinceEpoch;
+        if (rows.first['expires_at_ms'] == null) {
+          await db.update(
+            'peer_message',
+            {'expires_at_ms': expiry},
+            where: 'peer = ? AND message_id = ? AND outgoing = 0 AND expires_at_ms IS NULL AND deleted = 0',
+            whereArgs: [_id(peer), id],
+          );
+        }
+        if (now.millisecondsSinceEpoch >= expiry) {
+          final row = await _find(db, peer, id, outgoing: false);
+          if (row != null) {
+            await _eraseRow(db, peer, id, row, outgoing: false);
+            await _queue(db, peer, 'expire', id, outgoing: false);
+          }
+          return null;
+        }
+        return DateTime.fromMillisecondsSinceEpoch(expiry);
+      });
+
+  Future<List<({String peer, String id, DateTime expiresAt})>>
+  expiringTexts() async {
+    final peers = {for (final e in _index.entries) e.value.id: e.key};
+    return [
+      for (final row in await _history.database.query(
+        'peer_message',
+        where: 'outgoing = 0 AND one_time = 1 AND expires_at_ms IS NOT NULL AND deleted = 0',
+      ))
+        if (peers[row['peer']] case final peer?)
+          (
+            peer: peer,
+            id: row['message_id'] as String,
+            expiresAt: DateTime.fromMillisecondsSinceEpoch(
+              row['expires_at_ms'] as int,
+            ),
+          ),
+    ];
+  }
+
+  Future<bool> expireOneTimeText(
+    String peer,
+    String id,
+    DateTime deadline,
+  ) async {
+    if (DateTime.now().isBefore(deadline)) return false;
+    return _history.database.transaction((db) async {
+      final row = await _find(db, peer, id, outgoing: false);
+      if (row == null || row['deleted'] == 1) return false;
+      await _eraseRow(db, peer, id, row, outgoing: false);
+      await _queue(db, peer, 'expire', id, outgoing: false);
+      return true;
+    });
+  }
+
+  Future<bool> expirePeerText(String peer, String id) =>
+      _history.database.transaction((db) async {
+        final row = await _find(db, peer, id, outgoing: true);
+        if (row == null || row['one_time'] != 1 || row['deleted'] == 1) {
+          return false;
+        }
+        await _eraseRow(db, peer, id, row, outgoing: true);
+        return true;
+      });
+
+  Future<void> queueViewedMedia(String peer, String id) =>
+      _history.database.transaction((db) async {
+        await _queue(db, peer, 'expire', id, outgoing: false);
+      });
+
+  Future<bool> peerViewedMedia(String peer, String id) async {
+    final row = await message(peer, id, outgoing: true);
+    if (row?.file?.oneTime != true) return false;
+    return setFileState(
+      peer,
+      id,
+      FileState.viewed,
+      outgoing: true,
+      from: [FileState.ready, FileState.waiting],
+    );
+  }
 
   /// Consumes a one-time attachment before opening it. Only one caller can
   /// change a complete attachment from ready to viewed.
@@ -401,18 +506,28 @@ class PeerMessageStore {
     String id,
     String text, {
     PeerReply? reply,
+    bool oneTime = false,
   }) {
     return _history.database.transaction((db) async {
       final row = await _find(db, peer, id, outgoing: false);
       if (row != null) {
         if (row['deleted'] == 0 &&
             row['edited'] == 0 &&
-            (await _decode(row)).text != text) {
+            ((await _decode(row)).text != text ||
+                row['one_time'] != (oneTime ? 1 : 0))) {
           throw const PeerFailure('conflictingMessage');
         }
         return null;
       }
-      return _insert(db, peer, id, text, outgoing: false, reply: reply);
+      return _insert(
+        db,
+        peer,
+        id,
+        text,
+        outgoing: false,
+        reply: reply,
+        oneTime: oneTime,
+      );
     });
   }
 
@@ -506,6 +621,18 @@ class PeerMessageStore {
   }) => _history.database.transaction((db) async {
     final row = await _find(db, peer, id, outgoing: outgoing);
     if (row == null || row['deleted'] == 1) return false;
+    await _eraseRow(db, peer, id, row, outgoing: outgoing, forPeer: forPeer);
+    return true;
+  });
+
+  Future<void> _eraseRow(
+    DatabaseExecutor db,
+    String peer,
+    String id,
+    Map<String, Object?> row, {
+    required bool outgoing,
+    bool forPeer = false,
+  }) async {
     _opened.remove(row['sequence']);
     await db.update(
       'peer_message',
@@ -529,8 +656,7 @@ class PeerMessageStore {
     if (forPeer && outgoing) {
       await _queue(db, peer, 'delete', id, outgoing: true);
     }
-    return true;
-  });
+  }
 
   /// Takes a reaction back: one of this device, which the peer is told, or
   /// one of the peer.
@@ -744,7 +870,7 @@ class PeerMessageStore {
       if (cancelled?.call() ?? false) return const [];
       final batch = await page(peer, before: before);
       for (final message in batch.messages) {
-        if (message.notice) continue;
+        if (message.notice || message.oneTime) continue;
         if (message.text.toLowerCase().contains(wanted)) found.add(message);
       }
       seen += batch.messages.length;
@@ -910,6 +1036,7 @@ class PeerMessageStore {
     PeerReply? reply,
     (String, FileState)? file,
     bool notice = false,
+    bool oneTime = false,
   }) async {
     _checkText(text);
     final scope = _scope(peer, id, outgoing);
@@ -921,6 +1048,7 @@ class PeerMessageStore {
       'outgoing': outgoing ? 1 : 0,
       'delivered': notice && outgoing ? 1 : 0,
       if (notice) ...{'notice': 1, 'is_read': 1},
+      'one_time': oneTime ? 1 : 0,
       'time_ms': time.millisecondsSinceEpoch,
       'encrypted_body': cipher,
       if (reply != null)
@@ -958,6 +1086,7 @@ class PeerMessageStore {
         null => null,
       },
       notice: notice,
+      oneTime: oneTime,
       time: time,
     );
   }
@@ -995,7 +1124,9 @@ class PeerMessageStore {
     return (
       sequence: row['sequence'] as int,
       id: id,
-      text: await _cipher.open(scope, row['encrypted_body'] as Uint8List),
+      text: row['deleted'] == 1
+          ? ''
+          : await _cipher.open(scope, row['encrypted_body'] as Uint8List),
       outgoing: outgoing,
       delivered: row['delivered'] == 1,
       read: row['is_read'] == 1,
@@ -1020,6 +1151,7 @@ class PeerMessageStore {
         _ => null,
       },
       notice: row['notice'] == 1,
+      oneTime: row['one_time'] == 1,
       time: DateTime.fromMillisecondsSinceEpoch(row['time_ms'] as int),
     );
   }

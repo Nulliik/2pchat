@@ -91,6 +91,8 @@ class _ContactChatPageState extends State<ContactChatPage> {
   bool _loading = false;
   bool _failed = false;
   bool _sending = false;
+  final _textCountdowns = <String, int>{};
+  final _textExpiryTimers = <String, Timer>{};
   bool _awayFromLatest = false;
   int? _historyAnchor;
   int _navigation = 0;
@@ -338,7 +340,7 @@ class _ContactChatPageState extends State<ContactChatPage> {
         '.gif',
       ].contains(path.extension(name).toLowerCase());
 
-  /// The editor's view-once switch is the attachment sheet's too.
+  /// Remembers the editor's view-once choice for the next media selection.
   void _keepOneTime(bool value) {
     if (mounted && value != _oneTime) setState(() => _oneTime = value);
   }
@@ -547,10 +549,38 @@ class _ContactChatPageState extends State<ContactChatPage> {
     }
   }
 
+  Future<void> _openOneTimeText(PeerMessage message) async {
+    final deadline = await widget.hub.openOneTimeText(widget.peer, message.id);
+    if (!mounted || deadline == null) return;
+    setState(
+      () => _textCountdowns[message.id] =
+          (deadline.difference(DateTime.now()).inMilliseconds / 1000).ceil(),
+    );
+    _textExpiryTimers.remove(message.id)?.cancel();
+    _textExpiryTimers[message.id] = Timer.periodic(
+      const Duration(milliseconds: 200),
+      (timer) {
+        final remaining = deadline.difference(DateTime.now());
+        if (!mounted || remaining <= Duration.zero) {
+          timer.cancel();
+          _textExpiryTimers.remove(message.id);
+          if (mounted) setState(() => _textCountdowns.remove(message.id));
+          unawaited(_reload());
+          return;
+        }
+        final seconds = (remaining.inMilliseconds / 1000).ceil();
+        if (_textCountdowns[message.id] != seconds) {
+          setState(() => _textCountdowns[message.id] = seconds);
+        }
+      },
+    );
+  }
+
   /// A player for a sound or a video that is complete on this device.
   Widget? _media(PeerMessage message) {
     final file = message.file!;
-    if (file.oneTime && !message.outgoing && file.state == FileState.viewed) {
+    if (file.oneTime && file.state == FileState.viewed) return null;
+    if (file.oneTime && !message.outgoing) {
       return null;
     }
     final complete =
@@ -569,14 +599,6 @@ class _ContactChatPageState extends State<ContactChatPage> {
       );
     }
     if (isVideoName(file.name)) {
-      if (file.oneTime && !message.outgoing) {
-        return VideoTile(
-          key: ValueKey(file.meta),
-          unasked: false,
-          poster: () async => null,
-          onOpen: () => _openOneTime(message),
-        );
-      }
       return VideoTile(
         key: ValueKey(file.meta),
         unasked: decodesUnasked(outgoing: message.outgoing),
@@ -701,6 +723,9 @@ class _ContactChatPageState extends State<ContactChatPage> {
     unawaited(widget.hub.voice.stop());
     unawaited(_voice.close());
     _typingIdle?.cancel();
+    for (final timer in _textExpiryTimers.values) {
+      timer.cancel();
+    }
     if (_typing) unawaited(widget.hub.setTyping(widget.peer, false));
     unawaited(_changes?.cancel());
     unawaited(_fileErrors?.cancel());
@@ -885,7 +910,7 @@ class _ContactChatPageState extends State<ContactChatPage> {
     if (mounted && selected != null) await _jumpTo(selected);
   }
 
-  Future<void> _send() async {
+  Future<void> _send({bool oneTime = false}) async {
     final strings = AppLocalizations.of(context);
     final submitted = _draft.text;
     final text = submitted.trim();
@@ -900,6 +925,7 @@ class _ContactChatPageState extends State<ContactChatPage> {
         await widget.hub.send(
           widget.peer,
           text,
+          oneTime: oneTime,
           reply: reply == null
               ? null
               : (id: reply.id, text: messagePreview(strings, reply)),
@@ -945,10 +971,21 @@ class _ContactChatPageState extends State<ContactChatPage> {
       picture: showPicture
           ? () => widget.hub.picture(widget.peer, message)
           : null,
-      preview: message.outgoing || file.oneTime
+      preview: message.outgoing
           ? null
-          : () =>
-                widget.hub.previews.of(widget.peer, file.meta, outgoing: false),
+          : () async {
+              if (file.oneTime) {
+                return widget.hub.previews.oneTimeIncoming(
+                  widget.peer,
+                  file.meta,
+                );
+              }
+              return widget.hub.previews.of(
+                widget.peer,
+                file.meta,
+                outgoing: false,
+              );
+            },
       outgoing: message.outgoing,
       online: thread?.presence == PeerPresence.online,
       progress: widget.hub.fileProgress(widget.peer, message.id),
@@ -994,21 +1031,40 @@ class _ContactChatPageState extends State<ContactChatPage> {
     }
     final album = albumAt(_messages, index);
     if (album != null && album.isEmpty) return const SizedBox.shrink();
+    if (message.oneTime && message.text.isEmpty) {
+      return MessageBubble(
+        key: ValueKey(message.sequence),
+        text: strings.messageExpired,
+        outgoing: message.outgoing,
+        time: message.time,
+      );
+    }
     return SwipeReply(
       key: ValueKey(message.sequence),
       highlighted: message.sequence == _historyAnchor,
       outgoing: message.outgoing,
-      onReply: () => _startReply(album?.firstOrNull ?? message),
+      onReply: () {
+        if (!message.oneTime) _startReply(album?.firstOrNull ?? message);
+      },
       child: album != null && album.length > 1
           ? _albumBubble(message, album, thread, strings)
           : MessageBubble(
-              text: message.text,
+              text: message.oneTime && !message.outgoing ? '' : message.text,
               quote: message.reply?.text,
               onQuote: message.reply == null ? null : () => _openQuote(message),
               chips: reactionChips(message.reactions),
               onReaction: (emoji) => unawaited(_toggleReaction(message, emoji)),
-              onActions: () => _actions(message),
-              body: _body(message, thread),
+              onActions: message.oneTime ? null : () => _actions(message),
+              body:
+                  message.oneTime &&
+                      !message.outgoing &&
+                      message.text.isNotEmpty
+                  ? _OneTimeText(
+                      text: message.text,
+                      seconds: _textCountdowns[message.id],
+                      onOpen: () => unawaited(_openOneTimeText(message)),
+                    )
+                  : _body(message, thread),
               plain: _isSticker(message),
               outgoing: message.outgoing,
               time: message.time,
@@ -1226,10 +1282,9 @@ class _ContactChatPageState extends State<ContactChatPage> {
                                     ),
                               onFile: _fileBusy ? null : () => _file(_attach),
                               onGif: _fileBusy ? null : () => _file(_gif),
-                              oneTime: _oneTime,
-                              onOneTimeChanged: (value) => setState(() {
-                                _oneTime = value;
-                              }),
+                              onSendOneTime: _editing == null
+                                  ? () => _send(oneTime: true)
+                                  : null,
                             ),
                           ],
                         ),
@@ -1242,6 +1297,62 @@ class _ContactChatPageState extends State<ContactChatPage> {
           ),
         );
       },
+    );
+  }
+}
+
+class _OneTimeText extends StatelessWidget {
+  const _OneTimeText({
+    required this.text,
+    required this.seconds,
+    required this.onOpen,
+  });
+
+  final String text;
+  final int? seconds;
+  final VoidCallback onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = AppLocalizations.of(context);
+    final duration = MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : const Duration(milliseconds: 220);
+    return AnimatedSwitcher(
+      duration: duration,
+      child: seconds == null
+          ? TextButton.icon(
+              key: const ValueKey('text-locked'),
+              onPressed: onOpen,
+              icon: const Icon(Icons.timer_outlined),
+              label: Text(strings.attachmentViewOnce),
+            )
+          : Padding(
+              key: const ValueKey('text-open'),
+              padding: const EdgeInsets.only(top: 4),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(text),
+                  const SizedBox(height: 6),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      SizedBox.square(
+                        dimension: 16,
+                        child: CircularProgressIndicator(
+                          value: seconds! / 10,
+                          strokeWidth: 2,
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Text('${seconds}s'),
+                    ],
+                  ),
+                ],
+              ),
+            ),
     );
   }
 }

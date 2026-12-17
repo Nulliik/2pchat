@@ -1,8 +1,10 @@
 import 'package:flutter/services.dart';
+import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:material_ui/material_ui.dart';
 
 import '../chat/attachment_panel.dart';
 import '../chat/composer_style.dart';
+import '../chat/haptics.dart';
 import '../l10n/app_localizations.dart';
 import '../keyboard_privacy.dart';
 import '../media/voice_composer.dart';
@@ -26,8 +28,7 @@ class ContactComposer extends StatefulWidget {
     this.onVideo,
     this.onFile,
     this.onPoll,
-    this.oneTime = false,
-    this.onOneTimeChanged,
+    this.onSendOneTime,
   });
 
   final TextEditingController draft;
@@ -50,8 +51,7 @@ class ContactComposer extends StatefulWidget {
 
   /// Shown in groups.
   final VoidCallback? onPoll;
-  final bool oneTime;
-  final ValueChanged<bool>? onOneTimeChanged;
+  final VoidCallback? onSendOneTime;
 
   @override
   State<ContactComposer> createState() => _ContactComposerState();
@@ -125,20 +125,6 @@ class _ContactComposerState extends State<ContactComposer> {
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      if (widget.onOneTimeChanged != null)
-                        SwitchListTile(
-                          key: const ValueKey('attachment-one-time'),
-                          dense: true,
-                          contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                          ),
-                          secondary: const Icon(Icons.timer_outlined),
-                          title: Text(strings.attachmentViewOnce),
-                          value: widget.oneTime,
-                          onChanged: widget.busy
-                              ? null
-                              : widget.onOneTimeChanged,
-                        ),
                       AttachmentPanel(
                         actions: [
                           for (final (icon, label, onTap) in actions)
@@ -270,15 +256,11 @@ class _ContactComposerState extends State<ContactComposer> {
                     ),
                     ComposerSlot(
                       child: widget.editing || hasText
-                          ? IconButton.filled(
+                          ? _SendButton(
                               key: const ValueKey('contact-send'),
-                              style: IconButton.styleFrom(
-                                minimumSize: const Size.square(44),
-                                maximumSize: const Size.square(44),
-                              ),
-                              onPressed: hasText ? widget.onSend : null,
-                              tooltip: strings.peerSend,
-                              icon: const Icon(Icons.arrow_upward_rounded),
+                              enabled: hasText,
+                              onSend: widget.onSend,
+                              onSendOneTime: widget.onSendOneTime,
                             )
                           : VoiceButton(
                               composer: widget.voice,
@@ -294,6 +276,109 @@ class _ContactComposerState extends State<ContactComposer> {
           ),
         ),
       ],
+    );
+  }
+}
+
+class _SendButton extends StatefulWidget {
+  const _SendButton({
+    super.key,
+    required this.enabled,
+    required this.onSend,
+    required this.onSendOneTime,
+  });
+
+  final bool enabled;
+  final VoidCallback onSend;
+  final VoidCallback? onSendOneTime;
+
+  @override
+  State<_SendButton> createState() => _SendButtonState();
+}
+
+class _SendButtonState extends State<_SendButton> {
+  bool _holding = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final duration = MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : const Duration(milliseconds: 180);
+    final strings = AppLocalizations.of(context);
+    return Semantics(
+      customSemanticsActions: {
+        if (widget.enabled && widget.onSendOneTime != null)
+          CustomSemanticsAction(label: strings.attachmentViewOnce):
+              widget.onSendOneTime!,
+      },
+      child: GestureDetector(
+        onLongPressStart: widget.enabled && widget.onSendOneTime != null
+            ? (_) {
+                setState(() => _holding = true);
+                Haptics.press();
+              }
+            : null,
+        onLongPressEnd: widget.onSendOneTime == null
+            ? null
+            : (_) {
+                setState(() => _holding = false);
+                if (widget.enabled) widget.onSendOneTime!();
+              },
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            if (_holding)
+              Positioned(
+                right: 0,
+                bottom: 52,
+                child: TweenAnimationBuilder<double>(
+                  tween: Tween(begin: 0.85, end: 1),
+                  duration: duration,
+                  builder: (context, scale, child) =>
+                      Transform.scale(scale: scale, child: child),
+                  child: Material(
+                    color: Theme.of(context).colorScheme.inverseSurface,
+                    borderRadius: BorderRadius.circular(16),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 8,
+                      ),
+                      child: Text(
+                        strings.attachmentViewOnce,
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.onInverseSurface,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            AnimatedScale(
+              scale: _holding ? 1.12 : 1,
+              duration: duration,
+              curve: Curves.easeOutCubic,
+              child: IconButton.filled(
+                style: IconButton.styleFrom(
+                  minimumSize: const Size.square(44),
+                  maximumSize: const Size.square(44),
+                ),
+                onPressed: widget.enabled ? widget.onSend : null,
+                icon: AnimatedSwitcher(
+                  duration: duration,
+                  child: Icon(
+                    _holding
+                        ? Icons.timer_10_rounded
+                        : Icons.arrow_upward_rounded,
+                    key: ValueKey(_holding),
+                  ),
+                ),
+                tooltip: strings.peerSend,
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

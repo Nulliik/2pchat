@@ -111,6 +111,7 @@ class MessengerHub extends ChangeNotifier {
   final _files = <String, HubFiles>{};
   StreamSubscription<void>? _events;
   Timer? _resend;
+  final _textExpiry = <(String, String), Timer>{};
   Set<String>? _addresses;
   List<String>? _published;
   late final _keys = RouteKeys(profile, engine.routeKey);
@@ -157,6 +158,51 @@ class MessengerHub extends ChangeNotifier {
     }
   }
 
+  Future<void> _restoreTextExpiry() async {
+    for (final item in await store.expiringTexts()) {
+      _scheduleTextExpiry(item.peer, item.id, item.expiresAt);
+    }
+  }
+
+  void _scheduleTextExpiry(String peer, String id, DateTime deadline) {
+    final key = (peer, id);
+    _textExpiry.remove(key)?.cancel();
+    final delay = deadline.difference(DateTime.now());
+    _textExpiry[key] = Timer(delay.isNegative ? Duration.zero : delay, () {
+      _textExpiry.remove(key);
+      if (_closed) return;
+      unawaited(_expireText(peer, id, deadline));
+    });
+  }
+
+  Future<void> _expireText(String peer, String id, DateTime deadline) async {
+    try {
+      if (await store.expireOneTimeText(peer, id, deadline)) {
+        await _changed(peer);
+      } else if (DateTime.now().isBefore(deadline)) {
+        _scheduleTextExpiry(peer, id, deadline);
+      }
+    } catch (_) {
+      if (!_closed) {
+        _scheduleTextExpiry(
+          peer,
+          id,
+          DateTime.now().add(const Duration(seconds: 1)),
+        );
+      }
+    }
+  }
+
+  Future<DateTime?> openOneTimeText(String peer, String id) async {
+    final deadline = await store.openOneTimeText(peer, id);
+    if (deadline != null) {
+      _scheduleTextExpiry(peer, id, deadline);
+    } else {
+      await _changed(peer);
+    }
+    return deadline;
+  }
+
   static Future<MessengerHub> open(PreviewProfile profile) async {
     final directory = await profile.directory();
     final engine = await EngineService.open(directory.path);
@@ -187,6 +233,7 @@ class MessengerHub extends ChangeNotifier {
     await reloadContacts();
     await _choices.load();
     await _purgeViewedFiles();
+    await _restoreTextExpiry();
     await wallpapers.load([for (final r in _records) r.fingerprint]);
     wallpapers
       ..onShared = _wallpaperNotice
@@ -779,8 +826,18 @@ class MessengerHub extends ChangeNotifier {
       store.page(peer, before: before);
 
   /// Stores [text] for [peer] and sends it as soon as the peer is online.
-  Future<PeerMessage> send(String peer, String text, {PeerReply? reply}) async {
-    final message = await store.enqueue(peer, text, reply: reply);
+  Future<PeerMessage> send(
+    String peer,
+    String text, {
+    PeerReply? reply,
+    bool oneTime = false,
+  }) async {
+    final message = await store.enqueue(
+      peer,
+      text,
+      reply: reply,
+      oneTime: oneTime,
+    );
     await _changed(peer);
     return message;
   }
@@ -1410,6 +1467,7 @@ class MessengerHub extends ChangeNotifier {
         !await store.isViewed(peer, message.id)) {
       return;
     }
+    await store.queueViewedMedia(peer, message.id);
     try {
       await engine.deleteFile(peer, file.meta, outgoing: false);
     } on EngineFailure {
@@ -1642,6 +1700,7 @@ class MessengerHub extends ChangeNotifier {
           :final text,
           :final replyTo,
           :final replyText,
+          :final oneTime,
         ):
           PeerMessage? stored;
           try {
@@ -1650,6 +1709,7 @@ class MessengerHub extends ChangeNotifier {
               id,
               text,
               reply: replyTo == null ? null : (id: replyTo, text: replyText),
+              oneTime: oneTime,
             );
           } on PeerFailure catch (failure) {
             // A different body under a known ID is never acknowledged.
@@ -1892,6 +1952,18 @@ class MessengerHub extends ChangeNotifier {
       case ControlKind.edit:
         changed = await store.edit(peer, id, text, outgoing: false);
       case ControlKind.delete:
+        if (control == 'expire:$id') {
+          final message = await store.message(peer, id, outgoing: true);
+          if (message?.file?.oneTime == true) {
+            changed = await store.peerViewedMedia(peer, id);
+            if (changed) {
+              await _removeFile(peer, message!.file!, outgoing: true);
+            }
+          } else {
+            changed = await store.expirePeerText(peer, id);
+          }
+          break;
+        }
         final message = await store.message(peer, id, outgoing: false);
         changed = await store.delete(peer, id, outgoing: false);
         if (changed && message?.file != null) {
@@ -1921,7 +1993,9 @@ class MessengerHub extends ChangeNotifier {
         if (!await _sendPin(peer, control)) return;
         continue;
       }
-      final kind = ControlKind.values.asNameMap()[control.kind];
+      final kind = control.kind == 'expire'
+          ? ControlKind.delete
+          : ControlKind.values.asNameMap()[control.kind];
       var text = '';
       if (kind == ControlKind.edit) {
         text =
@@ -1952,7 +2026,8 @@ class MessengerHub extends ChangeNotifier {
               ? ''
               : control.id,
         );
-        if (!confirmed || control.tries + 1 >= _maxControlTries) {
+        if (!confirmed ||
+            control.kind != 'expire' && control.tries + 1 >= _maxControlTries) {
           await store.removeControl(peer, control.id);
         } else {
           await store.controlSent(peer, control.id);
@@ -2017,6 +2092,7 @@ class MessengerHub extends ChangeNotifier {
             message.text,
             replyTo: message.reply?.id,
             replyText: message.reply?.text,
+            oneTime: message.oneTime,
           );
         } on EngineFailure {
           return; // Offline again; the next reconnect resumes.
@@ -2048,6 +2124,10 @@ class MessengerHub extends ChangeNotifier {
     ShownPictures.clear();
     updates.close();
     _resend?.cancel();
+    for (final timer in _textExpiry.values) {
+      timer.cancel();
+    }
+    _textExpiry.clear();
     _routeWatch?.cancel();
     for (final MapEntry(key: route, value: overlay) in _routes.entries) {
       try {

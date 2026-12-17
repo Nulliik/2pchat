@@ -121,6 +121,8 @@
   "attachmentSave": "Enregistrer le fichier",
   "attachmentViewOnce": "Voir une fois",
   "attachmentViewed": "Déjà consulté",
+  "messageDeleted": "Supprimé",
+  "messageExpired": "Expiré",
   "attachmentDismiss": "Masquer le fichier",
   "attachmentError": "L’opération sur le fichier a échoué.",
   "attachmentSizeError": "Choisissez un fichier non vide de 100 Mio maximum.",

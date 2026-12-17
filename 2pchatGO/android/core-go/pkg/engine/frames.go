@@ -6,6 +6,7 @@ import (
 	"unicode/utf8"
 
 	"twopchat/core/pkg/preview"
+	"twopchat/core/pkg/protocol"
 	"twopchat/core/pkg/session"
 )
 
@@ -27,10 +28,10 @@ const (
 	// typeUnreact takes a reaction back. The Kotlin client knows no such
 	// frame and would show any other one as an added reaction, so it gets none.
 	typeUnreact = "reaction_remove"
-	typeAck      = "edit_ack"
-	typePin      = "pin_message"
-	typeUnpin    = "unpin_message"
-	typePinAck   = "pin_state_ack"
+	typeAck     = "edit_ack"
+	typePin     = "pin_message"
+	typeUnpin   = "unpin_message"
+	typePinAck  = "pin_state_ack"
 
 	maxFrameText = 16000
 	maxQuote     = 500
@@ -46,6 +47,7 @@ type Message struct {
 	Text      string
 	ReplyTo   string
 	ReplyText string
+	OneTime   bool
 }
 
 // Control acts on a message: read, edit, delete, reaction, pin, unpin, or ack of
@@ -98,6 +100,20 @@ func quote(text string) string {
 func (e *Engine) SendMessage(fingerprint string, m Message) error {
 	if !validID(m.ID) || !validFrameText(m.Text) || m.ReplyTo != "" && !validID(m.ReplyTo) {
 		return preview.ErrText
+	}
+	if m.OneTime {
+		e.mu.Lock()
+		p := e.peers[fingerprint]
+		e.mu.Unlock()
+		if !e.supportsViewOnceText(p) {
+			return preview.ErrText
+		}
+		fields := map[string]any{"type": typeText, "message_id": m.ID, "text": m.Text, "view_once": true}
+		if m.ReplyTo != "" {
+			fields["type"] = typeReply
+			fields["reply_to_id"], fields["reply_to_text"] = m.ReplyTo, quote(m.ReplyText)
+		}
+		return e.sendCounted(fingerprint, fields)
 	}
 	if e.usesDeliveryV1(fingerprint) {
 		fields, err := preview.DeliveryFields(preview.DeliveryEvent{ID: m.ID, Text: m.Text})
@@ -220,6 +236,20 @@ func (e *Engine) setDeliveryV1(p *peer, v1 bool) {
 	e.mu.Unlock()
 }
 
+func (e *Engine) supportsViewOnceText(p *peer) bool {
+	if p == nil {
+		return false
+	}
+	e.mu.Lock()
+	s, presented := p.session, p.presented
+	e.mu.Unlock()
+	if s == nil || !presented {
+		return false
+	}
+	n := s.NegotiatedProtocol()
+	return n != nil && n.Supports(protocol.ViewOnceText)
+}
+
 // receiveChat handles one chat frame and reports whether it was one.
 func (e *Engine) receiveChat(p *peer, s *session.Session, msg map[string]any) bool {
 	str := func(key string) string { value, _ := msg[key].(string); return value }
@@ -254,9 +284,13 @@ func (e *Engine) receiveChat(p *peer, s *session.Session, msg map[string]any) bo
 		if !validID(id) || !validFrameText(text) {
 			return true
 		}
+		oneTime := msg["view_once"] == true
+		if oneTime && !e.supportsViewOnceText(p) {
+			return true
+		}
 		e.setTyping(p, s, false)
 		e.setDeliveryV1(p, false)
-		event := Event{Kind: KindMessage, Peer: p.fingerprint, ID: id, Text: text}
+		event := Event{Kind: KindMessage, Peer: p.fingerprint, ID: id, Text: text, OneTime: oneTime}
 		if kind == typeReply && validID(str("reply_to_id")) {
 			event.ReplyTo, event.ReplyText = str("reply_to_id"), quote(str("reply_to_text"))
 		}

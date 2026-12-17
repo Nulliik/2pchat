@@ -141,7 +141,7 @@ void main() {
       ),
     );
     expect(find.byKey(const ValueKey('one-time-open')), findsNothing);
-    expect(find.text('Already viewed'), findsOneWidget);
+    expect(find.text('Deleted'), findsOneWidget);
   });
 
   testWidgets('a one-time offer never shows the sender preview', (

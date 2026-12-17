@@ -29,6 +29,7 @@ PeerMessage _message(
           state: FileState.ready,
         ),
   notice: false,
+  oneTime: false,
   time: DateTime(2026),
 );
 

@@ -15,6 +15,28 @@ import 'package:twopchat_preview/profile/preview_profile.dart';
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
+  testWidgets('one-time text keeps its first-open deadline and queues expiry', (
+    _,
+  ) async {
+    final directory = await Directory.systemTemp.createTemp('2pchat-once-');
+    addTearDown(() => directory.delete(recursive: true));
+    final peer = base64Encode(List.filled(32, 2));
+    final store = await PeerMessageStore.open(_TestProfile(directory));
+    addTearDown(store.close);
+    await store.bindIdentity(base64Encode(List.filled(32, 1)));
+    const id = 'once';
+    await store.receive(peer, id, 'private', oneTime: true);
+    final deadline = (await store.openOneTimeText(peer, id))!;
+    expect(await store.openOneTimeText(peer, id), deadline);
+    expect(await store.expireOneTimeText(peer, id, deadline), isFalse);
+    expect(await store.expireOneTimeText(peer, id, DateTime.now()), isTrue);
+    final tombstone = (await store.page(peer)).messages.single;
+    expect(tombstone.oneTime, isTrue);
+    expect(tombstone.text, isEmpty);
+    expect((await store.controls(peer)).single.kind, 'expire');
+    expect(await store.receive(peer, id, 'private', oneTime: true), isNull);
+  });
+
   testWidgets('commits encrypted messages and preserves receipt state', (
     _,
   ) async {
@@ -99,10 +121,7 @@ void main() {
     expect(await store.edit(peer, theirs, 'fixed', outgoing: false), isTrue);
     // A late copy of the first text neither conflicts nor undoes the edit.
     expect(await store.receive(peer, theirs, 'their text'), isNull);
-    expect(
-      (await store.message(peer, theirs, outgoing: false))?.text,
-      'fixed',
-    );
+    expect((await store.message(peer, theirs, outgoing: false))?.text, 'fixed');
 
     // Not delivered yet: the queued copy would overwrite the edit.
     expect(await store.edit(peer, mine.id, 'new', outgoing: true), isFalse);
@@ -201,10 +220,7 @@ void main() {
     expect((swapped.fresh, swapped.message), (false, null));
     Future<bool> move(FileState to, List<FileState> from) =>
         store.setFileState(peer, 'in1', to, outgoing: false, from: from);
-    expect(
-      await move(FileState.ready, [FileState.receiving]),
-      isFalse,
-    );
+    expect(await move(FileState.ready, [FileState.receiving]), isFalse);
     expect(await move(FileState.receiving, [FileState.offered]), isTrue);
     expect((await store.receivingFiles(peer)).single.id, 'in1');
     expect(await store.files(peer), hasLength(2));
@@ -235,22 +251,15 @@ void main() {
     expect(found.single.text, 'Сообщение 3 Иголка');
     expect(await store.search(peer, '  '), isEmpty);
     expect(await store.search(peer, 'сообщение'), hasLength(50));
-    expect(
-      await store.search(peer, 'иголка', cancelled: () => true),
-      isEmpty,
-    );
+    expect(await store.search(peer, 'иголка', cancelled: () => true), isEmpty);
 
     await store.pin(peer, found.single);
     await store.pin(peer, found.single);
     expect((await store.controls(peer)).single.kind, 'pin');
     var pinned = await store.pinned(peer);
     expect((pinned.message?.id, pinned.version), (found.single.id, 2));
-    Future<bool> theirs(String? id, int version) => store.peerPinned(
-      peer,
-      id,
-      outgoing: false,
-      version: version,
-    );
+    Future<bool> theirs(String? id, int version) =>
+        store.peerPinned(peer, id, outgoing: false, version: version);
     expect(await theirs('in1', 1), isFalse);
     // The same version: the greater fingerprint wins, once.
     expect(await theirs('in1', 2), isTrue);
@@ -417,7 +426,12 @@ Future<void> _openPeers(
       whereArgs: [id],
     );
     for (final table in ['peer_message', 'peer_control', 'peer_pin']) {
-      await db.update(table, {'peer': peer}, where: 'peer = ?', whereArgs: [id]);
+      await db.update(
+        table,
+        {'peer': peer},
+        where: 'peer = ?',
+        whereArgs: [id],
+      );
     }
   }
   await db.update('peer_pin', {'actor': owner}, where: "actor = 'me'");
