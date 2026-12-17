@@ -38,9 +38,8 @@ class AppUpdate {
 enum UpdateStage { idle, checking, downloading, installing }
 
 /// route: the chosen routes leave no way now; folder: the folder of the
-/// application cannot be written; permission: the user is asked to let this
-/// application install others.
-enum UpdateProblem { route, signature, folder, permission, failed }
+/// application cannot be written.
+enum UpdateProblem { route, signature, folder, failed }
 
 /// Looks for new versions, and installs one when the user says so.
 class UpdateService extends ChangeNotifier {
@@ -179,10 +178,28 @@ class UpdateService extends ChangeNotifier {
   }
 
   /// Fetches and installs the version that was found. On Windows the application
-  /// ends and starts again; on Android the system asks.
+  /// ends and starts again; on Android the release page opens in the browser so
+  /// the system installer, not this application, handles the package.
   Future<void> install() async {
     final update = found;
     if (update == null || stage != UpdateStage.idle) return;
+    if (Platform.isAndroid) {
+      problem = null;
+      stage = UpdateStage.installing;
+      _notify();
+      try {
+        final opened = await _android.invokeMethod<bool>('openUpdatePage', {
+          'page': update.page,
+        });
+        if (opened != true) problem = UpdateProblem.failed;
+      } catch (_) {
+        problem = UpdateProblem.failed;
+      } finally {
+        stage = UpdateStage.idle;
+        _notify();
+      }
+      return;
+    }
     stage = UpdateStage.downloading;
     problem = null;
     done = 0;
@@ -205,17 +222,10 @@ class UpdateService extends ChangeNotifier {
       _progress?.cancel();
       stage = UpdateStage.installing;
       _notify();
-      if (Platform.isWindows) {
-        await _installWindows(
-          file,
-          Directory(path.join(folder.path, update.version)),
-        );
-      } else {
-        final reply = await _android.invokeMethod<String>('installUpdate', {
-          'path': file,
-        });
-        if (reply == 'permission') problem = UpdateProblem.permission;
-      }
+      await _installWindows(
+        file,
+        Directory(path.join(folder.path, update.version)),
+      );
     } on EngineFailure catch (failure) {
       problem = _problem(failure);
     } catch (_) {
@@ -251,10 +261,7 @@ class UpdateService extends ChangeNotifier {
       mode: ProcessStartMode.detached,
     );
     // It waits for the end of this process.
-    await hub.close().timeout(
-      const Duration(seconds: 15),
-      onTimeout: () {},
-    );
+    await hub.close().timeout(const Duration(seconds: 15), onTimeout: () {});
     exit(0);
   }
 

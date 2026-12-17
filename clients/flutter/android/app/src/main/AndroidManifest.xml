@@ -6,7 +6,6 @@
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_REMOTE_MESSAGING" />
-    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <application
         android:label="2PChat Preview"
         android:name=".PreviewApplication"
@@ -93,9 +92,6 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity-alias>
-        <receiver
-            android:name=".UpdateStatusReceiver"
-            android:exported="false" />
         <receiver
             android:name=".NotificationReplyReceiver"
             android:exported="false" />

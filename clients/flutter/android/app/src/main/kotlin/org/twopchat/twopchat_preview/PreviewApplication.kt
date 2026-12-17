@@ -72,20 +72,9 @@ class PreviewApplication : Application() {
                         }
                     }
                 }
-                "installUpdate" -> {
-                    val path = call.argument<String>("path") ?: ""
-                    worker.execute {
-                        val reply = runCatching { AppUpdate.install(this, path) }
-                        MainThread.post {
-                            reply.fold(
-                                onSuccess = { result.success(it) },
-                                onFailure = {
-                                    Log.w(TAG, "update failed: ${it.javaClass.simpleName}")
-                                    result.error("update", "Could not install the update", null)
-                                },
-                            )
-                        }
-                    }
+                "openUpdatePage" -> {
+                    val page = call.argument<String>("page") ?: ""
+                    result.success(runCatching { AppUpdate.open(this, page) }.getOrDefault(false))
                 }
                 "appIcon" -> result.success(
                     mapOf("current" to AppIcon.current(this), "available" to AppIcon.ids),
