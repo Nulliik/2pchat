@@ -434,6 +434,8 @@
   "pairAccept": "Prüfen und warten",
   "pairWaiting": "Warte auf die Verbindung…",
   "engineError": "Das Netzwerkmodul konnte nicht gestartet werden. Lokale Chats funktionieren weiter.",
+  "engineFailureCode": "Diagnosecode: {code}",
+  "@engineFailureCode": {"placeholders": {"code": {"type": "String"}}},
   "settings": "Einstellungen",
   "backgroundMode": "Nachrichten im Hintergrund empfangen",
   "backgroundModeHint": "Hält die Verbindung zu deinen Kontakten, während die App geschlossen ist. Android zeigt eine dauerhafte Benachrichtigung.",

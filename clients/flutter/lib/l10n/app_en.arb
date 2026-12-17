@@ -626,6 +626,8 @@
   "pairAccept": "Verify and wait",
   "pairWaiting": "Waiting for your friend to connect…",
   "engineError": "Couldn’t start the network engine. Local chats still work.",
+  "engineFailureCode": "Diagnostic code: {code}",
+  "@engineFailureCode": {"placeholders": {"code": {"type": "String"}}},
   "settings": "Settings",
   "enabled": "On",
   "disabled": "Off",

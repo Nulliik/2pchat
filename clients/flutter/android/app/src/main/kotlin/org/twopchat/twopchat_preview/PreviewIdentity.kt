@@ -6,6 +6,8 @@ import android.security.keystore.KeyProperties
 import android.util.AtomicFile
 import java.io.DataInputStream
 import java.io.File
+import java.io.IOException
+import java.security.GeneralSecurityException
 import java.security.KeyStore
 import java.security.MessageDigest
 import java.security.SecureRandom
@@ -13,6 +15,23 @@ import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
+
+internal class PreviewIdentityFailure(
+    val diagnosticCode: String,
+    cause: Throwable? = null,
+) : Exception(diagnosticCode, cause)
+
+internal fun previewFailureCode(error: Throwable): String {
+    var cause: Throwable? = error
+    while (cause != null) {
+        when (cause) {
+            is UnsatisfiedLinkError, is NoClassDefFoundError -> return "native-library"
+            is PreviewIdentityFailure -> return cause.diagnosticCode
+        }
+        cause = cause.cause
+    }
+    return "identity"
+}
 
 internal object PreviewIdentity {
     private const val ALIAS = "2pchat_flutter_identity_v1"
@@ -29,12 +48,41 @@ internal object PreviewIdentity {
     /** Opens the persistent engine with this device's identity. */
     @Synchronized
     fun openEngine(context: Context): String {
-        val stateDir = File(context.noBackupFilesDir, "engine").apply { mkdirs() }
-        val seed = loadSeed(context)
         try {
-            return checkNotNull(openEngineNative(seed, stateDir.absolutePath))
-        } finally {
-            seed.fill(0)
+            val stateDir = File(context.noBackupFilesDir, "engine")
+            if (!stateDir.isDirectory && !stateDir.mkdirs() && !stateDir.isDirectory) {
+                throw PreviewIdentityFailure("state-directory")
+            }
+            val seed = try {
+                loadSeed(context)
+            } catch (error: PreviewIdentityFailure) {
+                throw error
+            } catch (error: IOException) {
+                throw PreviewIdentityFailure("identity-file", error)
+            } catch (error: GeneralSecurityException) {
+                throw PreviewIdentityFailure("identity-key", error)
+            } catch (error: Exception) {
+                throw PreviewIdentityFailure("identity-store", error)
+            }
+            try {
+                val reply = try {
+                    openEngineNative(seed, stateDir.absolutePath)
+                } catch (error: UnsatisfiedLinkError) {
+                    throw PreviewIdentityFailure("native-library", error)
+                } ?: throw PreviewIdentityFailure("native-open")
+                if (reply.isBlank()) throw PreviewIdentityFailure("native-open")
+                return reply
+            } finally {
+                seed.fill(0)
+            }
+        } catch (error: PreviewIdentityFailure) {
+            throw error
+        } catch (error: LinkageError) {
+            throw PreviewIdentityFailure("native-library", error)
+        } catch (error: Exception) {
+            throw PreviewIdentityFailure("native-open", error)
+        } catch (error: Error) {
+            throw PreviewIdentityFailure("native-open", error)
         }
     }
 
@@ -43,9 +91,19 @@ internal object PreviewIdentity {
         val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         val key = store.getKey(ALIAS, null) as? SecretKey
         return if (key != null) {
-            readSeed(file, key)
+            try {
+                readSeed(file, key)
+            } catch (error: IOException) {
+                throw PreviewIdentityFailure("identity-file", error)
+            } catch (error: GeneralSecurityException) {
+                throw PreviewIdentityFailure("identity-key", error)
+            } catch (error: IllegalStateException) {
+                throw PreviewIdentityFailure("identity-file", error)
+            }
         } else {
-            check(!file.baseFile.exists() && !store.containsAlias(ALIAS))
+            if (file.baseFile.exists() || store.containsAlias(ALIAS)) {
+                throw PreviewIdentityFailure("identity-key")
+            }
             createSeed(file)
         }
     }

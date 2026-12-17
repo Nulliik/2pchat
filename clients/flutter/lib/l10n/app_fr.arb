@@ -434,6 +434,8 @@
   "pairAccept": "Vérifier et attendre",
   "pairWaiting": "En attente de la connexion…",
   "engineError": "Impossible de démarrer le moteur réseau. Les discussions locales fonctionnent toujours.",
+  "engineFailureCode": "Code de diagnostic : {code}",
+  "@engineFailureCode": {"placeholders": {"code": {"type": "String"}}},
   "settings": "Paramètres",
   "backgroundMode": "Recevoir les messages en arrière-plan",
   "backgroundModeHint": "Garde la connexion avec vos contacts lorsque l’application est fermée. Android affiche une notification permanente.",

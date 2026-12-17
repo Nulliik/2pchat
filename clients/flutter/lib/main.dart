@@ -8,6 +8,7 @@ import 'package:path/path.dart' as path;
 import 'chat/chat_store.dart';
 import 'chat/chat_workspace.dart';
 import 'chat/sqlite_chat_store.dart';
+import 'engine/engine_startup_error.dart';
 import 'l10n/app_localizations.dart';
 import 'lock/app_lock.dart';
 import 'lock/lock_screen.dart';
@@ -271,6 +272,7 @@ typedef _Opened = ({
   MessengerHub? hub,
   MessageNotifier? notifier,
   bool hubFailed,
+  String? hubFailureCode,
   bool introduce,
 });
 
@@ -297,31 +299,50 @@ class _OpenWorkspaceState extends State<_OpenWorkspace> {
         hub: null,
         notifier: null,
         hubFailed: false,
+        hubFailureCode: null,
         introduce: false,
       );
     }
+    return _openWithNetworkFallback(store, profile);
+  }
+
+  Future<_Opened> _openWithNetworkFallback(
+    ChatStore store,
+    PreviewProfile profile,
+  ) async {
+    MessengerHub? hub;
+    MessageNotifier? notifier;
     try {
-      final hub = await MessengerHub.open(profile);
-      final notifier = await MessageNotifier.start(hub);
+      hub = await MessengerHub.open(profile);
+      notifier = await MessageNotifier.start(hub);
       unawaited(hub.updates.start());
       final needsIntroduction =
           widget.introduce &&
           await OnboardingPage.needed(profile).catchError((Object _) => true);
       final needsProfile = hub.ownProfile.name.trim().isEmpty;
-      final introduce = needsIntroduction || needsProfile;
       return (
         store: store,
         hub: hub,
         notifier: notifier,
         hubFailed: false,
-        introduce: introduce,
+        hubFailureCode: null,
+        introduce: needsIntroduction || needsProfile,
       );
-    } catch (_) {
+    } catch (error) {
+      notifier?.close();
+      try {
+        await hub?.close();
+      } catch (_) {
+        // Keep the local chat workspace available after a network startup error.
+      }
+      final code = engineFailureCode(error);
+      debugPrint('2PChat network engine failed: $code');
       return (
         store: store,
         hub: null,
         notifier: null,
         hubFailed: true,
+        hubFailureCode: code,
         introduce: true,
       );
     }
@@ -383,6 +404,10 @@ class _OpenWorkspaceState extends State<_OpenWorkspace> {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(strings.engineError, textAlign: TextAlign.center),
+                    if (opened.hubFailureCode case final code?) ...[
+                      const SizedBox(height: 8),
+                      SelectableText(strings.engineFailureCode(code)),
+                    ],
                     const SizedBox(height: 12),
                     FilledButton(
                       onPressed: () => setState(() => _opening = _open()),

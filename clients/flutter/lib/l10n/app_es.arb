@@ -434,6 +434,8 @@
   "pairAccept": "Verificar y esperar",
   "pairWaiting": "Esperando a que tu amigo se conecte…",
   "engineError": "No se pudo iniciar el motor de red. Los chats locales siguen funcionando.",
+  "engineFailureCode": "Código de diagnóstico: {code}",
+  "@engineFailureCode": {"placeholders": {"code": {"type": "String"}}},
   "settings": "Ajustes",
   "backgroundMode": "Recibir mensajes en segundo plano",
   "backgroundModeHint": "Mantiene la conexión con tus contactos con la aplicación cerrada. Android muestra una notificación permanente.",

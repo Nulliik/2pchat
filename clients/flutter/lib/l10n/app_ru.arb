@@ -476,6 +476,8 @@
   "pairAccept": "Проверить и ждать подключения",
   "pairWaiting": "Ждём подключения друга…",
   "engineError": "Не удалось запустить сетевой модуль. Локальные чаты работают.",
+  "engineFailureCode": "Код диагностики: {code}",
+  "@engineFailureCode": {"placeholders": {"code": {"type": "String"}}},
   "settings": "Настройки",
   "enabled": "Включены",
   "disabled": "Выключены",

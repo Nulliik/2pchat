@@ -797,6 +797,7 @@ class _ContactChatPageState extends State<ContactChatPage> {
 
   String? _status(PeerMessage message, AppLocalizations strings) => [
     if (message.edited) strings.messageEdited,
+    if (message.oneTime && message.outgoing) strings.attachmentViewOnce,
     if (message.outgoing)
       message.read
           ? strings.messageRead
@@ -1544,6 +1545,11 @@ class _OneTimeText extends StatelessWidget {
                 children: [
                   Text(text),
                   const SizedBox(height: 6),
+                  Text(
+                    strings.attachmentViewOnce,
+                    style: Theme.of(context).textTheme.labelSmall,
+                  ),
+                  const SizedBox(height: 4),
                   Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [

@@ -44,9 +44,13 @@ class PreviewApplication : Application() {
                                 result.success(it)
                             },
                             onFailure = {
-                                // Only the class name: messages may contain paths.
-                                Log.w(TAG, "engine open failed: ${it.javaClass.simpleName}")
-                                result.error("profile", "Could not open the engine", null)
+                                val code = previewFailureCode(it)
+                                Log.w(TAG, "engine open failed: $code")
+                                result.error(
+                                    "engine",
+                                    "Could not open the engine",
+                                    mapOf("diagnosticCode" to code),
+                                )
                             },
                         )
                     }
