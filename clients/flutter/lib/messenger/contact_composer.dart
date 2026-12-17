@@ -305,80 +305,96 @@ class _SendButtonState extends State<_SendButton> {
         ? Duration.zero
         : const Duration(milliseconds: 180);
     final strings = AppLocalizations.of(context);
-    return Semantics(
-      customSemanticsActions: {
-        if (widget.enabled && widget.onSendOneTime != null)
-          CustomSemanticsAction(label: strings.attachmentViewOnce):
-              widget.onSendOneTime!,
-      },
-      child: GestureDetector(
-        onLongPressStart: widget.enabled && widget.onSendOneTime != null
-            ? (_) {
-                setState(() => _holding = true);
-                Haptics.press();
-              }
-            : null,
-        onLongPressEnd: widget.onSendOneTime == null
-            ? null
-            : (_) {
-                setState(() => _holding = false);
-                if (widget.enabled) widget.onSendOneTime!();
-              },
-        child: Stack(
-          clipBehavior: Clip.none,
-          children: [
-            if (_holding)
-              Positioned(
-                right: 0,
-                bottom: 52,
-                child: TweenAnimationBuilder<double>(
-                  tween: Tween(begin: 0.85, end: 1),
-                  duration: duration,
-                  builder: (context, scale, child) =>
-                      Transform.scale(scale: scale, child: child),
-                  child: Material(
-                    color: Theme.of(context).colorScheme.inverseSurface,
-                    borderRadius: BorderRadius.circular(16),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 8,
+    return Tooltip(
+      message: strings.peerSend,
+      child: Semantics(
+        button: true,
+        onTap: widget.enabled ? widget.onSend : null,
+        customSemanticsActions: {
+          if (widget.enabled && widget.onSendOneTime != null)
+            CustomSemanticsAction(label: strings.attachmentViewOnce):
+                widget.onSendOneTime!,
+        },
+        child: GestureDetector(
+          onTap: widget.enabled ? widget.onSend : null,
+          onLongPressStart: widget.enabled && widget.onSendOneTime != null
+              ? (_) {
+                  setState(() => _holding = true);
+                  Haptics.press();
+                }
+              : null,
+          onLongPressCancel: _resetHold,
+          onLongPressEnd: widget.onSendOneTime == null
+              ? null
+              : (_) {
+                  _resetHold();
+                  if (widget.enabled) widget.onSendOneTime!();
+                },
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              if (_holding)
+                Positioned(
+                  right: 0,
+                  bottom: 52,
+                  child: TweenAnimationBuilder<double>(
+                    tween: Tween(begin: 0.85, end: 1),
+                    duration: duration,
+                    builder: (context, scale, child) =>
+                        Transform.scale(scale: scale, child: child),
+                    child: Material(
+                      color: Theme.of(context).colorScheme.inverseSurface,
+                      borderRadius: BorderRadius.circular(16),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 8,
+                        ),
+                        child: Text(
+                          strings.attachmentViewOnce,
+                          style: TextStyle(
+                            color: Theme.of(context)
+                                .colorScheme
+                                .onInverseSurface,
+                          ),
+                        ),
                       ),
-                      child: Text(
-                        strings.attachmentViewOnce,
-                        style: TextStyle(
-                          color: Theme.of(context).colorScheme.onInverseSurface,
+                    ),
+                  ),
+                ),
+              AnimatedScale(
+                scale: _holding ? 1.12 : 1,
+                duration: duration,
+                curve: Curves.easeOutCubic,
+                child: Material(
+                  color: Theme.of(context).colorScheme.primary,
+                  shape: const CircleBorder(),
+                  clipBehavior: Clip.antiAlias,
+                  child: SizedBox.square(
+                    dimension: 44,
+                    child: Center(
+                      child: AnimatedSwitcher(
+                        duration: duration,
+                        child: Icon(
+                          _holding
+                              ? Icons.timer_10_rounded
+                              : Icons.arrow_upward_rounded,
+                          key: ValueKey(_holding),
+                          color: Theme.of(context).colorScheme.onPrimary,
                         ),
                       ),
                     ),
                   ),
                 ),
               ),
-            AnimatedScale(
-              scale: _holding ? 1.12 : 1,
-              duration: duration,
-              curve: Curves.easeOutCubic,
-              child: IconButton.filled(
-                style: IconButton.styleFrom(
-                  minimumSize: const Size.square(44),
-                  maximumSize: const Size.square(44),
-                ),
-                onPressed: widget.enabled ? widget.onSend : null,
-                icon: AnimatedSwitcher(
-                  duration: duration,
-                  child: Icon(
-                    _holding
-                        ? Icons.timer_10_rounded
-                        : Icons.arrow_upward_rounded,
-                    key: ValueKey(_holding),
-                  ),
-                ),
-                tooltip: strings.peerSend,
-              ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
+  }
+
+  void _resetHold() {
+    if (_holding && mounted) setState(() => _holding = false);
   }
 }

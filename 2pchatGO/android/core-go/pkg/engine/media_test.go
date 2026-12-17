@@ -74,6 +74,32 @@ func TestMediaReadsAnyPart(t *testing.T) {
 	}
 }
 
+func TestOutgoingOneTimeMediaCanShowItsLocalPreview(t *testing.T) {
+	e := startNode(t, newSeed(t), t.TempDir())
+	path, body := writeFile(t, 4096)
+	raw, err := e.PrepareLabeledFile(path, FileLabel{Name: "photo.jpg", OneTime: true}, fileMsg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := StoredFile{Peer: e.Fingerprint, Outgoing: true, Meta: raw}
+	if _, err := e.ReadFile(f); err == nil {
+		t.Fatal("ordinary read exposed a one-time attachment")
+	}
+	got, err := e.ReadOneTimeFile(f)
+	if err != nil || !bytes.Equal(got, body) {
+		t.Fatalf("one-time read: %v", err)
+	}
+	m, err := e.OpenOneTimeMedia(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close()
+	got = make([]byte, len(body))
+	if n, err := m.ReadAt(got, 0); err != nil || n != len(body) || !bytes.Equal(got, body) {
+		t.Fatalf("one-time media read: %d %v", n, err)
+	}
+}
+
 func TestMuxM4A(t *testing.T) {
 	config := []byte{0x12, 0x08} // AAC LC, 44.1 kHz, mono
 	frames := bytes.Repeat([]byte{0x21, 0x10, 0x05}, 50)

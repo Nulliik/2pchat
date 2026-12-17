@@ -96,9 +96,11 @@ class PeerNotifications {
         'generic': genericMessage,
         'peer': peer,
         'title': title,
-        'message': _showMessageText ? message : genericMessage,
-        'showText': _showMessageText,
-        'quickReply': _quickReply,
+        'message': _showMessageText && message.isNotEmpty
+            ? message
+            : genericMessage,
+        'showText': _showMessageText && message.isNotEmpty,
+        'quickReply': _quickReply && message.isNotEmpty,
       });
     } catch (_) {
       // The OS controls notifications independently of message delivery.

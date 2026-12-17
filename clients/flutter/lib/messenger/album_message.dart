@@ -1,4 +1,5 @@
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
 
@@ -59,7 +60,7 @@ class AlbumMessage extends StatelessWidget {
               ),
           ],
         ),
-        if (caption != null) ...[
+        if (caption != null && parts.every((p) => !p.file!.oneTime)) ...[
           const SizedBox(height: 6),
           Text(caption, style: Theme.of(context).textTheme.bodyLarge),
         ],
@@ -96,22 +97,41 @@ class _Part extends StatefulWidget {
 
 class _PartState extends State<_Part> {
   late final Future<Uint8List?> _picture =
-      MessengerHub.isPicture(widget.part.file!) &&
-          !(widget.part.file!.oneTime && !widget.part.outgoing)
+      MessengerHub.isPicture(widget.part.file!) && !widget.part.file!.oneTime
       ? widget.hub.picture(widget.peer, widget.part)
+      : Future.value();
+  late final Future<Uint8List?> _oneTimePreview =
+      widget.part.file!.oneTime &&
+          (widget.part.file!.state == FileState.ready ||
+              widget.part.outgoing &&
+                  (widget.part.file!.state == FileState.waiting ||
+                      widget.part.file!.state == FileState.ready))
+      ? widget.hub.previews.oneTime(
+          widget.peer,
+          widget.part.file!.meta,
+          outgoing: widget.part.outgoing,
+        )
       : Future.value();
 
   @override
   Widget build(BuildContext context) {
     final file = widget.part.file!;
     final video = isVideoName(file.name);
-    final sealed = file.oneTime && !widget.part.outgoing;
+    final sealed = file.oneTime;
     final viewed = file.state == FileState.viewed;
+    final strings = AppLocalizations.of(context);
+    final available =
+        file.state == FileState.ready ||
+        widget.part.outgoing && file.state == FileState.waiting;
     final progress = widget.hub.fileProgress(widget.peer, widget.part.id);
     const side = 112.0;
     return Semantics(
       button: true,
-      label: file.name,
+      label: sealed
+          ? viewed
+                ? '${file.name}, ${strings.messageDeleted}'
+                : '${file.name}, ${strings.attachmentViewOnce}'
+          : file.name,
       child: ClipRRect(
         borderRadius: BorderRadius.circular(10),
         child: SizedBox.square(
@@ -120,27 +140,30 @@ class _PartState extends State<_Part> {
             color: Theme.of(context).colorScheme.surfaceContainerHighest,
             child: InkWell(
               onTap: sealed && viewed ? null : widget.onOpen,
-              onLongPress: widget.onActions,
-              onSecondaryTap: widget.onActions,
+              onLongPress: sealed ? null : widget.onActions,
+              onSecondaryTap: sealed ? null : widget.onActions,
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  FutureBuilder(
-                    future: _picture,
-                    builder: (context, snapshot) => switch (snapshot.data) {
-                      final bytes? => Image.memory(
-                        bytes,
-                        fit: BoxFit.cover,
-                        cacheWidth:
-                            (side * 2 * MediaQuery.devicePixelRatioOf(context))
-                                .ceil(),
-                        gaplessPlayback: true,
-                        errorBuilder: (_, _, _) => _name(file.name),
-                      ),
-                      null => _name(file.name),
-                    },
-                  ),
-                  if (video)
+                  if (!sealed)
+                    FutureBuilder(
+                      future: _picture,
+                      builder: (context, snapshot) => switch (snapshot.data) {
+                        final bytes? => Image.memory(
+                          bytes,
+                          fit: BoxFit.cover,
+                          cacheWidth:
+                              (side *
+                                      2 *
+                                      MediaQuery.devicePixelRatioOf(context))
+                                  .ceil(),
+                          gaplessPlayback: true,
+                          errorBuilder: (_, _, _) => _name(file.name),
+                        ),
+                        null => _name(file.name),
+                      },
+                    ),
+                  if (video && (!sealed || !available))
                     const Center(
                       child: Icon(
                         Icons.play_circle_outline_rounded,
@@ -148,29 +171,38 @@ class _PartState extends State<_Part> {
                         color: Colors.white,
                       ),
                     ),
-                  if (sealed)
-                    ColoredBox(
-                      color: Theme.of(context)
-                          .colorScheme
-                          .surfaceContainerHighest,
-                      child: Center(
-                        child: Icon(
-                          viewed
-                              ? Icons.visibility_off_outlined
-                              : Icons.lock_outline_rounded,
-                          size: 32,
-                          color: Theme.of(context).colorScheme.onSurface,
-                        ),
+                  if (sealed && !viewed)
+                    FutureBuilder<Uint8List?>(
+                      future: _oneTimePreview,
+                      builder: (context, snapshot) => Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          if (snapshot.data case final bytes?)
+                            ImageFiltered(
+                              imageFilter: ui.ImageFilter.blur(
+                                sigmaX: 18,
+                                sigmaY: 18,
+                              ),
+                              child: Image.memory(bytes, fit: BoxFit.cover),
+                            )
+                          else
+                            ColoredBox(
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .surfaceContainerHighest,
+                            ),
+                          const Center(
+                            child: Icon(Icons.visibility_outlined, size: 32),
+                          ),
+                        ],
                       ),
                     ),
-                  if (sealed && !viewed)
-                    PositionedDirectional(
-                      end: 6,
-                      bottom: 6,
-                      child: Icon(
-                        Icons.visibility_outlined,
-                        size: 18,
-                        color: Theme.of(context).colorScheme.onSurface,
+                  if (sealed && viewed)
+                    Center(
+                      child: Text(
+                        strings.messageDeleted,
+                        textAlign: TextAlign.center,
+                        style: Theme.of(context).textTheme.labelSmall,
                       ),
                     ),
                   if (file.state == FileState.receiving || progress != null)

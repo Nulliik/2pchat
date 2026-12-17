@@ -28,12 +28,27 @@ void main() {
     await store.receive(peer, id, 'private', oneTime: true);
     final deadline = (await store.openOneTimeText(peer, id))!;
     expect(await store.openOneTimeText(peer, id), deadline);
+    expect((await store.controls(peer)).map((control) => control.kind), [
+      'read',
+    ]);
+
+    final sent = await store.enqueue(peer, 'sent privately', oneTime: true);
+    expect(await store.peerReadOneTimeText(peer, sent.id), isTrue);
+    final sentTombstone = (await store.page(peer)).messages
+        .firstWhere((message) => message.id == sent.id);
+    expect(sentTombstone.text, isEmpty);
+    expect(sentTombstone.read, isTrue);
+    expect(sentTombstone.delivered, isTrue);
+
     expect(await store.expireOneTimeText(peer, id, deadline), isFalse);
     expect(await store.expireOneTimeText(peer, id, DateTime.now()), isTrue);
     final tombstone = (await store.page(peer)).messages.single;
     expect(tombstone.oneTime, isTrue);
     expect(tombstone.text, isEmpty);
-    expect((await store.controls(peer)).single.kind, 'expire');
+    expect((await store.controls(peer)).map((control) => control.kind), [
+      'read',
+      'expire',
+    ]);
     expect(await store.receive(peer, id, 'private', oneTime: true), isNull);
   });
 

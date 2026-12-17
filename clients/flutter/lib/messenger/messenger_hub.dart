@@ -154,7 +154,25 @@ class MessengerHub extends ChangeNotifier {
     for (final (:peer, :message) in await store.viewedFiles()) {
       final file = message.file;
       if (file == null) continue;
-      await finishOneTimeMedia(peer, message);
+      if (message.outgoing) {
+        previews.forgetOneTime(peer, file.meta, outgoing: true);
+        await _removeFile(peer, file, outgoing: true);
+      } else {
+        await finishOneTimeMedia(peer, message);
+      }
+    }
+  }
+
+  Future<DateTime?> oneTimeTextDeadline(String peer, String id) =>
+      store.oneTimeTextDeadline(peer, id);
+
+  Future<void> expireOneTimeText(
+    String peer,
+    String id,
+    DateTime deadline,
+  ) async {
+    if (await store.expireOneTimeText(peer, id, deadline)) {
+      await _changed(peer);
     }
   }
 
@@ -197,10 +215,20 @@ class MessengerHub extends ChangeNotifier {
     final deadline = await store.openOneTimeText(peer, id);
     if (deadline != null) {
       _scheduleTextExpiry(peer, id, deadline);
+      _history = await store.threads();
+      notifyListeners();
+      unawaited(_pump(peer));
     } else {
       await _changed(peer);
     }
     return deadline;
+  }
+
+  Future<void> _restoreUnopenedText([String? onlyPeer]) async {
+    for (final item in await store.unopenedTexts()) {
+      if (onlyPeer != null && item.peer != onlyPeer) continue;
+      await engine.sendReceipt(item.peer, item.id).catchError((Object _) {});
+    }
   }
 
   static Future<MessengerHub> open(PreviewProfile profile) async {
@@ -234,6 +262,7 @@ class MessengerHub extends ChangeNotifier {
     await _choices.load();
     await _purgeViewedFiles();
     await _restoreTextExpiry();
+    await _restoreUnopenedText();
     await wallpapers.load([for (final r in _records) r.fingerprint]);
     wallpapers
       ..onShared = _wallpaperNotice
@@ -1449,13 +1478,16 @@ class MessengerHub extends ChangeNotifier {
         !await store.consumeOneTime(peer, message.id)) {
       return null;
     }
+    previews.forgetOneTime(peer, file.meta, outgoing: false);
     await _changed(peer);
     try {
       final handle = await engine.openOneTimeMedia(peer, file.meta);
       await _changed(peer);
       return handle;
     } catch (_) {
+      await store.queueViewedMedia(peer, message.id);
       await engine.deleteFile(peer, file.meta, outgoing: false);
+      await _changed(peer);
       rethrow;
     }
   }
@@ -1677,6 +1709,7 @@ class MessengerHub extends ChangeNotifier {
     }
     for (final peer in online.difference(_wasOnline)) {
       unawaited(_pump(peer));
+      unawaited(_restoreUnopenedText(peer));
       unawaited(_continueFiles(peer));
       // It is sent once, and this device may have lost it.
       if (shownProfile(peer).isEmpty &&
@@ -1723,7 +1756,7 @@ class MessengerHub extends ChangeNotifier {
             _history = await store.threads();
             _changes.add(peer);
             notifyListeners();
-            onIncoming?.call(peer);
+            if (!oneTime) onIncoming?.call(peer);
           }
         case IncomingMessage():
           // Legacy chat without an ID cannot be deduplicated or receipted.
@@ -1946,7 +1979,20 @@ class MessengerHub extends ChangeNotifier {
         await store.removeControl(peer, control);
         return;
       case ControlKind.read:
-        if (await store.markRead(peer, id)) _changes.add(peer);
+        final consumed = await store.peerReadOneTimeText(peer, id);
+        final changed = consumed || await store.markRead(peer, id);
+        if (changed) {
+          _history = await store.threads();
+          _changes.add(peer);
+          notifyListeners();
+        }
+        if (control.isNotEmpty) {
+          unawaited(
+            engine
+                .sendControl(peer, ControlKind.ack, control: control)
+                .catchError((Object _) {}),
+          );
+        }
         return;
       // Only the author changes a message: these look for incoming ones.
       case ControlKind.edit:
@@ -1957,7 +2003,8 @@ class MessengerHub extends ChangeNotifier {
           if (message?.file?.oneTime == true) {
             changed = await store.peerViewedMedia(peer, id);
             if (changed) {
-              await _removeFile(peer, message!.file!, outgoing: true);
+              previews.forgetOneTime(peer, message!.file!.meta, outgoing: true);
+              await _removeFile(peer, message.file!, outgoing: true);
             }
           } else {
             changed = await store.expirePeerText(peer, id);
@@ -2016,7 +2063,9 @@ class MessengerHub extends ChangeNotifier {
       }
       try {
         final confirmed =
-            kind == ControlKind.edit || kind == ControlKind.delete;
+            kind == ControlKind.edit ||
+            kind == ControlKind.delete ||
+            kind == ControlKind.read;
         await engine.sendControl(
           peer,
           kind,

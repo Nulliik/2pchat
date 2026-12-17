@@ -609,14 +609,17 @@ class EngineService extends ChangeNotifier {
     }))['data'],
   );
 
-  Future<Uint8List> readOneTimeFile(String peer, String meta) async =>
-      engineBytes(
-        (await _fileCall('fileReadOneTime', {
-          'peer': peer,
-          'meta': meta,
-          'outgoing': false,
-        }))['data'],
-      );
+  Future<Uint8List> readOneTimeFile(
+    String peer,
+    String meta, {
+    bool outgoing = false,
+  }) async => engineBytes(
+    (await _fileCall('fileReadOneTime', {
+      'peer': peer,
+      'meta': meta,
+      'outgoing': outgoing,
+    }))['data'],
+  );
 
   /// Writes a complete file in the clear to [destination] after checking it.
   Future<void> exportFile(
@@ -786,11 +789,15 @@ class EngineService extends ChangeNotifier {
     return await _openStored(peer, meta, outgoing: outgoing);
   }
 
-  Future<int> openOneTimeMedia(String peer, String meta) async =>
+  Future<int> openOneTimeMedia(
+    String peer,
+    String meta, {
+    bool outgoing = false,
+  }) async =>
       ((await _fileCall('mediaOpenOneTime', {
                 'peer': peer,
                 'meta': meta,
-                'outgoing': false,
+                'outgoing': outgoing,
               }))['handle']
               as num)
           .toInt();

@@ -37,7 +37,7 @@ func (e *Engine) OpenOneTimeMedia(f StoredFile) (*Media, error) {
 
 func (e *Engine) openMedia(f StoredFile, allowOneTime bool) (*Media, error) {
 	ref, err := refOf(f)
-	if err != nil || ref.OneTime && (!allowOneTime || f.Outgoing) {
+	if err != nil || ref.OneTime && !allowOneTime {
 		return nil, ErrFile
 	}
 	if _, err := os.Stat(e.filePath(ref, ".mask")); err == nil {

@@ -144,6 +144,40 @@ void main() {
     expect(find.text('Deleted'), findsOneWidget);
   });
 
+  testWidgets('an outgoing one-time file has a blurred local preview', (
+    tester,
+  ) async {
+    var opened = 0;
+    await tester.pumpWidget(
+      _app(
+        FileMessage(
+          file: _file(FileState.waiting, oneTime: true),
+          outgoing: true,
+          online: true,
+          progress: null,
+          preview: () async => _picture,
+          onAccept: () {},
+          onCancel: () {},
+          onSave: () {},
+          onOpenOneTime: () => opened++,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(ImageFiltered), findsOneWidget);
+    expect(find.byKey(const ValueKey('one-time-open')), findsOneWidget);
+    expect(find.text('Save file'), findsNothing);
+    await tester.tap(
+      find
+          .ancestor(
+            of: find.byType(ImageFiltered),
+            matching: find.byType(InkWell),
+          )
+          .first,
+    );
+    expect(opened, 1);
+  });
+
   testWidgets('a one-time offer never shows the sender preview', (
     tester,
   ) async {

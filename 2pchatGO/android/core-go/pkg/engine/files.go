@@ -403,7 +403,7 @@ func (e *Engine) ReadOneTimeFile(f StoredFile) ([]byte, error) {
 
 func (e *Engine) readFile(f StoredFile, allowOneTime bool) ([]byte, error) {
 	ref, err := refOf(f)
-	if err != nil || ref.OneTime && (!allowOneTime || f.Outgoing) {
+	if err != nil || ref.OneTime && !allowOneTime {
 		return nil, ErrFile
 	}
 	if ref.FileSize > maxInMemory {

@@ -99,9 +99,10 @@ String messagePreview(AppLocalizations strings, PeerMessage message) {
         : strings.attachmentViewOnce;
   }
   if (message.oneTime) {
-    return message.text.isEmpty
-        ? strings.messageExpired
-        : strings.attachmentViewOnce;
+    if (message.text.isNotEmpty) return strings.attachmentViewOnce;
+    return message.outgoing && message.read
+        ? strings.messageDeleted
+        : strings.messageExpired;
   }
   if (message.notice) {
     return switch ((message.text, message.outgoing)) {
@@ -166,22 +167,24 @@ Future<MessageChoice?> showMessageActions(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Padding(
-              padding: const EdgeInsets.all(12),
-              child: ReactionPicker(
-                selected: {
-                  for (final reaction in message.reactions)
-                    if (reaction.mine) reaction.emoji,
-                },
-                onPick: (emoji) =>
-                    Navigator.pop(context, (action: null, emoji: emoji)),
+            if (!message.oneTime && message.file?.oneTime != true) ...[
+              Padding(
+                padding: const EdgeInsets.all(12),
+                child: ReactionPicker(
+                  selected: {
+                    for (final reaction in message.reactions)
+                      if (reaction.mine) reaction.emoji,
+                  },
+                  onPick: (emoji) =>
+                      Navigator.pop(context, (action: null, emoji: emoji)),
+                ),
               ),
-            ),
-            item(
-              MessageAction.reply,
-              Icons.reply_rounded,
-              strings.messageReply,
-            ),
+              item(
+                MessageAction.reply,
+                Icons.reply_rounded,
+                strings.messageReply,
+              ),
+            ],
             if (mayForward &&
                 message.file?.oneTime != true &&
                 (message.file == null ||
@@ -207,12 +210,15 @@ Future<MessageChoice?> showMessageActions(
                 Icons.gif_box_outlined,
                 strings.gifSave,
               ),
-            item(
-              MessageAction.pin,
-              Icons.push_pin_outlined,
-              strings.messagePin,
-            ),
-            if (message.file == null || message.file!.label.isNotEmpty)
+            if (!message.oneTime && message.file?.oneTime != true)
+              item(
+                MessageAction.pin,
+                Icons.push_pin_outlined,
+                strings.messagePin,
+              ),
+            if (!message.oneTime &&
+                message.file?.oneTime != true &&
+                (message.file == null || message.file!.label.isNotEmpty))
               item(MessageAction.copy, Icons.copy_rounded, strings.messageCopy),
             if (message.outgoing && message.delivered && message.file == null)
               item(MessageAction.edit, Icons.edit_rounded, strings.messageEdit),

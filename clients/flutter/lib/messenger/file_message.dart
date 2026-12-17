@@ -75,8 +75,10 @@ class FileMessage extends StatelessWidget {
     if (file.oneTime && file.state == FileState.viewed) {
       return Text(strings.messageDeleted, style: theme.textTheme.bodySmall);
     }
-    if (file.oneTime && !outgoing) {
-      if (file.state == FileState.ready && onOpenOneTime != null) {
+    if (file.oneTime) {
+      if ((file.state == FileState.ready ||
+              outgoing && file.state == FileState.waiting) &&
+          onOpenOneTime != null) {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
@@ -92,7 +94,10 @@ class FileMessage extends StatelessWidget {
                   child: SizedBox(
                     width: 240,
                     height: 150,
-                    child: _OneTimePreview(load: preview),
+                    child: _OneTimePreview(
+                      key: ValueKey(file.state),
+                      load: preview,
+                    ),
                   ),
                 ),
               ),
@@ -153,21 +158,13 @@ class FileMessage extends StatelessWidget {
               ),
             ],
           ),
-        if (file.label.isNotEmpty) ...[
+        if (file.label.isNotEmpty && !file.oneTime) ...[
           const SizedBox(height: 6),
           Text(file.label, style: theme.textTheme.bodyLarge),
         ],
-        if (file.oneTime && !outgoing) ...[
+        if (file.oneTime && file.state != FileState.ready) ...[
           const SizedBox(height: 8),
-          if (file.state == FileState.ready && onOpenOneTime != null)
-            FilledButton.tonalIcon(
-              key: const ValueKey('one-time-open'),
-              onPressed: onOpenOneTime,
-              icon: const Icon(Icons.visibility_outlined),
-              label: Text(strings.attachmentViewOnce),
-            )
-          else if (file.state == FileState.viewed)
-            Text(strings.attachmentViewed),
+          Text(status ?? strings.attachmentViewed),
         ],
         if (running && preview == null) ...[
           const SizedBox(height: 6),
@@ -205,7 +202,7 @@ class FileMessage extends StatelessWidget {
 }
 
 class _OneTimePreview extends StatefulWidget {
-  const _OneTimePreview({required this.load});
+  const _OneTimePreview({super.key, required this.load});
   final Future<Uint8List?> Function()? load;
 
   @override

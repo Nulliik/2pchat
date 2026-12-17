@@ -44,7 +44,10 @@ class MessageNotifier {
     _notify(
       peer: peer,
       title: thread?.title ?? '2PChat',
-      message: thread?.last?.text ?? '',
+      message:
+          thread?.last?.oneTime == true || thread?.last?.file?.oneTime == true
+          ? ''
+          : thread?.last?.text ?? '',
     );
   }
 

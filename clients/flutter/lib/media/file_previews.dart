@@ -70,19 +70,39 @@ class FilePreviews {
   }
 
   /// Builds a blurred thumbnail locally without exposing the original in the UI.
-  Future<Uint8List?> oneTimeIncoming(String peer, String meta) {
+  Future<Uint8List?> oneTime(
+    String peer,
+    String meta, {
+    required bool outgoing,
+  }) {
     if (_oneTime.length >= 48) _oneTime.clear();
-    return _oneTime['$peer|$meta'] ??= _makeOneTimeIncoming(peer, meta);
+    return _oneTime['$outgoing|$peer|$meta'] ??= _makeOneTime(
+      peer,
+      meta,
+      outgoing: outgoing,
+    );
   }
 
-  Future<Uint8List?> _makeOneTimeIncoming(String peer, String meta) async {
+  void forgetOneTime(String peer, String meta, {required bool outgoing}) {
+    _oneTime.remove('$outgoing|$peer|$meta');
+  }
+
+  Future<Uint8List?> _makeOneTime(
+    String peer,
+    String meta, {
+    required bool outgoing,
+  }) async {
     try {
       final fields = jsonDecode(meta) as Map<String, Object?>;
       final name = fields['file_name'] as String? ?? '';
       final size = (fields['file_size'] as num?)?.toInt() ?? 0;
       ui.Image? image;
       if (isVideoName(name)) {
-        final handle = await _engine.openOneTimeMedia(peer, meta);
+        final handle = await _engine.openOneTimeMedia(
+          peer,
+          meta,
+          outgoing: outgoing,
+        );
         try {
           image = await VideoFrames.open(
             handle: handle,
@@ -106,7 +126,9 @@ class FilePreviews {
         }
       } else if (_pictures.contains(path.extension(name).toLowerCase()) &&
           size <= _maxPicture) {
-        image = await _picture(await _engine.readOneTimeFile(peer, meta));
+        image = await _picture(
+          await _engine.readOneTimeFile(peer, meta, outgoing: outgoing),
+        );
       }
       if (image == null) return null;
       try {
