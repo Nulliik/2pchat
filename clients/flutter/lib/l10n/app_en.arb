@@ -912,6 +912,7 @@
   "contactRequestsTitle": "Contact requests",
   "contactRequestFrom": "Someone found your address",
   "contactRequestHint": "Compare this fingerprint with the one of the person you expect before you accept.",
+  "contactRequestStated": "Name they gave themselves",
   "contactRequestAccept": "Accept",
   "contactRequestDecline": "Decline",
   "onboardingWelcomeTitle": "A messenger without servers",

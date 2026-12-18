@@ -14,7 +14,7 @@ Future<void> answerContactRequest(
 ) async {
   final answer = await showDialog<String>(
     context: context,
-    builder: (_) => _RequestDialog(peer: peer),
+    builder: (_) => _RequestDialog(hub: hub, peer: peer),
   );
   if (answer == null) return;
   if (answer.isEmpty) {
@@ -26,8 +26,9 @@ Future<void> answerContactRequest(
 }
 
 class _RequestDialog extends StatefulWidget {
-  const _RequestDialog({required this.peer});
+  const _RequestDialog({required this.hub, required this.peer});
 
+  final MessengerHub hub;
   final String peer;
 
   @override
@@ -37,10 +38,28 @@ class _RequestDialog extends StatefulWidget {
 class _RequestDialogState extends State<_RequestDialog> {
   final _name = TextEditingController();
 
+  /// The stated name last put in the field; the user's own text is kept.
+  String _offered = '';
+
+  @override
+  void initState() {
+    super.initState();
+    widget.hub.addListener(_offerName);
+    _offerName();
+  }
+
   @override
   void dispose() {
+    widget.hub.removeListener(_offerName);
     _name.dispose();
     super.dispose();
+  }
+
+  void _offerName() {
+    final stated = widget.hub.statedProfile(widget.peer).name;
+    if (stated.isEmpty || stated == _offered || _name.text != _offered) return;
+    _offered = stated;
+    _name.text = stated;
   }
 
   void _accept() {
@@ -54,6 +73,7 @@ class _RequestDialogState extends State<_RequestDialog> {
   @override
   Widget build(BuildContext context) {
     final strings = AppLocalizations.of(context);
+    final theme = Theme.of(context);
     return AlertDialog(
       title: Text(strings.contactRequestFrom),
       content: SingleChildScrollView(
@@ -61,6 +81,54 @@ class _RequestDialogState extends State<_RequestDialog> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            ListenableBuilder(
+              listenable: widget.hub,
+              builder: (context, _) {
+                final stated = widget.hub.statedProfile(widget.peer);
+                if (stated.name.isEmpty && stated.avatar == null) {
+                  return const SizedBox.shrink();
+                }
+                final avatar = stated.avatar;
+                return Padding(
+                  key: const ValueKey('request-stated'),
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: Row(
+                    children: [
+                      CircleAvatar(
+                        radius: 24,
+                        backgroundImage: avatar == null
+                            ? null
+                            : MemoryImage(avatar),
+                        child: avatar == null
+                            ? const Icon(Icons.person_rounded)
+                            : null,
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            if (stated.name.isNotEmpty)
+                              Text(
+                                stated.name,
+                                style: theme.textTheme.titleMedium,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            Text(
+                              strings.contactRequestStated,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: theme.colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
             Text(strings.contactRequestHint),
             const SizedBox(height: 12),
             SelectableText(

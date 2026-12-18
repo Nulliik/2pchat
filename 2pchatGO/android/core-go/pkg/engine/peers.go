@@ -61,6 +61,9 @@ type peer struct {
 	profileMu       sync.Mutex
 	profileFrames   int
 	profileAnswered time.Time
+	// stated: the name and picture a request gave of itself in this session.
+	// Anyone can state anything; it is shown as such and never kept.
+	stated Profile
 
 	restricted    *bool // wish sent to the peer, if any
 	forwardFrames int
@@ -448,6 +451,7 @@ func (e *Engine) adopt(s *session.Session, route Route, initiator bool, endpoint
 	p.introduced, p.presented, p.claimed, p.proven = false, false, nil, false
 	p.answered = false
 	p.kotlin, p.profileFrames, p.forwardFrames, p.wallpaperFrames, p.verifyFrames = false, 0, 0, 0, 0
+	p.stated = Profile{}
 	p.upgradeAt = time.Now().Add(upgradeFirst)
 	p.retryAt(time.Time{})
 	p.stopDials()

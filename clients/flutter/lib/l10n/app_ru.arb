@@ -623,6 +623,7 @@
   "contactRequestsTitle": "Запросы в контакты",
   "contactRequestFrom": "Кто-то нашёл ваш адрес",
   "contactRequestHint": "Перед тем как принять, сверьте этот отпечаток с отпечатком того, кого ждёте.",
+  "contactRequestStated": "Так себя называет",
   "contactRequestAccept": "Принять",
   "contactRequestDecline": "Отклонить",
   "onboardingWelcomeTitle": "Общайтесь без серверов",

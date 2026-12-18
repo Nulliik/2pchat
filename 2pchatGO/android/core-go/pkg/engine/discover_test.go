@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/binary"
@@ -349,5 +350,58 @@ func TestAcceptedSearcherIsReachable(t *testing.T) {
 	}
 	if got := b.known(a.Fingerprint); len(got) == 0 {
 		t.Fatal("the searcher forgot where it found the contact")
+	}
+}
+
+// A request may say who it is, but that stays a statement: shown to the user
+// as such, never taken as the profile of a contact, and dropped with the
+// session.
+func TestRequestStatesNameAndPicture(t *testing.T) {
+	a := startNode(t, newSeed(t), t.TempDir())
+	stranger := startNode(t, newSeed(t), t.TempDir())
+	if err := stranger.SetProfile(Profile{Name: " Mom\u202e ", About: "hello", Avatar: testAvatar}); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.SetDiscoverable(Direct, "alice", noTracker, "", ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := reachCode(stranger, a, searchCode(a.Fingerprint)); err != nil {
+		t.Fatal(err)
+	}
+	a.expect(t, "request", request(stranger.Fingerprint, "open"))
+	if got := a.StatedProfile(stranger.Fingerprint); !got.empty() {
+		t.Fatalf("stated before saying anything: %+v", got)
+	}
+	// The searcher saves what it found, which shares its profile.
+	if err := stranger.SetContacts([]Contact{{Fingerprint: a.Fingerprint, Route: Direct}}); err != nil {
+		t.Fatal(err)
+	}
+	a.expect(t, "stated", request(stranger.Fingerprint, "open"))
+	got := a.StatedProfile(stranger.Fingerprint)
+	if got.Name != "Mom" || got.About != "" || !bytes.Equal(got.Avatar, testAvatar) {
+		t.Fatalf("stated %q %q %d", got.Name, got.About, len(got.Avatar))
+	}
+	if !a.PeerProfile(stranger.Fingerprint).empty() {
+		t.Fatal("a statement became a profile")
+	}
+	// More statements than a request may make are ignored.
+	toA := stranger.sessionOf(a.Fingerprint)
+	for _, name := range []string{"Dad", "Bank", "Police"} {
+		toA.raw(t, map[string]any{"type": "profile_avatar_share", "nickname": name})
+	}
+	time.Sleep(300 * time.Millisecond)
+	if got := a.StatedProfile(stranger.Fingerprint).Name; got != "Dad" {
+		t.Fatalf("stated name %q", got)
+	}
+	// Accepted, the stranger is a contact whose profile comes the usual way.
+	if err := a.SetContacts([]Contact{{Fingerprint: stranger.Fingerprint, Route: Direct}}); err != nil {
+		t.Fatal(err)
+	}
+	a.expect(t, "profile", kind(KindProfile))
+	if got := a.PeerProfile(stranger.Fingerprint); got.Name != "Mom" || got.About != "hello" {
+		t.Fatalf("profile %+v", got)
+	}
+	if got := a.StatedProfile(stranger.Fingerprint); !got.empty() {
+		t.Fatalf("a contact still states: %+v", got)
 	}
 }

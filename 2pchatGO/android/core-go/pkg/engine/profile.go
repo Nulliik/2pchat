@@ -19,8 +19,9 @@ import (
 )
 
 // Profiles use the Kotlin client's profile_avatar_share and profile_request.
-// A profile is sent to saved contacts only and accepted from them only. It is
-// a decoration: identity is always the fingerprint.
+// A profile is sent to saved contacts only and accepted from them, and from a
+// request as what it states of itself (see StatedProfile). It is a decoration:
+// identity is always the fingerprint.
 const (
 	typeProfile        = "profile_avatar_share"
 	typeProfileRequest = "profile_request"
@@ -29,6 +30,7 @@ const (
 	maxProfileAbout  = 300 // runes
 	maxAvatar        = 256 << 10
 	maxProfileFrames = 16 // per session
+	maxStatedFrames  = 2  // per session of a request
 	profileAnswerGap = 30 * time.Second
 )
 
@@ -269,6 +271,10 @@ func (e *Engine) receiveProfile(p *peer, s *session.Session, msg map[string]any)
 			}
 		}
 		e.mu.Lock()
+		if p.request && !p.personalLocked() {
+			e.receiveStatedLocked(p, s, profile)
+			return true
+		}
 		changed := !e.closed && p.contact && p.session == s && p.profileFrames < maxProfileFrames && !p.profile.equal(profile)
 		if changed {
 			p.profileFrames++
@@ -282,4 +288,32 @@ func (e *Engine) receiveProfile(p *peer, s *session.Session, msg map[string]any)
 		return false
 	}
 	return true
+}
+
+// receiveStatedLocked keeps the name and picture a request states of itself
+// and reports the request again, so the application shows them. It unlocks
+// e.mu.
+func (e *Engine) receiveStatedLocked(p *peer, s *session.Session, profile Profile) {
+	profile.About = ""
+	changed := !e.closed && p.session == s && p.profileFrames < maxStatedFrames && !p.stated.equal(profile)
+	if changed {
+		p.profileFrames++
+		p.stated = profile
+	}
+	route := p.route
+	e.mu.Unlock()
+	if changed {
+		e.bus.publish(Event{Kind: KindRequest, Peer: p.fingerprint, State: "open", Route: route})
+	}
+}
+
+// StatedProfile returns the name and picture an open request gave of itself.
+// Nothing proves them: whoever found the search address may claim any name.
+func (e *Engine) StatedProfile(fingerprint string) Profile {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if p := e.peers[fingerprint]; p != nil && p.request && !p.personalLocked() && p.online() {
+		return p.stated
+	}
+	return Profile{}
 }

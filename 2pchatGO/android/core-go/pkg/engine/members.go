@@ -99,6 +99,7 @@ func (e *Engine) becomePersonalLocked(p *peer) bool {
 	}
 	p.personal = true
 	p.request = false
+	p.stated = Profile{}
 	if p.online() {
 		e.announceLocked(p, p.session, p.route)
 	}
@@ -120,5 +121,5 @@ func (e *Engine) acceptable(p *peer, msg map[string]any) bool {
 		return true
 	}
 	kind, _ := msg["type"].(string)
-	return kind == "status" || kind == "identity_info"
+	return kind == "status" || kind == "identity_info" || kind == typeProfile && p.request
 }

@@ -286,6 +286,9 @@ func engineDispatch(req engineRequest) engineResponse {
 		return engineResponse{Fingerprint: peer}
 	case "requests":
 		return engineResponse{Requests: e.Requests()}
+	case "statedProfile":
+		profile := e.StatedProfile(req.Peer)
+		return engineResponse{Profile: &profile}
 	case "declineRequest":
 		err = e.DeclineRequest(req.Peer)
 	case "connect":

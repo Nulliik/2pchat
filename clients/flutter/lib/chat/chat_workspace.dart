@@ -294,6 +294,10 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
               onOpenGroup: _openGroup,
               onInvite: _groupInvite,
               requests: hub?.requests.keys.toList() ?? const [],
+              requestNames: {
+                for (final peer in hub?.requests.keys ?? const <String>[])
+                  peer: hub!.statedProfile(peer).name,
+              },
               onRequest: hub == null
                   ? null
                   : (peer) => answerContactRequest(context, hub, peer),

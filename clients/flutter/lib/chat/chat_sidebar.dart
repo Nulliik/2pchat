@@ -38,6 +38,7 @@ class ConversationList extends StatefulWidget {
     this.onOpenGroup,
     this.onInvite,
     this.requests = const [],
+    this.requestNames = const {},
     this.onRequest,
     this.onNewGroup,
     this.onSettings,
@@ -64,6 +65,9 @@ class ConversationList extends StatefulWidget {
 
   /// Fingerprints of strangers who found the search address.
   final List<String> requests;
+
+  /// The names requests gave of themselves, where they gave one.
+  final Map<String, String> requestNames;
   final ValueChanged<String>? onRequest;
   final VoidCallback? onNewGroup;
   final VoidCallback? onSettings;
@@ -282,7 +286,11 @@ class _ConversationListState extends State<ConversationList> {
       leading: const CircleAvatar(child: Icon(Icons.person_add_alt_1_rounded)),
       title: Text(strings.contactRequestsTitle),
       subtitle: Text(
-        '${strings.contactRequestFrom}: ${peer.substring(0, 12)}…',
+        switch (widget.requestNames[peer]) {
+          final name? when name.isNotEmpty =>
+            '$name (${strings.contactRequestStated.toLowerCase()})',
+          _ => '${strings.contactRequestFrom}: ${peer.substring(0, 12)}…',
+        },
         maxLines: 2,
         overflow: TextOverflow.ellipsis,
       ),
