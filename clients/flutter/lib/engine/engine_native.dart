@@ -30,6 +30,50 @@ typedef _WaitDart = Pointer<Utf8> Function(int, int, int);
 typedef _FreeC = Void Function(Pointer<Utf8>);
 typedef _FreeDart = void Function(Pointer<Utf8>);
 
+/// Safe diagnostic code for a Dart FFI library load or symbol lookup failure.
+String nativeLibraryFailureCode(Object error, {bool symbol = false}) {
+  if (symbol) return 'native-ffi-symbol';
+  final message = error is ArgumentError
+      ? '${error.message}'.toLowerCase()
+      : '';
+  bool hasAny(List<String> needles) =>
+      needles.any((needle) => message.contains(needle));
+  if (hasAny(const ['cannot locate symbol', 'undefined symbol'])) {
+    return 'native-ffi-symbol';
+  }
+  if (hasAny(const ['page(', 'not page', 'not aligned', 'alignment'])) {
+    return 'native-ffi-alignment';
+  }
+  if (hasAny(const [
+    '32-bit',
+    '64-bit',
+    'elf class',
+    'e_machine',
+    'wrong architecture',
+  ])) {
+    return 'native-ffi-abi';
+  }
+  if (hasAny(const ['not found', 'no such file'])) {
+    return 'native-ffi-not-found';
+  }
+  if (hasAny(const [
+    'bad elf',
+    'invalid elf',
+    'elf magic',
+    'file too short',
+    'unexpected e_type',
+    'truncated',
+    'dt_hash',
+    'dt_gnu_hash',
+  ])) {
+    return 'native-ffi-format';
+  }
+  if (hasAny(const ['namespace', 'permission', 'not accessible', 'denied'])) {
+    return 'native-ffi-denied';
+  }
+  return 'native-ffi-other';
+}
+
 /// Symbols of the Go library. Each isolate opens the library once.
 class _Library {
   _Library._(DynamicLibrary library)
@@ -45,16 +89,28 @@ class _Library {
       free = library.lookupFunction<_FreeC, _FreeDart>('PreviewFree');
 
   static _Library? _instance;
-  static _Library get instance => _instance ??= _Library._(
-    DynamicLibrary.open(
-      Platform.isWindows
-          ? path.join(
-              path.dirname(Platform.resolvedExecutable),
-              '2pchat_preview.dll',
-            )
-          : 'lib2pchat_preview.so',
-    ),
-  );
+  static _Library get instance => _instance ??= _open();
+
+  static _Library _open() {
+    final DynamicLibrary library;
+    try {
+      library = DynamicLibrary.open(
+        Platform.isWindows
+            ? path.join(
+                path.dirname(Platform.resolvedExecutable),
+                '2pchat_preview.dll',
+              )
+            : 'lib2pchat_preview.so',
+      );
+    } on ArgumentError catch (error) {
+      throw EngineFailure(nativeLibraryFailureCode(error));
+    }
+    try {
+      return _Library._(library);
+    } on ArgumentError catch (error) {
+      throw EngineFailure(nativeLibraryFailureCode(error, symbol: true));
+    }
+  }
 
   final _ClientDart client;
   final _ClientCloseDart clientClose;

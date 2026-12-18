@@ -21,15 +21,60 @@ internal class PreviewIdentityFailure(
     cause: Throwable? = null,
 ) : Exception(diagnosticCode, cause)
 
-internal fun previewFailureCode(error: Throwable): String {
-    var cause: Throwable? = error
-    while (cause != null) {
-        when (cause) {
-            is UnsatisfiedLinkError, is NoClassDefFoundError -> return "native-library"
-            is PreviewIdentityFailure -> return cause.diagnosticCode
-        }
-        cause = cause.cause
+internal fun nativeLoadFailureCode(message: String?): String {
+    val text = message.orEmpty().lowercase()
+    return when {
+        "no implementation found" in text -> "native-jni-missing"
+        "cannot locate symbol" in text || "undefined symbol" in text ->
+            "native-load-symbol"
+        "page(" in text || "not page" in text || "not aligned" in text ||
+            "alignment" in text -> "native-load-alignment"
+        "32-bit" in text || "64-bit" in text || "elf class" in text ||
+            "e_machine" in text || "wrong architecture" in text ->
+            "native-load-abi"
+        "not found" in text || "no such file" in text -> "native-load-not-found"
+        "bad elf" in text || "invalid elf" in text || "elf magic" in text ||
+            "file too short" in text || "unexpected e_type" in text ||
+            "truncated" in text || "dt_hash" in text ||
+            "dt_gnu_hash" in text -> "native-load-format"
+        "namespace" in text || "permission" in text ||
+            "not accessible" in text || "denied" in text ->
+            "native-load-denied"
+        else -> "native-load-other"
     }
+}
+
+internal fun nativeCallFailureCode(message: String?): String {
+    val text = message.orEmpty()
+    return when {
+        text.contains("No implementation found", ignoreCase = true) ->
+            "native-jni-missing"
+        text.contains("dlopen failed", ignoreCase = true) ->
+            nativeLoadFailureCode(message)
+        else -> "native-jni-other"
+    }
+}
+
+private fun Throwable.causeChain(): List<Throwable> {
+    val chain = mutableListOf<Throwable>()
+    var current: Throwable? = this
+    while (current != null && chain.none { it === current }) {
+        chain.add(current)
+        current = current.cause
+    }
+    return chain
+}
+
+internal fun previewFailureCode(error: Throwable): String {
+    val causes = error.causeChain()
+    causes.firstOrNull { it is PreviewIdentityFailure }?.let {
+        return (it as PreviewIdentityFailure).diagnosticCode
+    }
+    causes.firstOrNull { it is UnsatisfiedLinkError }?.let {
+        return nativeLoadFailureCode((it as UnsatisfiedLinkError).message)
+    }
+    if (causes.any { it is NoClassDefFoundError }) return "native-class"
+    if (causes.any { it is LinkageError }) return "native-linkage"
     return "identity"
 }
 
@@ -41,13 +86,30 @@ internal object PreviewIdentity {
     private const val TAG_SIZE = 16
     private const val VERSION: Byte = 1
 
-    init {
+    // Do not let a missing library abort object initialization: retries would
+    // then only see NoClassDefFoundError instead of the load error reason.
+    private val libraryLoadFailure: Throwable? = try {
         System.loadLibrary("2pchat_preview")
+        null
+    } catch (error: UnsatisfiedLinkError) {
+        error
+    } catch (error: LinkageError) {
+        error
+    } catch (error: SecurityException) {
+        error
     }
 
     /** Opens the persistent engine with this device's identity. */
     @Synchronized
     fun openEngine(context: Context): String {
+        libraryLoadFailure?.let { error ->
+            val code = when (error) {
+                is UnsatisfiedLinkError -> nativeLoadFailureCode(error.message)
+                is SecurityException -> "native-load-denied"
+                else -> "native-load-other"
+            }
+            throw PreviewIdentityFailure(code, error)
+        }
         try {
             val stateDir = File(context.noBackupFilesDir, "engine")
             if (!stateDir.isDirectory && !stateDir.mkdirs() && !stateDir.isDirectory) {
@@ -68,7 +130,7 @@ internal object PreviewIdentity {
                 val reply = try {
                     openEngineNative(seed, stateDir.absolutePath)
                 } catch (error: UnsatisfiedLinkError) {
-                    throw PreviewIdentityFailure("native-library", error)
+                    throw PreviewIdentityFailure(nativeCallFailureCode(error.message), error)
                 } ?: throw PreviewIdentityFailure("native-open")
                 if (reply.isBlank()) throw PreviewIdentityFailure("native-open")
                 return reply
@@ -77,8 +139,10 @@ internal object PreviewIdentity {
             }
         } catch (error: PreviewIdentityFailure) {
             throw error
+        } catch (error: UnsatisfiedLinkError) {
+            throw PreviewIdentityFailure(nativeLoadFailureCode(error.message), error)
         } catch (error: LinkageError) {
-            throw PreviewIdentityFailure("native-library", error)
+            throw PreviewIdentityFailure("native-linkage", error)
         } catch (error: Exception) {
             throw PreviewIdentityFailure("native-open", error)
         } catch (error: Error) {

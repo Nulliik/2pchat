@@ -25,7 +25,59 @@ void main() {
     expect(engineFailureCode(PlatformException(code: 'profile')), 'profile');
   });
 
-  test('does not expose arbitrary exception messages', () {
-    expect(engineFailureCode(StateError('/private/path')), 'unexpected');
+  test('preserves Dart FFI failure codes', () {
+    expect(
+      engineFailureCode(const EngineFailure('native-ffi-symbol')),
+      'native-ffi-symbol',
+    );
   });
+
+  test('classifies FFI load failures without exposing paths', () {
+    final error = ArgumentError(
+      'Failed to load dynamic library \'lib2pchat_preview.so\': '
+      'dlopen failed: library "lib2pchat_preview.so" not found '
+      'in /data/app/private/lib/arm64',
+    );
+
+    final code = nativeLibraryFailureCode(error);
+    expect(code, 'native-ffi-not-found');
+    expect(code.contains('/data'), isFalse);
+    expect(code.contains('private'), isFalse);
+  });
+
+  test('classifies FFI symbol, ABI and alignment failures', () {
+    expect(
+      nativeLibraryFailureCode(
+        ArgumentError('Failed to lookup symbol \'EngineClient\''),
+        symbol: true,
+      ),
+      'native-ffi-symbol',
+    );
+    expect(
+      nativeLibraryFailureCode(
+        ArgumentError(
+          'dlopen failed: "/data/app/lib/arm64/lib2pchat_preview.so" '
+          'is 32-bit instead of 64-bit',
+        ),
+      ),
+      'native-ffi-abi',
+    );
+    expect(
+      nativeLibraryFailureCode(
+        ArgumentError('dlopen failed: not PAGE(16384)-aligned'),
+      ),
+      'native-ffi-alignment',
+    );
+  });
+
+  test(
+    'uses generic code for raw argument errors and unexpected exceptions',
+    () {
+      expect(
+        engineFailureCode(ArgumentError('private details')),
+        'native-ffi-other',
+      );
+      expect(engineFailureCode(StateError('/private/path')), 'unexpected');
+    },
+  );
 }

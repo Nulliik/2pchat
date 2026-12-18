@@ -17,7 +17,7 @@ String engineFailureCode(Object error) {
   }
   if (error is MissingPluginException) return 'missing-plugin';
   if (error is FileSystemException) return 'storage';
-  if (error is ArgumentError) return 'native-library';
+  if (error is ArgumentError) return 'native-ffi-other';
   if (error is TypeError || error is FormatException) return 'invalid-response';
   return 'unexpected';
 }
