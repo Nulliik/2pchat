@@ -64,7 +64,7 @@ class ConversationRow extends StatelessWidget {
             selected: selected,
             selectedTileColor: colors.primaryContainer.withValues(alpha: 0.72),
             tileColor: hasUnread && !selected
-                ? colors.surfaceContainerLow
+                ? colors.surfaceContainerHigh
                 : null,
             leading: avatar,
             title: Row(

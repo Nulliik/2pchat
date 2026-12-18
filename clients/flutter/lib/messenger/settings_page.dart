@@ -248,11 +248,6 @@ class _SettingsPageState extends State<SettingsPage> {
               children: [
                 if (widget.section == null && widget.onProfile != null) ...[
                   Card(
-                    color: Color.alphaBlend(
-                      Theme.of(context).colorScheme.primary
-                          .withValues(alpha: 0.07),
-                      Theme.of(context).colorScheme.surface,
-                    ),
                     child: ListTile(
                       key: const ValueKey('settings-profile'),
                       minTileHeight: 76,

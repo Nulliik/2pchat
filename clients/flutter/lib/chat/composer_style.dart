@@ -45,12 +45,15 @@ InputDecoration composerDecoration(BuildContext context, String hint) {
     ),
     enabledBorder: OutlineInputBorder(
       borderRadius: corners,
-      borderSide: BorderSide(color: colors.outlineVariant),
+      borderSide: BorderSide(color: colors.outline),
     ),
     focusedBorder: OutlineInputBorder(
       borderRadius: corners,
       borderSide: BorderSide(color: colors.primary),
     ),
-    border: const OutlineInputBorder(borderRadius: corners),
+    border: OutlineInputBorder(
+      borderRadius: corners,
+      borderSide: BorderSide(color: colors.outline),
+    ),
   );
 }

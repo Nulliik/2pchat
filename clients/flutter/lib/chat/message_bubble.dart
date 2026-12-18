@@ -182,6 +182,9 @@ class MessageBubble extends StatelessWidget {
                       outgoing ? (groupEnd ? 6 : 2) : 18,
                     ),
                   ),
+                  border: !plain && !outgoing
+                      ? Border.all(color: colors.outlineVariant)
+                      : null,
                 ),
                 child: Column(
                   crossAxisAlignment: outgoing

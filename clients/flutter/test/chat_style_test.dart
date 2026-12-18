@@ -37,7 +37,50 @@ void main() {
           reason: '${accent.name}: onSurfaceVariant on $surface',
         );
       }
+      for (final (foreground, background, name) in [
+        (colors.onPrimary, colors.primary, 'onPrimary on primary'),
+        (
+          colors.onPrimaryContainer,
+          colors.primaryContainer,
+          'onPrimaryContainer on primaryContainer',
+        ),
+        (
+          colors.onSecondaryContainer,
+          colors.secondaryContainer,
+          'onSecondaryContainer on secondaryContainer',
+        ),
+        (
+          colors.onTertiaryContainer,
+          colors.tertiaryContainer,
+          'onTertiaryContainer on tertiaryContainer',
+        ),
+      ]) {
+        expect(
+          contrast(foreground, background),
+          greaterThanOrEqualTo(4.5),
+          reason: '${accent.name}: $name',
+        );
+      }
+      // Field borders are a control boundary, not a hairline divider.
+      for (final surface in [colors.surface, colors.surfaceContainerHigh]) {
+        expect(
+          contrast(colors.outline, surface),
+          greaterThanOrEqualTo(3),
+          reason: '${accent.name}: outline on $surface',
+        );
+      }
     }
+  });
+
+  test('system bars keep icons readable in both themes', () {
+    final light = twopchatSystemOverlayStyle(Brightness.light);
+    expect(light.statusBarIconBrightness, Brightness.dark);
+    expect(light.statusBarBrightness, Brightness.light);
+    expect(light.systemNavigationBarIconBrightness, Brightness.dark);
+    final dark = twopchatSystemOverlayStyle(Brightness.dark);
+    expect(dark.statusBarIconBrightness, Brightness.light);
+    expect(dark.statusBarBrightness, Brightness.dark);
+    expect(dark.systemNavigationBarIconBrightness, Brightness.light);
   });
 
   test('fixed accents are distinct and AMOLED applies only to dark mode', () {

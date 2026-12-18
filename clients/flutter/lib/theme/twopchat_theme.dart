@@ -1,8 +1,14 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
-const _defaultLightBackground = Color(0xffeef3f8);
+const _defaultLightBackground = Color(0xfff3f2ec);
 const _darkBackground = Color(0xff0b0e14);
 const _stealthBlack = Color(0xff090a0c);
+const _lightSurface = Color(0xfffefcf8);
+const _lightInk = Color(0xff19231e);
+const _lightInkVariant = Color(0xff4c5b53);
+const _lightOutline = Color(0xff66756d);
+const _lightOutlineVariant = Color(0xffccd5cc);
 
 typedef _Palette = ({
   Color primary,
@@ -18,11 +24,11 @@ typedef _Palette = ({
 enum TwopchatAccent {
   mint(
     light: (
-      primary: Color(0xff007656),
-      container: Color(0xffb8f0dc),
-      onContainer: Color(0xff00382a),
-      secondary: Color(0xff0f1d1a),
-      raisedSurface: Color(0xffe7edf4),
+      primary: Color(0xff0a6a50),
+      container: Color(0xffbdead8),
+      onContainer: Color(0xff053c2c),
+      secondary: Color(0xff17251f),
+      raisedSurface: Color(0xffe8ece4),
     ),
     dark: (
       primary: Color(0xff4ce0a6),
@@ -34,11 +40,11 @@ enum TwopchatAccent {
   ),
   cerulean(
     light: (
-      primary: Color(0xff0066d7),
-      container: Color(0xffcce4ff),
-      onContainer: Color(0xff001f4a),
-      secondary: Color(0xff002d5a),
-      raisedSurface: Color(0xffe7eef6),
+      primary: Color(0xff0a63c2),
+      container: Color(0xffcfe4fc),
+      onContainer: Color(0xff0a2f55),
+      secondary: Color(0xff10243a),
+      raisedSurface: Color(0xffe6ecf2),
     ),
     dark: (
       primary: Color(0xff0a84ff),
@@ -52,11 +58,11 @@ enum TwopchatAccent {
   ),
   purple(
     light: (
-      primary: Color(0xff9333ea),
-      container: Color(0xfff3e8ff),
-      onContainer: Color(0xff3b0764),
-      secondary: Color(0xff230d35),
-      raisedSurface: Color(0xffece9f3),
+      primary: Color(0xff7c3ac8),
+      container: Color(0xffefe3fa),
+      onContainer: Color(0xff3b1b62),
+      secondary: Color(0xff251635),
+      raisedSurface: Color(0xffece7f1),
     ),
     dark: (
       primary: Color(0xffbf5af2),
@@ -69,11 +75,11 @@ enum TwopchatAccent {
   ),
   amber(
     light: (
-      primary: Color(0xffa34f08),
-      container: Color(0xfffef3c7),
-      onContainer: Color(0xff78350f),
-      secondary: Color(0xff331d00),
-      raisedSurface: Color(0xffeeece4),
+      primary: Color(0xff9a4a06),
+      container: Color(0xfffbebc7),
+      onContainer: Color(0xff5d2f06),
+      secondary: Color(0xff2d1d0c),
+      raisedSurface: Color(0xffeee9de),
     ),
     dark: (
       primary: Color(0xffff9500),
@@ -82,7 +88,7 @@ enum TwopchatAccent {
       secondary: Color(0xffe0bc95),
       raisedSurface: Color(0xff231c14),
     ),
-    lightBackground: Color(0xfff5f4ef),
+    lightBackground: Color(0xfff5f2ea),
   );
 
   const TwopchatAccent({
@@ -100,6 +106,21 @@ enum TwopchatAccent {
   final Color _amoledRaisedSurface;
 
   Color get color => _light.primary;
+}
+
+/// Dark icons on the light paper, light icons on dark surfaces.
+SystemUiOverlayStyle twopchatSystemOverlayStyle(Brightness brightness) {
+  final dark = brightness == Brightness.dark;
+  return SystemUiOverlayStyle(
+    statusBarColor: Colors.transparent,
+    statusBarIconBrightness: dark ? Brightness.light : Brightness.dark,
+    statusBarBrightness: dark ? Brightness.dark : Brightness.light,
+    systemNavigationBarColor: Colors.transparent,
+    systemNavigationBarDividerColor: Colors.transparent,
+    systemNavigationBarIconBrightness: dark
+        ? Brightness.light
+        : Brightness.dark,
+  );
 }
 
 /// Builds shared component styles. AMOLED applies to dark brightness.
@@ -120,7 +141,7 @@ ThemeData twopchatTheme(
       ? accent._amoledRaisedSurface
       : palette.raisedSurface;
   final highestSurface = accent == TwopchatAccent.mint && !black
-      ? (dark ? const Color(0xff242b35) : const Color(0xffe8eef5))
+      ? (dark ? const Color(0xff242b35) : const Color(0xffdde4da))
       : Color.alphaBlend(
           (dark ? Colors.white : Colors.black).withValues(alpha: 0.04),
           raisedSurface,
@@ -137,32 +158,33 @@ ThemeData twopchatTheme(
         primaryContainer: palette.container,
         onPrimaryContainer: palette.onContainer,
         secondary: palette.secondary,
+        tertiaryContainer: dark ? null : const Color(0xfff3ded0),
+        onTertiaryContainer: dark ? null : const Color(0xff4a2412),
         surface: black
             ? _stealthBlack
             : dark
             ? const Color(0xff161b22)
-            : Colors.white,
-        onSurface: dark ? const Color(0xffeaecef) : const Color(0xff0f172a),
-        onSurfaceVariant: dark
-            ? const Color(0xffa3a9b3)
-            : const Color(0xff46566b),
-        surfaceContainerLowest: dark ? background : Colors.white,
+            : _lightSurface,
+        onSurface: dark ? const Color(0xffeaecef) : _lightInk,
+        onSurfaceVariant: dark ? const Color(0xffa3a9b3) : _lightInkVariant,
+        surfaceContainerLowest: dark ? background : _lightSurface,
         surfaceContainerLow: black
             ? _stealthBlack
             : dark
             ? const Color(0xff11151d)
-            : Colors.white,
+            : _lightSurface,
         surfaceContainer: black
             ? accent._amoledContainer
             : dark
             ? const Color(0xff161b22)
-            : background,
+            : Color.alphaBlend(
+                Colors.black.withValues(alpha: 0.04),
+                background,
+              ),
         surfaceContainerHigh: raisedSurface,
         surfaceContainerHighest: highestSurface,
-        outline: dark ? const Color(0xff79818b) : const Color(0xff64748b),
-        outlineVariant: dark
-            ? const Color(0xff303743)
-            : const Color(0xffd8e1eb),
+        outline: dark ? const Color(0xff79818b) : _lightOutline,
+        outlineVariant: dark ? const Color(0xff303743) : _lightOutlineVariant,
       );
   final base = ThemeData(
     colorScheme: colors,
@@ -269,11 +291,11 @@ ThemeData twopchatTheme(
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(14),
-        borderSide: BorderSide(color: colors.outlineVariant),
+        borderSide: BorderSide(color: colors.outline),
       ),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(14),
-        borderSide: BorderSide(color: colors.outlineVariant),
+        borderSide: BorderSide(color: colors.outline),
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(14),

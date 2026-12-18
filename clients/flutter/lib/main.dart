@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as path;
 
@@ -181,18 +182,21 @@ class _TwopchatAppState extends State<TwopchatApp> {
       final content = _lock == null
           ? child!
           : LockGate(lock: _lock!, child: child!);
-      return KeyboardPrivacyScope(
-        enabled: _incognitoKeyboard,
-        supported: Platform.isAndroid,
-        onChanged: (value) => setState(() {
-          _incognitoKeyboard = value;
-          unawaited(_savePreferences());
-        }),
-        child: MediaQuery(
-          data: media.copyWith(
-            disableAnimations: media.disableAnimations || _reduceMotion,
+      return AnnotatedRegion<SystemUiOverlayStyle>(
+        value: twopchatSystemOverlayStyle(Theme.of(context).brightness),
+        child: KeyboardPrivacyScope(
+          enabled: _incognitoKeyboard,
+          supported: Platform.isAndroid,
+          onChanged: (value) => setState(() {
+            _incognitoKeyboard = value;
+            unawaited(_savePreferences());
+          }),
+          child: MediaQuery(
+            data: media.copyWith(
+              disableAnimations: media.disableAnimations || _reduceMotion,
+            ),
+            child: content,
           ),
-          child: content,
         ),
       );
     },
