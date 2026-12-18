@@ -620,18 +620,44 @@ class MessengerHub extends ChangeNotifier {
   Map<String, PeerRoute> get requests => Map.unmodifiable(_requests);
   final _requests = <String, PeerRoute>{};
 
+  /// The name and picture an open request gave of itself, or an empty
+  /// profile. It is only a claim, kept in memory while the request is open.
+  UserProfile statedProfile(String peer) =>
+      _stated[peer] ?? const UserProfile();
+  final _stated = <String, UserProfile>{};
+
+  Future<void> _loadStated(String peer) async {
+    UserProfile stated;
+    try {
+      stated = await engine.statedProfile(peer);
+    } on EngineFailure {
+      return;
+    }
+    final avatar = stated.avatar;
+    if (avatar != null &&
+        !await pictureFits(avatar, maxPixels: 16 * 1000 * 1000)) {
+      stated = stated.copyWith(avatar: () => null);
+    }
+    // The request may have ended meanwhile.
+    if (!_requests.containsKey(peer)) return;
+    _stated[peer] = stated;
+    notifyListeners();
+  }
+
   /// Saves a stranger who sent a request as a contact.
   Future<void> acceptRequest(String peer, String name) async {
     final route = _requests[peer] ?? PeerRoute.direct;
     await engine.allowPairing(peer);
     await saveContact(peer, name, route: route);
     _requests.remove(peer);
+    _stated.remove(peer);
     notifyListeners();
   }
 
   /// Ends a request; the stranger is refused for a day.
   Future<void> declineRequest(String peer) async {
     _requests.remove(peer);
+    _stated.remove(peer);
     notifyListeners();
     await engine.declineRequest(peer).catchError((Object _) {});
   }
@@ -1831,8 +1857,10 @@ class MessengerHub extends ChangeNotifier {
           if (_records.any((record) => record.fingerprint == peer)) return;
           if (open) {
             _requests[peer] = route ?? PeerRoute.direct;
+            unawaited(_loadStated(peer));
           } else {
             _requests.remove(peer);
+            _stated.remove(peer);
           }
           notifyListeners();
         case FilesChanged(:final peer, :final incoming, :final outgoing):

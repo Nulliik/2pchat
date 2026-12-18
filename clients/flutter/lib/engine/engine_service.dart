@@ -943,6 +943,18 @@ class EngineService extends ChangeNotifier {
       ((await _call('requests'))['requests'] as List?)?.cast<String>() ??
       const [];
 
+  /// The name and picture an open request gave of itself. Nothing proves
+  /// them: anyone who found the search address may claim any name.
+  Future<UserProfile> statedProfile(String peer) async {
+    final reply = await _call('statedProfile', {'peer': peer});
+    final value = (reply['profile'] as Map?)?.cast<String, Object?>() ?? {};
+    final avatar = value['avatar'] as String?;
+    return UserProfile(
+      name: value['name'] as String? ?? '',
+      avatar: avatar == null ? null : base64Decode(avatar),
+    );
+  }
+
   /// Ends a request and refuses the stranger for a day.
   Future<void> declineRequest(String peer) =>
       _call('declineRequest', {'peer': peer});
