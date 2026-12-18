@@ -136,6 +136,8 @@ type Engine struct {
 
 	groupHub atomic.Pointer[groups] // see groups.go
 	groupsOn atomic.Bool
+	// groupAuto: see SetGroupAutoReceive.
+	groupAuto atomic.Int64
 }
 
 // Open starts an engine for the identity derived from seed. The caller owns

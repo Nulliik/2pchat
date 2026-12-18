@@ -320,7 +320,7 @@
   "storage": "Stockage",
   "autoReceiveOff": "Désactivée",
   "autoReceive": "Réception automatique",
-  "autoReceiveHint": "Par fichier, en discussion privée avec un contact si l’expéditeur prend en charge la confirmation. Activez les messages en arrière-plan pour continuer hors de l’application.",
+  "autoReceiveHint": "Par fichier, en discussion privée avec un contact si l’expéditeur prend en charge la confirmation, et par message de groupe dont tous les fichiers sont plus petits. Activez les messages en arrière-plan pour continuer hors de l’application.",
   "autoReceiveError": "Impossible d’enregistrer ce réglage.",
   "storageHint": "Espace sur cet appareil et sa libération",
   "storageTotalHint": "Espace occupé par ce profil sur l’appareil.",

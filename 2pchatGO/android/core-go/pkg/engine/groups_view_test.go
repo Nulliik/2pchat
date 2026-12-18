@@ -251,6 +251,9 @@ func TestGroupAttachments(t *testing.T) {
 	media.Close()
 	// Without the author the others have it.
 	all[0].Close()
+	// Asked while its session lingers, the author would hold the request for
+	// blockTimeout, longer than eventually waits.
+	eventually(t, "the author is gone", func() bool { return !all[2].online(all[0].Fingerprint) })
 	all[2].do(t, id, GroupCommand{Do: "download", Event: event, On: true})
 	eventually(t, "from another", func() bool { return all[2].post(t, id, event).Files[0].Have == int64(len(big)) })
 	// No clear text is on the disk, and a damaged block is not read.
@@ -301,6 +304,58 @@ func TestGroupVoiceComesByItself(t *testing.T) {
 	converged(t, id, all...)
 	if all[1].post(t, id, loud).Fetching || all[1].post(t, id, picture).Fetching {
 		t.Fatal("fetched without being asked for")
+	}
+}
+
+func TestGroupFilesUnderTheLimitComeByThemselves(t *testing.T) {
+	all := nodes(t, 2)
+	friends(t, all, everyPair(2)...)
+	id := makeGroup(t, all)
+	if err := all[1].SetGroupAutoReceive(1 << 20); err != nil {
+		t.Fatal(err)
+	}
+	small := bytes.Repeat([]byte("p"), 100_000)
+	album := all[0].do(t, id, GroupCommand{Do: "media", Files: []GroupFile{
+		{Data: small, Name: "a.png", Mime: "image/png"},
+		{Data: small, Name: "b.mp4", Mime: "video/mp4"},
+	}})
+	big := all[0].do(t, id, GroupCommand{Do: "media", Files: []GroupFile{
+		{Data: small, Name: "c.png", Mime: "image/png"},
+		{Data: make([]byte, 1<<20), Name: "d.mp4", Mime: "video/mp4"},
+	}})
+	eventually(t, "the album", func() bool {
+		got, err := all[1].ReadGroupFile(id, album, 1)
+		return err == nil && bytes.Equal(got, small)
+	})
+	converged(t, id, all...)
+	if _, err := all[1].ReadGroupFile(id, big, 0); err == nil || all[1].post(t, id, big).Fetching {
+		t.Fatal("a file over the limit was fetched without being asked for")
+	}
+	if all[1].SetGroupAutoReceive(-1) == nil || all[1].SetGroupAutoReceive(maxGroupAuto+1) == nil {
+		t.Fatal("a limit out of range was taken")
+	}
+}
+
+func TestAutomaticGroupFiles(t *testing.T) {
+	m := func(name, mime string, size int64) group.Manifest {
+		return group.Manifest{Name: name, Mime: mime, Size: size}
+	}
+	for _, c := range []struct {
+		list  []group.Manifest
+		limit int64
+		want  bool
+	}{
+		{nil, 1 << 20, false},
+		{[]group.Manifest{m("a.png", "image/png", 10)}, 0, false},
+		{[]group.Manifest{m("a.png", "image/png", 10)}, 1 << 20, true},
+		{[]group.Manifest{m("a.png", "image/png", 1<<20)}, 1 << 20, false},
+		{[]group.Manifest{m("a.png", "image/png", 0)}, 1 << 20, false},
+		{[]group.Manifest{m("v.m4a", "audio/mp4", 2<<20)}, 1 << 20, true},
+		{[]group.Manifest{m("v.m4a", "audio/mp4", 10), m("a.png", "image/png", 10)}, 0, false},
+	} {
+		if got := automatic(c.list, c.limit); got != c.want {
+			t.Errorf("automatic(%v, %d) = %v", c.list, c.limit, got)
+		}
 	}
 }
 

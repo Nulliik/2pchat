@@ -642,7 +642,7 @@ func (r *groupRun) placed(entry *group.Entry, via string, relay bool, now time.T
 	} else {
 		if entry.Verdict == group.Accepted && e.Kind.Timeline() {
 			r.g.e.bus.publish(Event{Kind: KindGroup, ID: r.id, Reason: GroupMessage, Control: e.ID, Peer: e.Fingerprint})
-			if e.Kind == group.Media && automatic(s.Manifests(e.ID)) {
+			if e.Kind == group.Media && automatic(s.Manifests(e.ID), r.g.e.groupAuto.Load()) {
 				r.files.want(e.ID)
 			}
 		}

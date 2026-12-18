@@ -150,7 +150,10 @@ class FileMessage extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                     ),
                     Text(
-                      [?status, fileSizeText(file.size)].join(' · '),
+                      [
+                        ?status,
+                        fileProgressText(file.size, running ? progress : null),
+                      ].join(' · '),
                       style: theme.textTheme.bodySmall,
                     ),
                   ],
@@ -166,7 +169,9 @@ class FileMessage extends StatelessWidget {
           const SizedBox(height: 8),
           Text(status ?? strings.attachmentViewed),
         ],
-        if (running && preview == null) ...[
+        // A one-time file keeps its preview hidden until it is opened, so the
+        // bar is the only sign of how much arrived.
+        if (running && (preview == null || file.oneTime)) ...[
           const SizedBox(height: 6),
           LinearProgressIndicator(value: progress, semanticsLabel: status),
         ],
@@ -252,6 +257,13 @@ String fileSizeText(int size) {
       ? (size / (1 << 20), 'MiB')
       : (size / (1 << 30), 'GiB');
   return '${value.toStringAsFixed(1)} $unit';
+}
+
+/// `3.2 MiB / 10.0 MiB` while [progress] is known, else the [size] alone.
+String fileProgressText(int size, double? progress) {
+  if (progress == null) return fileSizeText(size);
+  final done = (size * progress.clamp(0.0, 1.0)).round();
+  return '${fileSizeText(done)} / ${fileSizeText(size)}';
 }
 
 /// The sender's preview with what happens to the file in the middle: a button

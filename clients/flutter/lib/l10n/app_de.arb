@@ -320,7 +320,7 @@
   "storage": "Speicher",
   "autoReceiveOff": "Aus",
   "autoReceive": "Dateien automatisch empfangen",
-  "autoReceiveHint": "Pro Datei in Einzelchats mit Kontakten, wenn der Absender die Bestätigung unterstützt. Für den Empfang im Hintergrund die Hintergrundnachrichten aktivieren.",
+  "autoReceiveHint": "Pro Datei in Einzelchats mit Kontakten, wenn der Absender die Bestätigung unterstützt, und für Gruppennachrichten, deren Dateien alle kleiner sind. Für den Empfang im Hintergrund die Hintergrundnachrichten aktivieren.",
   "autoReceiveError": "Einstellung konnte nicht gespeichert werden.",
   "storageHint": "Platz auf diesem Gerät freigeben",
   "storageTotalHint": "So viel belegt dieses Profil auf dem Gerät.",

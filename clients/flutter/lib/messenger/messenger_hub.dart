@@ -260,6 +260,7 @@ class MessengerHub extends ChangeNotifier {
     });
     await reloadContacts();
     await _choices.load();
+    await engine.setGroupAutoReceive(autoReceiveMiB).catchError((Object _) {});
     await _purgeViewedFiles();
     await _restoreTextExpiry();
     await _restoreUnopenedText();
@@ -1143,6 +1144,7 @@ class MessengerHub extends ChangeNotifier {
       _choices.autoReceiveMiB = previous;
       rethrow;
     }
+    await engine.setGroupAutoReceive(limit).catchError((Object _) {});
     notifyListeners();
   }
 

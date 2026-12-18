@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"hash"
 	"io"
 	"maps"
@@ -118,15 +119,36 @@ func (f *groupFiles) missing(event string) (cids []string, total int) {
 	return cids, total
 }
 
-// automatic reports whether a message is fetched without being asked for: voice
-// and stickers, if they are small.
-func automatic(list []group.Manifest) bool {
+// automatic reports whether a message is fetched without being asked for:
+// voice and stickers, if they are small, and any message whose files are all
+// smaller than the user's limit (see SetGroupAutoReceive).
+func automatic(list []group.Manifest, limit int64) bool {
+	if len(list) == 0 {
+		return false
+	}
+	if limit > 0 && !slices.ContainsFunc(list, func(m group.Manifest) bool { return m.Size <= 0 || m.Size >= limit }) {
+		return true
+	}
 	if len(list) != 1 {
 		return false
 	}
 	m := list[0]
 	return strings.HasPrefix(m.Mime, "audio/") && m.Size <= autoVoice ||
 		strings.HasPrefix(m.Name, stickerPrefix) && strings.HasPrefix(m.Mime, "image/") && m.Size <= autoSticker
+}
+
+// maxGroupAuto bounds the limit SetGroupAutoReceive takes.
+const maxGroupAuto = 100 << 20
+
+// SetGroupAutoReceive makes group messages whose files are each smaller than
+// limit bytes fetched as they arrive, as files from contacts are; 0 leaves only
+// voice and stickers.
+func (e *Engine) SetGroupAutoReceive(limit int64) error {
+	if limit < 0 || limit > maxGroupAuto {
+		return errors.New("group auto receive limit")
+	}
+	e.groupAuto.Store(limit)
+	return nil
 }
 
 // want marks a message for fetching.
