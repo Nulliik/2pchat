@@ -434,7 +434,7 @@
   "storage": "Storage",
   "autoReceiveOff": "Off",
   "autoReceive": "Receive files automatically",
-  "autoReceiveHint": "For each file in direct chats with contacts when the sender supports approval. Enable background messaging to receive while away.",
+  "autoReceiveHint": "For each file in direct chats with contacts when the sender supports approval, and for each group message whose files are all smaller. Enable background messaging to receive while away.",
   "autoReceiveError": "Could not save this setting.",
   "storageHint": "Space on this device, and freeing it",
   "storageTotalHint": "Taken by this profile on this device.",

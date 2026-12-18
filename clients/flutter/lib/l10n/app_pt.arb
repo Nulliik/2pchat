@@ -320,7 +320,7 @@
   "storage": "Armazenamento",
   "autoReceiveOff": "Desativado",
   "autoReceive": "Receber arquivos automaticamente",
-  "autoReceiveHint": "Por arquivo em conversas privadas com contatos quando o remetente aceita confirmação. Ative as mensagens em segundo plano para receber fora do app.",
+  "autoReceiveHint": "Por arquivo em conversas privadas com contatos quando o remetente aceita confirmação, e por mensagem de grupo cujos arquivos sejam todos menores. Ative as mensagens em segundo plano para receber fora do app.",
   "autoReceiveError": "Não foi possível salvar a configuração.",
   "storageHint": "Espaço neste dispositivo e como liberá-lo",
   "storageTotalHint": "Quanto este perfil ocupa no dispositivo.",

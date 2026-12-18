@@ -332,6 +332,8 @@ func engineDispatch(req engineRequest) engineResponse {
 		e.SetPortMapping(req.Enabled)
 	case "setUpgrades":
 		e.SetUpgrades(req.Enabled)
+	case "setGroupAutoReceive":
+		err = e.SetGroupAutoReceive(int64(req.Limit) << 20)
 	case "requestProfile":
 		err = e.RequestProfile(req.Peer)
 	case "setProxy":

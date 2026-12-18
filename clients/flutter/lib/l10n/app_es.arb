@@ -320,7 +320,7 @@
   "storage": "Almacenamiento",
   "autoReceiveOff": "Desactivada",
   "autoReceive": "Recepción automática de archivos",
-  "autoReceiveHint": "Por archivo en chats privados con contactos si el remitente admite la confirmación. Activa los mensajes en segundo plano para recibir fuera de la aplicación.",
+  "autoReceiveHint": "Por archivo en chats privados con contactos si el remitente admite la confirmación, y por mensaje de grupo cuyos archivos sean todos menores. Activa los mensajes en segundo plano para recibir fuera de la aplicación.",
   "autoReceiveError": "No se pudo guardar el ajuste.",
   "storageHint": "Espacio en este dispositivo y cómo liberarlo",
   "storageTotalHint": "Lo que ocupa este perfil en el dispositivo.",

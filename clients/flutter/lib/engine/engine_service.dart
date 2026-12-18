@@ -995,6 +995,11 @@ class EngineService extends ChangeNotifier {
   Future<void> setUpgrades(bool allowed) =>
       _call('setUpgrades', {'enabled': allowed});
 
+  /// Group messages whose files are each under [limitMiB] arrive by
+  /// themselves; 0 leaves voice and stickers only.
+  Future<void> setGroupAutoReceive(int limitMiB) =>
+      _call('setGroupAutoReceive', {'limit': limitMiB});
+
   /// Asks a contact for the profile this device does not have.
   Future<void> requestProfile(String peer) =>
       _call('requestProfile', {'peer': peer});

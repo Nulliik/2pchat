@@ -37,9 +37,10 @@ Widget _message(
   double? progress,
   Uint8List? preview,
   VoidCallback? onAccept,
+  bool oneTime = false,
 }) => _app(
   FileMessage(
-    file: _file(state),
+    file: _file(state, oneTime: oneTime),
     outgoing: false,
     online: true,
     progress: progress,
@@ -102,6 +103,33 @@ void main() {
     await tester.pump();
     expect(find.byKey(const ValueKey('preview-accept')), findsNothing);
     expect(find.byType(LinearProgressIndicator), findsNothing);
+  });
+
+  testWidgets('an arriving one-time file shows how much of its size arrived', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _message(
+        FileState.receiving,
+        progress: 0.4,
+        preview: _picture,
+        oneTime: true,
+      ),
+    );
+    await tester.pump();
+    // Its preview stays hidden, so the bar and the sizes tell the progress.
+    expect(find.byType(Image), findsNothing);
+    final bar = tester.widget<LinearProgressIndicator>(
+      find.byType(LinearProgressIndicator),
+    );
+    expect(bar.value, 0.4);
+    expect(find.textContaining('400 B / 1000 B'), findsOneWidget);
+  });
+
+  test('the size line counts what arrived while it is known', () {
+    expect(fileProgressText(1000, null), '1000 B');
+    expect(fileProgressText(10 << 20, 0.25), '2.5 MiB / 10.0 MiB');
+    expect(fileProgressText(1000, 1.5), '1000 B / 1000 B');
   });
 
   testWidgets('a one-time file offers viewing and cannot be saved', (
