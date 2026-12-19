@@ -15,7 +15,6 @@ class ConversationRow extends StatelessWidget {
     this.typing = false,
     this.pinned = false,
     this.mention = false,
-    this.outlined = false,
     this.onActions,
   });
 
@@ -32,7 +31,6 @@ class ConversationRow extends StatelessWidget {
 
   /// Something unread is about this user.
   final bool mention;
-  final bool outlined;
   final void Function(BuildContext, Offset?)? onActions;
 
   @override
@@ -42,9 +40,7 @@ class ConversationRow extends StatelessWidget {
     final time = activity?.toLocal();
     final hasUnread = unread > 0;
     return Padding(
-      padding: outlined
-          ? const EdgeInsetsDirectional.fromSTEB(4, 0, 4, 6)
-          : const EdgeInsets.only(bottom: 2),
+      padding: const EdgeInsets.only(bottom: 2),
       child: Semantics(
         customSemanticsActions: onActions == null
             ? const {}
@@ -60,22 +56,15 @@ class ConversationRow extends StatelessWidget {
               : (event) => onActions!(context, event.globalPosition),
           child: ListTile(
             contentPadding: const EdgeInsets.symmetric(horizontal: 10),
-            minVerticalPadding: outlined ? 14 : 10,
-            horizontalTitleGap: outlined ? 14 : 12,
+            minVerticalPadding: 10,
+            horizontalTitleGap: 12,
             shape: RoundedRectangleBorder(
-              side: outlined
-                  ? BorderSide(color: colors.outline)
-                  : BorderSide.none,
-              borderRadius: BorderRadius.circular(outlined ? 18 : 16),
+              borderRadius: BorderRadius.circular(16),
             ),
             selected: selected,
             selectedTileColor: colors.primaryContainer.withValues(alpha: 0.72),
             tileColor: selected
                 ? null
-                : outlined
-                ? hasUnread
-                      ? colors.surfaceContainerHigh
-                      : colors.surfaceContainerLow
                 : hasUnread
                 ? colors.surfaceContainerHigh
                 : null,
@@ -88,11 +77,7 @@ class ConversationRow extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: hasUnread
-                          ? FontWeight.w700
-                          : outlined
-                          ? FontWeight.w600
-                          : FontWeight.w500,
+                      fontWeight: hasUnread ? FontWeight.w700 : FontWeight.w500,
                     ),
                   ),
                 ),

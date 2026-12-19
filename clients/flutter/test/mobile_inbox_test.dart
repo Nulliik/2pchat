@@ -9,7 +9,6 @@ import 'package:twopchat_preview/chat/chat_sidebar.dart';
 import 'package:twopchat_preview/chat/chat_store.dart';
 import 'package:twopchat_preview/chat/chat_view_model.dart';
 import 'package:twopchat_preview/chat/conversation_preferences.dart';
-import 'package:twopchat_preview/chat/conversation_row.dart';
 import 'package:twopchat_preview/engine/engine_service.dart';
 import 'package:twopchat_preview/groups/group_models.dart';
 import 'package:twopchat_preview/groups/groups.dart';
@@ -242,17 +241,13 @@ void main() {
     );
     await t.pumpAndSettle();
     expect(find.byKey(const ValueKey('chat-1')), findsNothing);
-    final mobileGroup = t.widget<ConversationRow>(
-      find.byKey(const ValueKey('group-group-1')),
-    );
-    expect(mobileGroup.outlined, isTrue);
     final mobileAvatar = t.widget<ProfileAvatar>(
       find.descendant(
         of: find.byKey(const ValueKey('group-group-1')),
         matching: find.byType(ProfileAvatar),
       ),
     );
-    expect(mobileAvatar.radius, 25);
+    expect(mobileAvatar.radius, 20);
     final mobileGroupTile = t.widget<ListTile>(
       find.descendant(
         of: find.byKey(const ValueKey('group-group-1')),
@@ -261,13 +256,7 @@ void main() {
     );
     expect(
       (mobileGroupTile.shape! as RoundedRectangleBorder).side.style,
-      isNot(BorderStyle.none),
-    );
-    expect(
-      (mobileGroupTile.shape! as RoundedRectangleBorder).side.color,
-      Theme.of(t.element(find.byKey(const ValueKey('group-group-1'))))
-          .colorScheme
-          .outline,
+      BorderStyle.none,
     );
     expect(find.byKey(const ValueKey('group-group-1')), findsOneWidget);
 
@@ -312,10 +301,6 @@ void main() {
     expect(find.byKey(const ValueKey('personal-chat-section')), findsOneWidget);
     expect(find.byKey(const ValueKey('group-chat-section')), findsOneWidget);
     expect(find.byKey(const ValueKey('chat-1')), findsOneWidget);
-    final wideGroup = t.widget<ConversationRow>(
-      find.byKey(const ValueKey('group-group-1')),
-    );
-    expect(wideGroup.outlined, isFalse);
     final wideAvatar = t.widget<ProfileAvatar>(
       find.descendant(
         of: find.byKey(const ValueKey('group-group-1')),
