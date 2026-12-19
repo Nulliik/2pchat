@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../chat/haptics.dart';
 import '../l10n/app_localizations.dart';
 import '../media/media_controller.dart';
 import '../media/media_files.dart';
@@ -48,6 +49,16 @@ bool sharedKindIncludesFile(SharedKind kind, String name, int size) {
     SharedKind.voice => fileKind == ChatFileKind.voice,
     SharedKind.links => false,
   };
+}
+
+/// One-time files stay listed only while they can still be opened; viewed or
+/// gone ones must not leave an entry in the shared tabs.
+bool sharedFileAvailable(PeerMessage message) {
+  final file = message.file;
+  if (file == null) return false;
+  if (!file.oneTime) return true;
+  return file.state == FileState.ready ||
+      (message.outgoing && file.state == FileState.waiting);
 }
 
 typedef _Item = ({PeerMessage message, String label, IconData icon});
@@ -144,6 +155,7 @@ class _SharedItemsState extends State<SharedItems>
     }
     final file = message.file;
     if (file == null ||
+        !sharedFileAvailable(message) ||
         !sharedKindIncludesFile(widget.kind, file.name, file.size)) {
       return;
     }
@@ -167,6 +179,11 @@ class _SharedItemsState extends State<SharedItems>
     if (mounted && selected is PeerMessage) {
       Navigator.pop<PeerMessage>(context, selected);
     }
+  }
+
+  void _jumpToMessage(PeerMessage message) {
+    Haptics.select();
+    Navigator.pop<PeerMessage>(context, message);
   }
 
   SharedMediaEntry _viewerItem(_Item item) {
@@ -314,6 +331,7 @@ class _SharedItemsState extends State<SharedItems>
               peer: widget.peer,
               item: item,
               onTap: () => _openMedia(index),
+              onLongPress: () => _jumpToMessage(item.message),
             );
           },
         ),
@@ -364,7 +382,8 @@ class _SharedItemsState extends State<SharedItems>
               : null,
           onTap: widget.kind == SharedKind.media
               ? () => _openMedia(index)
-              : () => Navigator.pop(context, item.message),
+              : () => _jumpToMessage(item.message),
+          onLongPress: () => _jumpToMessage(item.message),
         );
       },
     );
@@ -451,12 +470,14 @@ class _MediaTile extends StatefulWidget {
     required this.peer,
     required this.item,
     required this.onTap,
+    required this.onLongPress,
   });
 
   final MessengerHub hub;
   final String peer;
   final _Item item;
   final VoidCallback onTap;
+  final VoidCallback onLongPress;
 
   @override
   State<_MediaTile> createState() => _MediaTileState();
@@ -467,12 +488,10 @@ class _MediaTileState extends State<_MediaTile> {
 
   Future<Uint8List?> _load() {
     final file = widget.item.message.file;
-    if (file == null || file.state != FileState.ready) {
-      if (file == null ||
-          !file.oneTime ||
-          !(widget.item.message.outgoing && file.state == FileState.waiting)) {
-        return Future.value(null);
-      }
+    if (file == null ||
+        !sharedFileAvailable(widget.item.message) ||
+        (!file.oneTime && file.state != FileState.ready)) {
+      return Future.value(null);
     }
     if (file.oneTime) {
       return widget.hub.previews.oneTime(
@@ -493,6 +512,7 @@ class _MediaTileState extends State<_MediaTile> {
     color: Theme.of(context).colorScheme.surfaceContainerLow,
     child: InkWell(
       onTap: widget.onTap,
+      onLongPress: widget.onLongPress,
       child: Stack(
         fit: StackFit.expand,
         children: [

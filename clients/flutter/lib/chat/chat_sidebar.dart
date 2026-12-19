@@ -86,6 +86,7 @@ class ConversationList extends StatefulWidget {
 class _ConversationListState extends State<ConversationList> {
   bool _searching = false;
   bool _showGroups = false;
+  bool _unreadOnly = false;
   double _tabSwipeDistance = 0;
   String _query = '';
   final _search = TextEditingController();
@@ -425,6 +426,15 @@ class _ConversationListState extends State<ConversationList> {
     );
   }
 
+  Widget _unreadFilterButton(AppLocalizations strings) => IconButton(
+    key: const ValueKey('conversation-unread-filter'),
+    tooltip: _unreadOnly ? strings.chatsShowAll : strings.chatsUnreadOnly,
+    isSelected: _unreadOnly,
+    onPressed: () => setState(() => _unreadOnly = !_unreadOnly),
+    icon: const Icon(Icons.filter_alt_outlined),
+    selectedIcon: const Icon(Icons.filter_alt_rounded),
+  );
+
   @override
   Widget build(BuildContext context) {
     final strings = AppLocalizations.of(context);
@@ -432,29 +442,30 @@ class _ConversationListState extends State<ConversationList> {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final model = widget.model;
-    final matched = _query.isEmpty
-        ? widget.network
-        : widget.network.where((thread) {
-            final last = thread.last;
-            return _matches(
-              thread.title,
-              last == null ? null : messagePreview(strings, last),
-            );
-          }).toList();
+    final matched = widget.network.where((thread) {
+      if (_unreadOnly && thread.unread == 0) return false;
+      if (_query.isEmpty) return true;
+      final last = thread.last;
+      return _matches(
+        thread.title,
+        last == null ? null : messagePreview(strings, last),
+      );
+    }).toList();
     final groups = widget.groups;
     final matchedGroups = [
       if (groups != null)
         for (final row in groups.rows)
-          if (_query.isEmpty ||
-              _matches(
-                row.title,
-                row.last == null
-                    ? null
-                    : groupLastText(strings, groups, row.last!),
-              ))
+          if ((!_unreadOnly || row.unread > 0) &&
+              (_query.isEmpty ||
+                  _matches(
+                    row.title,
+                    row.last == null
+                        ? null
+                        : groupLastText(strings, groups, row.last!),
+                  )))
             row,
     ];
-    final invites = _query.isEmpty
+    final invites = !_unreadOnly && _query.isEmpty
         ? groups?.invites ?? const <GroupInvite>[]
         : const <GroupInvite>[];
     final rows = [
@@ -495,7 +506,9 @@ class _ConversationListState extends State<ConversationList> {
     final tabs = !widget.wide && groups != null;
     final showPersonal = !tabs || !_showGroups;
     final showGroups = !tabs || _showGroups;
-    final local = _query.isEmpty
+    final local = _unreadOnly
+        ? const <Conversation>[]
+        : _query.isEmpty
         ? model.conversations
         : model.conversations.where((chat) {
             return _matches(
@@ -507,7 +520,7 @@ class _ConversationListState extends State<ConversationList> {
     final localChats = local.where((chat) => chat.title != null).toList();
     final hasPersonalChats =
         saved != null || peers.isNotEmpty || localChats.isNotEmpty;
-    final requests = _query.isEmpty && widget.onRequest != null
+    final requests = !_unreadOnly && _query.isEmpty && widget.onRequest != null
         ? widget.requests
         : const <String>[];
     final pending = invites.length + requests.length;
@@ -576,13 +589,18 @@ class _ConversationListState extends State<ConversationList> {
                     onPressed: _toggleSearch,
                     icon: const Icon(Icons.arrow_back_rounded),
                   ),
-                  suffixIcon: _search.text.isEmpty
-                      ? null
-                      : IconButton(
+                  suffixIcon: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      _unreadFilterButton(strings),
+                      if (_search.text.isNotEmpty)
+                        IconButton(
                           tooltip: material.clearButtonTooltip,
                           onPressed: _clearSearch,
                           icon: const Icon(Icons.close_rounded),
                         ),
+                    ],
+                  ),
                 ),
                 onChanged: (value) =>
                     setState(() => _query = value.trim().toLowerCase()),
@@ -616,6 +634,7 @@ class _ConversationListState extends State<ConversationList> {
                       ),
                     ),
                   ),
+                  _unreadFilterButton(strings),
                   IconButton(
                     tooltip: material.searchFieldLabel,
                     onPressed: _toggleSearch,
@@ -687,6 +706,7 @@ class _ConversationListState extends State<ConversationList> {
             if (widget.onFind == null &&
                 peers.isEmpty &&
                 matchedGroups.isEmpty &&
+                !_unreadOnly &&
                 !_searching)
               Padding(
                 padding: const EdgeInsets.all(8),
@@ -746,6 +766,35 @@ class _ConversationListState extends State<ConversationList> {
                             child: ChatLoadError(
                               message: strings.chatsLoadError,
                               retry: model.loadConversations,
+                            ),
+                          )
+                        : _unreadOnly && _query.isEmpty && listItems.isEmpty
+                        ? Center(
+                            child: Padding(
+                              padding: const EdgeInsets.all(24),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Icons.mark_chat_read_outlined,
+                                    size: 40,
+                                    color: colors.onSurfaceVariant,
+                                  ),
+                                  const SizedBox(height: 12),
+                                  Text(
+                                    strings.chatsUnreadEmpty,
+                                    textAlign: TextAlign.center,
+                                    style: theme.textTheme.titleMedium,
+                                  ),
+                                  const SizedBox(height: 8),
+                                  TextButton(
+                                    onPressed: () => setState(() {
+                                      _unreadOnly = false;
+                                    }),
+                                    child: Text(strings.chatsShowAll),
+                                  ),
+                                ],
+                              ),
                             ),
                           )
                         : _query.isNotEmpty && listItems.isEmpty

@@ -10,10 +10,13 @@ import 'package:twopchat_preview/chat/chat_store.dart';
 import 'package:twopchat_preview/chat/chat_view_model.dart';
 import 'package:twopchat_preview/chat/conversation_preferences.dart';
 import 'package:twopchat_preview/chat/conversation_row.dart';
+import 'package:twopchat_preview/engine/engine_service.dart';
 import 'package:twopchat_preview/groups/group_models.dart';
 import 'package:twopchat_preview/groups/groups.dart';
 import 'package:twopchat_preview/l10n/app_localizations.dart';
 import 'package:twopchat_preview/messenger/profile_dialog.dart';
+import 'package:twopchat_preview/lock/app_lock.dart';
+import 'package:twopchat_preview/lock/lock_screen.dart';
 import 'package:twopchat_preview/theme/twopchat_theme.dart';
 
 class _Hub extends Fake implements MessengerHub {}
@@ -55,6 +58,19 @@ class _Store extends Fake implements ChatStore {
   @override
   Future<MessagePage> readMessages(int conversationId, {int? beforeId}) async =>
       (messages: const <ChatMessage>[], hasMore: false);
+}
+
+class _Lock extends Fake implements AppLock {
+  String? submitted;
+
+  @override
+  Duration get wait => Duration.zero;
+
+  @override
+  Future<UnlockResult> unlock(String code) async {
+    submitted = code;
+    return UnlockResult.wrong;
+  }
 }
 
 void main() {
@@ -318,6 +334,191 @@ void main() {
       BorderStyle.none,
     );
     expect(find.byKey(const ValueKey('group-group-1')), findsOneWidget);
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('unread filter works across tabs and with search', (t) async {
+    final model = ChatViewModel(_Store());
+    final prefs = ConversationPreferences(null);
+    final groups = _Groups()
+      ..rows = [
+        GroupRow({
+          'id': 'unread-group',
+          'title': 'Команда',
+          'state': 'active',
+          'unread': 3,
+        }),
+        GroupRow({
+          'id': 'read-group',
+          'title': 'Архив',
+          'state': 'active',
+          'unread': 0,
+        }),
+      ];
+    addTearDown(model.dispose);
+    addTearDown(prefs.dispose);
+    await model.loadConversations();
+    await narrow(
+      t,
+      ConversationList(
+        model: model,
+        preferences: prefs,
+        wide: false,
+        onOpen: (_) {},
+        onCreate: null,
+        onFind: () {},
+        onOpenPeer: (_) {},
+        network: const [
+          HubThread(
+            peer: 'AQ==',
+            title: 'Анна',
+            presence: PeerPresence.offline,
+            typing: false,
+            saved: true,
+            unread: 2,
+          ),
+          HubThread(
+            peer: 'Ag==',
+            title: 'Борис',
+            presence: PeerPresence.offline,
+            typing: false,
+            saved: true,
+          ),
+        ],
+        groups: groups,
+        onOpenGroup: (_) {},
+      ),
+    );
+
+    await t.tap(find.byKey(const ValueKey('conversation-unread-filter')));
+    await t.pumpAndSettle();
+    expect(
+      t
+          .widget<IconButton>(
+            find.byKey(const ValueKey('conversation-unread-filter')),
+          )
+          .isSelected,
+      isTrue,
+    );
+    expect(find.byKey(const ValueKey('peer-AQ==')), findsOneWidget);
+    expect(find.byKey(const ValueKey('peer-Ag==')), findsNothing);
+    expect(find.byKey(const ValueKey('chat-1')), findsNothing);
+
+    await t.tap(find.byKey(const ValueKey('groups-kind-tab-label')));
+    await t.pumpAndSettle();
+    expect(find.byKey(const ValueKey('group-unread-group')), findsOneWidget);
+    expect(find.byKey(const ValueKey('group-read-group')), findsNothing);
+
+    await t.tap(find.byIcon(Icons.search_rounded));
+    await t.pumpAndSettle();
+    await t.enterText(
+      find.byKey(const ValueKey('conversation-search')),
+      'архив',
+    );
+    await t.pumpAndSettle();
+    expect(find.byKey(const ValueKey('group-unread-group')), findsNothing);
+    expect(find.text('Ничего не найдено'), findsOneWidget);
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('unread filter can be cleared from its empty state', (t) async {
+    final model = ChatViewModel(_Store());
+    final prefs = ConversationPreferences(null);
+    addTearDown(model.dispose);
+    addTearDown(prefs.dispose);
+    await model.loadConversations();
+    await narrow(
+      t,
+      ConversationList(
+        model: model,
+        preferences: prefs,
+        wide: false,
+        onOpen: (_) {},
+        onCreate: null,
+        onFind: () {},
+        onOpenPeer: (_) {},
+        network: const [],
+      ),
+    );
+
+    await t.tap(find.byKey(const ValueKey('conversation-unread-filter')));
+    await t.pumpAndSettle();
+    expect(find.text('Нет непрочитанных чатов'), findsOneWidget);
+    await t.tap(find.text('Показать все чаты'));
+    await t.pumpAndSettle();
+    expect(find.byKey(const ValueKey('chat-1')), findsOneWidget);
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('lock screen explains the code and keeps reveal temporary', (
+    t,
+  ) async {
+    t.view.devicePixelRatio = 1;
+    t.view.physicalSize = const Size(360, 740);
+    addTearDown(t.view.resetPhysicalSize);
+    addTearDown(t.view.resetDevicePixelRatio);
+    final lock = _Lock();
+    await t.pumpWidget(
+      MaterialApp(
+        locale: const Locale('ru'),
+        localizationsDelegates: const [
+          AppLocalizations.delegate,
+          ...GlobalMaterialLocalizations.delegates,
+        ],
+        supportedLocales: AppLocalizations.supportedLocales,
+        theme: twopchatTheme(Brightness.light),
+        home: LockScreen(lock: lock),
+      ),
+    );
+    await t.pump();
+
+    expect(find.text('Введите код, чтобы вернуться к чатам.'), findsOneWidget);
+    final field = find.descendant(
+      of: find.byKey(const ValueKey('lock-code')),
+      matching: find.byType(TextField),
+    );
+    expect(
+      t.widget<TextField>(field).keyboardType,
+      TextInputType.visiblePassword,
+    );
+    expect(t.widget<TextField>(field).obscureText, isTrue);
+    await t.enterText(field, 'private-code');
+    await t.tap(find.byKey(const ValueKey('lock-code-visibility')));
+    await t.pump();
+    expect(t.widget<TextField>(field).obscureText, isFalse);
+    expect(t.widget<TextField>(field).controller!.text, 'private-code');
+    await t.tap(find.byKey(const ValueKey('lock-open')));
+    await t.pumpAndSettle();
+    expect(lock.submitted, 'private-code');
+    expect(find.text('Неверный код'), findsOneWidget);
+    expect(t.widget<TextField>(field).obscureText, isTrue);
+    expect(t.widget<TextField>(field).controller!.text, isEmpty);
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('lock screen remains usable in a short dark viewport', (t) async {
+    t.view.devicePixelRatio = 1;
+    t.view.physicalSize = const Size(320, 360);
+    addTearDown(t.view.resetPhysicalSize);
+    addTearDown(t.view.resetDevicePixelRatio);
+    final lock = _Lock();
+    await t.pumpWidget(
+      MaterialApp(
+        locale: const Locale('ru'),
+        localizationsDelegates: const [
+          AppLocalizations.delegate,
+          ...GlobalMaterialLocalizations.delegates,
+        ],
+        supportedLocales: AppLocalizations.supportedLocales,
+        theme: twopchatTheme(Brightness.dark),
+        home: LockScreen(lock: lock),
+      ),
+    );
+    await t.pump();
+
+    expect(find.text('Введите код, чтобы вернуться к чатам.'), findsNothing);
+    expect(find.byKey(const ValueKey('lock-code')), findsOneWidget);
+    expect(find.byKey(const ValueKey('lock-open')), findsOneWidget);
     expect(t.takeException(), isNull);
   });
 

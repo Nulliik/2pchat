@@ -57,6 +57,7 @@ class _LockScreenState extends State<LockScreen> {
   Timer? _tick;
   bool _busy = false;
   bool _wrong = false;
+  bool _obscureCode = true;
 
   @override
   void initState() {
@@ -95,6 +96,7 @@ class _LockScreenState extends State<LockScreen> {
     setState(() {
       _busy = false;
       _wrong = result != UnlockResult.opened;
+      _obscureCode = true;
     });
     _code.clear();
     _focus.requestFocus();
@@ -117,49 +119,104 @@ class _LockScreenState extends State<LockScreen> {
             ),
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 360),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (!short)
-                    Icon(
-                      Icons.lock_outline_rounded,
-                      size: 48,
-                      color: theme.colorScheme.primary,
-                    ),
-                  if (!short) const SizedBox(height: 16),
-                  Text(
-                    strings.lockTitle,
-                    textAlign: TextAlign.center,
-                    style: short
-                        ? theme.textTheme.titleMedium
-                        : theme.textTheme.headlineSmall,
+              child: Card(
+                color: theme.colorScheme.surfaceContainerLow,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(24),
+                  side: BorderSide(color: theme.colorScheme.outline),
+                ),
+                child: Padding(
+                  padding: EdgeInsets.all(short ? 16 : 24),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (!short) ...[
+                        Align(
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: theme.colorScheme.primaryContainer,
+                              shape: BoxShape.circle,
+                            ),
+                            child: Padding(
+                              padding: const EdgeInsets.all(14),
+                              child: Icon(
+                                Icons.lock_outline_rounded,
+                                size: 32,
+                                color: theme.colorScheme.onPrimaryContainer,
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                      ],
+                      Text(
+                        strings.lockTitle,
+                        textAlign: TextAlign.center,
+                        style: short
+                            ? theme.textTheme.titleMedium
+                            : theme.textTheme.headlineSmall,
+                      ),
+                      if (!short) ...[
+                        const SizedBox(height: 8),
+                        Text(
+                          strings.lockEntryHint,
+                          textAlign: TextAlign.center,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                      SizedBox(height: short ? 12 : 24),
+                      CodeField(
+                        key: const ValueKey('lock-code'),
+                        controller: _code,
+                        focus: _focus,
+                        label: strings.lockCode,
+                        obscureText: _obscureCode,
+                        suffixIcon: IconButton(
+                          key: const ValueKey('lock-code-visibility'),
+                          tooltip: _obscureCode
+                              ? strings.lockRevealCode
+                              : strings.lockHideCode,
+                          onPressed: () => setState(() {
+                            _obscureCode = !_obscureCode;
+                          }),
+                          icon: Icon(
+                            _obscureCode
+                                ? Icons.visibility_outlined
+                                : Icons.visibility_off_outlined,
+                          ),
+                        ),
+                        error: wait > Duration.zero
+                            ? '${strings.lockWait} ${_clock(wait)}'
+                            : _wrong
+                            ? strings.lockWrong
+                            : null,
+                        onSubmitted: _submit,
+                      ),
+                      const SizedBox(height: 16),
+                      FilledButton.icon(
+                        key: const ValueKey('lock-open'),
+                        onPressed: _busy || wait > Duration.zero
+                            ? null
+                            : _submit,
+                        icon: _busy
+                            ? const SizedBox.square(
+                                dimension: 20,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : const Icon(Icons.lock_open_rounded),
+                        label: Text(strings.lockOpen),
+                        style: FilledButton.styleFrom(
+                          minimumSize: const Size.fromHeight(52),
+                        ),
+                      ),
+                    ],
                   ),
-                  SizedBox(height: short ? 10 : 24),
-                  CodeField(
-                    key: const ValueKey('lock-code'),
-                    controller: _code,
-                    focus: _focus,
-                    label: strings.lockCode,
-                    error: wait > Duration.zero
-                        ? '${strings.lockWait} ${_clock(wait)}'
-                        : _wrong
-                        ? strings.lockWrong
-                        : null,
-                    onSubmitted: _submit,
-                  ),
-                  const SizedBox(height: 16),
-                  FilledButton(
-                    key: const ValueKey('lock-open'),
-                    onPressed: _busy || wait > Duration.zero ? null : _submit,
-                    child: _busy
-                        ? const SizedBox.square(
-                            dimension: 20,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : Text(strings.lockOpen),
-                  ),
-                ],
+                ),
               ),
             ),
           ),
@@ -183,19 +240,24 @@ class CodeField extends StatelessWidget {
     required this.onSubmitted,
     this.focus,
     this.error,
+    this.obscureText = true,
+    this.suffixIcon,
   });
 
   final TextEditingController controller;
   final String label;
   final FocusNode? focus;
   final String? error;
+  final bool obscureText;
+  final Widget? suffixIcon;
   final VoidCallback onSubmitted;
 
   @override
   Widget build(BuildContext context) => TextField(
     controller: controller,
     focusNode: focus,
-    obscureText: true,
+    keyboardType: TextInputType.visiblePassword,
+    obscureText: obscureText,
     autocorrect: false,
     enableSuggestions: false,
     enableIMEPersonalizedLearning: false,
@@ -205,6 +267,7 @@ class CodeField extends StatelessWidget {
       errorText: error,
       errorMaxLines: 3,
       counterText: '',
+      suffixIcon: suffixIcon,
     ),
     onSubmitted: (_) => onSubmitted(),
   );

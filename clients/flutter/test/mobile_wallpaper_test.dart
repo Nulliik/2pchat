@@ -1,9 +1,13 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:twopchat_preview/l10n/app_localizations.dart';
 import 'package:twopchat_preview/theme/twopchat_theme.dart';
 import 'package:twopchat_preview/wallpaper/chat_wallpapers.dart';
 import 'package:twopchat_preview/wallpaper/wallpaper_page.dart';
+import 'package:twopchat_preview/wallpaper/wallpaper_presets.dart';
 
 class _Wallpapers extends Fake implements ChatWallpapers {}
 
@@ -46,6 +50,63 @@ void main() {
       find.byKey(const ValueKey('wallpaper-both')).hitTestable(),
       findsOneWidget,
     );
+    await tester.ensureVisible(find.byKey(const ValueKey('wallpaper-aurora')));
+    await tester.tap(find.byKey(const ValueKey('wallpaper-aurora')));
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 200)),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Затемнение'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('wallpaper-me')).hitTestable(),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('wallpaper-both')).hitTestable(),
+      findsOneWidget,
+    );
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('wallpaper page shows a chat sample and named presets', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: twopchatTheme(Brightness.light),
+        locale: const Locale('ru'),
+        supportedLocales: AppLocalizations.supportedLocales,
+        localizationsDelegates: const [
+          AppLocalizations.delegate,
+          ...GlobalMaterialLocalizations.delegates,
+        ],
+        home: WallpaperPage(
+          wallpapers: _Wallpapers(),
+          peer: 'test',
+          initial: const ChatWallpaper(),
+          picture: Future<Uint8List?>.value(Uint8List(0)),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Понял, спасибо!'), findsOneWidget);
+    expect(find.text('Напиши, когда будет удобно.'), findsOneWidget);
+    expect(find.text('Хорошо.'), findsOneWidget);
+    expect(find.text('Затемнение'), findsOneWidget);
+    for (final preset in WallpaperPreset.values) {
+      expect(find.byKey(ValueKey('wallpaper-${preset.name}')), findsOneWidget);
+    }
+    expect(tester.takeException(), isNull);
+  });
+
+  test('built-in wallpapers render as distinct PNG images', () async {
+    final images = <String>[];
+    for (final preset in WallpaperPreset.values) {
+      final png = await renderWallpaperPreset(preset, const Size(90, 160));
+      expect(png.take(8), [137, 80, 78, 71, 13, 10, 26, 10]);
+      images.add(base64Encode(png));
+    }
+    expect(images.toSet(), hasLength(WallpaperPreset.values.length));
   });
 }

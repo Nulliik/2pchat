@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../chat/haptics.dart';
 import '../engine/engine_service.dart';
 import '../l10n/app_localizations.dart';
 import '../media/media_files.dart';
@@ -135,6 +136,11 @@ class _GroupSharedListState extends State<GroupSharedList>
       ),
     );
     if (mounted && selected is String) Navigator.pop(context, selected);
+  }
+
+  void _jumpToPost(String id) {
+    Haptics.select();
+    Navigator.pop(context, id);
   }
 
   SharedMediaEntry _viewerItem(GroupSharedItem item) {
@@ -315,7 +321,8 @@ class _GroupSharedListState extends State<GroupSharedList>
               : null,
           onTap: widget.kind == SharedKind.media
               ? () => _openMedia(at)
-              : () => Navigator.pop(context, post.id),
+              : () => _jumpToPost(post.id),
+          onLongPress: () => _jumpToPost(post.id),
         );
       },
     );
