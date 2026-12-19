@@ -275,12 +275,13 @@ class _ConversationListState extends State<ConversationList> {
     final last = row.last;
     return ConversationRow(
       key: ValueKey('group-${row.id}'),
+      outlined: !widget.wide,
       selected: widget.wide && row.id == widget.activeGroup,
       pinned: _isGroupPinned(row),
       avatar: Stack(
         clipBehavior: Clip.none,
         children: [
-          GroupAvatar(groups: groups, row: row),
+          GroupAvatar(groups: groups, row: row, radius: widget.wide ? 20 : 25),
           PositionedDirectional(
             bottom: -2,
             end: -3,

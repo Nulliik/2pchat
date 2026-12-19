@@ -9,9 +9,11 @@ import 'package:twopchat_preview/chat/chat_sidebar.dart';
 import 'package:twopchat_preview/chat/chat_store.dart';
 import 'package:twopchat_preview/chat/chat_view_model.dart';
 import 'package:twopchat_preview/chat/conversation_preferences.dart';
+import 'package:twopchat_preview/chat/conversation_row.dart';
 import 'package:twopchat_preview/groups/group_models.dart';
 import 'package:twopchat_preview/groups/groups.dart';
 import 'package:twopchat_preview/l10n/app_localizations.dart';
+import 'package:twopchat_preview/messenger/profile_dialog.dart';
 import 'package:twopchat_preview/theme/twopchat_theme.dart';
 
 class _Hub extends Fake implements MessengerHub {}
@@ -224,6 +226,33 @@ void main() {
     );
     await t.pumpAndSettle();
     expect(find.byKey(const ValueKey('chat-1')), findsNothing);
+    final mobileGroup = t.widget<ConversationRow>(
+      find.byKey(const ValueKey('group-group-1')),
+    );
+    expect(mobileGroup.outlined, isTrue);
+    final mobileAvatar = t.widget<ProfileAvatar>(
+      find.descendant(
+        of: find.byKey(const ValueKey('group-group-1')),
+        matching: find.byType(ProfileAvatar),
+      ),
+    );
+    expect(mobileAvatar.radius, 25);
+    final mobileGroupTile = t.widget<ListTile>(
+      find.descendant(
+        of: find.byKey(const ValueKey('group-group-1')),
+        matching: find.byType(ListTile),
+      ),
+    );
+    expect(
+      (mobileGroupTile.shape! as RoundedRectangleBorder).side.style,
+      isNot(BorderStyle.none),
+    );
+    expect(
+      (mobileGroupTile.shape! as RoundedRectangleBorder).side.color,
+      Theme.of(t.element(find.byKey(const ValueKey('group-group-1'))))
+          .colorScheme
+          .outline,
+    );
     expect(find.byKey(const ValueKey('group-group-1')), findsOneWidget);
 
     await t.drag(
@@ -267,6 +296,27 @@ void main() {
     expect(find.byKey(const ValueKey('personal-chat-section')), findsOneWidget);
     expect(find.byKey(const ValueKey('group-chat-section')), findsOneWidget);
     expect(find.byKey(const ValueKey('chat-1')), findsOneWidget);
+    final wideGroup = t.widget<ConversationRow>(
+      find.byKey(const ValueKey('group-group-1')),
+    );
+    expect(wideGroup.outlined, isFalse);
+    final wideAvatar = t.widget<ProfileAvatar>(
+      find.descendant(
+        of: find.byKey(const ValueKey('group-group-1')),
+        matching: find.byType(ProfileAvatar),
+      ),
+    );
+    expect(wideAvatar.radius, 20);
+    final wideGroupTile = t.widget<ListTile>(
+      find.descendant(
+        of: find.byKey(const ValueKey('group-group-1')),
+        matching: find.byType(ListTile),
+      ),
+    );
+    expect(
+      (wideGroupTile.shape! as RoundedRectangleBorder).side.style,
+      BorderStyle.none,
+    );
     expect(find.byKey(const ValueKey('group-group-1')), findsOneWidget);
     expect(t.takeException(), isNull);
   });
