@@ -52,9 +52,17 @@ void main() {
     );
     await tester.ensureVisible(find.byKey(const ValueKey('wallpaper-aurora')));
     await tester.tap(find.byKey(const ValueKey('wallpaper-aurora')));
-    await tester.runAsync(
-      () => Future<void>.delayed(const Duration(milliseconds: 200)),
-    );
+    // The preset is encoded to PNG off the fake clock; wait for it.
+    for (
+      var i = 0;
+      i < 100 && find.text('Затемнение').evaluate().isEmpty;
+      i++
+    ) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 100)),
+      );
+      await tester.pump();
+    }
     await tester.pumpAndSettle();
     expect(find.text('Затемнение'), findsOneWidget);
     expect(

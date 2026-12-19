@@ -274,31 +274,25 @@ class _ConversationListState extends State<ConversationList> {
         widget.preferences.hasDraft(ConversationPreferences.groupKey(row.id));
     final typing = groups.typing(row.id);
     final last = row.last;
+    final colors = Theme.of(context).colorScheme;
     return ConversationRow(
       key: ValueKey('group-${row.id}'),
-      outlined: !widget.wide,
       selected: widget.wide && row.id == widget.activeGroup,
       pinned: _isGroupPinned(row),
       avatar: Stack(
-        clipBehavior: Clip.none,
         children: [
-          GroupAvatar(groups: groups, row: row, radius: widget.wide ? 20 : 25),
+          GroupAvatar(groups: groups, row: row),
           PositionedDirectional(
-            bottom: -2,
-            end: -3,
-            child: DecoratedBox(
+            end: 0,
+            bottom: 0,
+            child: Container(
+              width: 16,
+              height: 16,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: Theme.of(context).colorScheme.surface,
+                color: colors.surfaceContainerLow,
               ),
-              child: Padding(
-                padding: const EdgeInsets.all(2),
-                child: Icon(
-                  Icons.group_rounded,
-                  size: 15,
-                  color: Theme.of(context).colorScheme.primary,
-                ),
-              ),
+              child: Icon(Icons.group_rounded, size: 11, color: colors.primary),
             ),
           ),
         ],
