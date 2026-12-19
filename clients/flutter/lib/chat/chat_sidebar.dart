@@ -129,6 +129,33 @@ class _ConversationListState extends State<ConversationList> {
     if (showGroups != _showGroups) setState(() => _showGroups = showGroups);
   }
 
+  Widget _tabContentTransition(Widget child, Animation<double> animation) {
+    if (MediaQuery.of(context).reduceMotion) {
+      return FadeTransition(opacity: animation, child: child);
+    }
+
+    final enteringGroups = _showGroups;
+    final isGroups = child.key == const ValueKey('group-tab-content');
+    final isEntering = isGroups == enteringGroups;
+    final rtl = Directionality.of(context) == TextDirection.rtl;
+    final groupOffset = rtl ? -0.14 : 0.14;
+    final enteringOffset = Offset(
+      enteringGroups ? groupOffset : -groupOffset,
+      0,
+    );
+    final begin = isEntering ? enteringOffset : -enteringOffset;
+    final position = Tween<Offset>(
+      begin: begin,
+      end: Offset.zero,
+    ).animate(animation);
+
+    return SlideTransition(
+      key: const ValueKey('conversation-tab-slide-transition'),
+      position: position,
+      child: FadeTransition(opacity: animation, child: child),
+    );
+  }
+
   bool _isPinned(HubThread thread) =>
       widget.preferences.isPinned(ConversationPreferences.peerKey(thread.peer));
 
@@ -693,71 +720,91 @@ class _ConversationListState extends State<ConversationList> {
                 onHorizontalDragEnd: tabs && !_searching
                     ? _onTabSwipeEnd
                     : null,
-                child: model.loadingConversations
-                    ? const Center(child: CircularProgressIndicator())
-                    : model.conversationsFailed
-                    ? Center(
-                        child: ChatLoadError(
-                          message: strings.chatsLoadError,
-                          retry: model.loadConversations,
-                        ),
-                      )
-                    : _query.isNotEmpty && listItems.isEmpty
-                    ? Center(
-                        child: SingleChildScrollView(
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(
-                                Icons.search_off_rounded,
-                                size: 40,
-                                color: colors.onSurfaceVariant,
+                // A short slide makes the list change feel continuous with the swipe.
+                child: AnimatedSwitcher(
+                  duration: MediaQuery.disableAnimationsOf(context)
+                      ? Duration.zero
+                      : MediaQuery.of(context).reduceMotion
+                      ? const Duration(milliseconds: 140)
+                      : const Duration(milliseconds: 260),
+                  switchInCurve: Curves.easeOutCubic,
+                  switchOutCurve: Curves.easeInCubic,
+                  transitionBuilder: _tabContentTransition,
+                  child: ClipRect(
+                    key: tabs
+                        ? ValueKey(
+                            _showGroups
+                                ? 'group-tab-content'
+                                : 'personal-tab-content',
+                          )
+                        : null,
+                    child: model.loadingConversations
+                        ? const Center(child: CircularProgressIndicator())
+                        : model.conversationsFailed
+                        ? Center(
+                            child: ChatLoadError(
+                              message: strings.chatsLoadError,
+                              retry: model.loadConversations,
+                            ),
+                          )
+                        : _query.isNotEmpty && listItems.isEmpty
+                        ? Center(
+                            child: SingleChildScrollView(
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Icons.search_off_rounded,
+                                    size: 40,
+                                    color: colors.onSurfaceVariant,
+                                  ),
+                                  const SizedBox(height: 8),
+                                  Text(
+                                    strings.messageSearchEmpty,
+                                    textAlign: TextAlign.center,
+                                    style: theme.textTheme.titleMedium,
+                                  ),
+                                  TextButton(
+                                    onPressed: _clearSearch,
+                                    child: Text(strings.clear),
+                                  ),
+                                ],
                               ),
-                              const SizedBox(height: 8),
-                              Text(
-                                strings.messageSearchEmpty,
-                                textAlign: TextAlign.center,
-                                style: theme.textTheme.titleMedium,
-                              ),
-                              TextButton(
-                                onPressed: _clearSearch,
-                                child: Text(strings.clear),
-                              ),
-                            ],
+                            ),
+                          )
+                        : visibleGroupsEmpty
+                        ? Center(
+                            child: !groups.on
+                                ? Text(
+                                    strings.groupsOff,
+                                    textAlign: TextAlign.center,
+                                  )
+                                : widget.onNewGroup != null
+                                ? FilledButton.icon(
+                                    onPressed: widget.onNewGroup,
+                                    icon: const Icon(Icons.group_add_outlined),
+                                    label: Text(strings.groupNew),
+                                  )
+                                : Text(
+                                    strings.groupTabEmpty,
+                                    textAlign: TextAlign.center,
+                                  ),
+                          )
+                        : visiblePersonalEmpty
+                        ? _emptyChats(context, strings, theme, colors)
+                        : peers.isEmpty &&
+                              groupChats.isEmpty &&
+                              local.isEmpty &&
+                              pending == 0
+                        ? _emptyChats(context, strings, theme, colors)
+                        : ListView.builder(
+                            keyboardDismissBehavior:
+                                ScrollViewKeyboardDismissBehavior.onDrag,
+                            itemCount: listItems.length,
+                            itemBuilder: (context, index) => listItems[index](),
                           ),
-                        ),
-                      )
-                    : visibleGroupsEmpty
-                    ? Center(
-                        child: !groups.on
-                            ? Text(
-                                strings.groupsOff,
-                                textAlign: TextAlign.center,
-                              )
-                            : widget.onNewGroup != null
-                            ? FilledButton.icon(
-                                onPressed: widget.onNewGroup,
-                                icon: const Icon(Icons.group_add_outlined),
-                                label: Text(strings.groupNew),
-                              )
-                            : Text(
-                                strings.groupTabEmpty,
-                                textAlign: TextAlign.center,
-                              ),
-                      )
-                    : visiblePersonalEmpty
-                    ? _emptyChats(context, strings, theme, colors)
-                    : peers.isEmpty &&
-                          groupChats.isEmpty &&
-                          local.isEmpty &&
-                          pending == 0
-                    ? _emptyChats(context, strings, theme, colors)
-                    : ListView.builder(
-                        keyboardDismissBehavior:
-                            ScrollViewKeyboardDismissBehavior.onDrag,
-                        itemCount: listItems.length,
-                        itemBuilder: (context, index) => listItems[index](),
-                      ),
+                  ),
+                ),
               ),
             ),
           ],

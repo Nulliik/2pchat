@@ -56,7 +56,11 @@ class _Store extends Fake implements ChatStore {
 }
 
 void main() {
-  Future<void> narrow(WidgetTester t, Widget body) async {
+  Future<void> narrow(
+    WidgetTester t,
+    Widget body, {
+    bool reduceMotion = false,
+  }) async {
     t.view.devicePixelRatio = 1;
     t.view.physicalSize = const Size(320, 400);
     addTearDown(t.view.resetPhysicalSize);
@@ -74,7 +78,7 @@ void main() {
           data: const MediaQueryData(
             size: Size(320, 400),
             textScaler: TextScaler.linear(1.4),
-          ),
+          ).copyWith(reduceMotion: reduceMotion),
           child: Scaffold(body: body),
         ),
       ),
@@ -209,6 +213,15 @@ void main() {
       find.byKey(const ValueKey('conversation-tab-swipe-area')),
       const Offset(-180, 0),
     );
+    await t.pump(const Duration(milliseconds: 80));
+    final swipeTransition = find.byKey(
+      const ValueKey('conversation-tab-slide-transition'),
+    );
+    expect(swipeTransition, findsOneWidget);
+    expect(
+      t.widget<SlideTransition>(swipeTransition).position.value.dx,
+      greaterThan(0),
+    );
     await t.pumpAndSettle();
     expect(find.byKey(const ValueKey('chat-1')), findsNothing);
     expect(find.byKey(const ValueKey('group-group-1')), findsOneWidget);
@@ -254,6 +267,95 @@ void main() {
     expect(find.byKey(const ValueKey('personal-chat-section')), findsOneWidget);
     expect(find.byKey(const ValueKey('group-chat-section')), findsOneWidget);
     expect(find.byKey(const ValueKey('chat-1')), findsOneWidget);
+    expect(find.byKey(const ValueKey('group-group-1')), findsOneWidget);
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('tab transition respects reduced motion preference', (t) async {
+    final model = ChatViewModel(_Store());
+    final prefs = ConversationPreferences(null);
+    final groups = _Groups();
+    groups.rows = [
+      GroupRow({
+        'id': 'group-1',
+        'title': 'Team',
+        'state': 'active',
+        'time': 1760000000000,
+      }),
+    ];
+    addTearDown(model.dispose);
+    addTearDown(prefs.dispose);
+    await model.loadConversations();
+    await narrow(
+      t,
+      ConversationList(
+        model: model,
+        preferences: prefs,
+        wide: false,
+        onOpen: (_) {},
+        onCreate: null,
+        onFind: () {},
+        onOpenPeer: (_) {},
+        network: const [],
+        groups: groups,
+        onOpenGroup: (_) {},
+      ),
+      reduceMotion: true,
+    );
+
+    await t.tap(find.byKey(const ValueKey('groups-kind-tab-label')));
+    await t.pump();
+    expect(
+      find.byKey(const ValueKey('conversation-tab-slide-transition')),
+      findsNothing,
+    );
+    await t.pumpAndSettle();
+    expect(find.byKey(const ValueKey('group-group-1')), findsOneWidget);
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('tab transition slides content into the list', (t) async {
+    final model = ChatViewModel(_Store());
+    final prefs = ConversationPreferences(null);
+    final groups = _Groups();
+    groups.rows = [
+      GroupRow({
+        'id': 'group-1',
+        'title': 'Team',
+        'state': 'active',
+        'time': 1760000000000,
+      }),
+    ];
+    addTearDown(model.dispose);
+    addTearDown(prefs.dispose);
+    await model.loadConversations();
+    await narrow(
+      t,
+      ConversationList(
+        model: model,
+        preferences: prefs,
+        wide: false,
+        onOpen: (_) {},
+        onCreate: null,
+        onFind: () {},
+        onOpenPeer: (_) {},
+        network: const [],
+        groups: groups,
+        onOpenGroup: (_) {},
+      ),
+    );
+
+    await t.tap(find.byKey(const ValueKey('groups-kind-tab-label')));
+    await t.pump(const Duration(milliseconds: 80));
+    final transition = find.byKey(
+      const ValueKey('conversation-tab-slide-transition'),
+    );
+    expect(transition, findsOneWidget);
+    expect(
+      t.widget<SlideTransition>(transition).position.value.dx,
+      greaterThan(0),
+    );
+    await t.pumpAndSettle();
     expect(find.byKey(const ValueKey('group-group-1')), findsOneWidget);
     expect(t.takeException(), isNull);
   });
