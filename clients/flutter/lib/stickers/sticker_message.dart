@@ -37,54 +37,20 @@ class _StickerMessageState extends State<StickerMessage> {
   );
 
   Future<void> _open(Uint8List bytes) async {
-    final strings = AppLocalizations.of(context);
-    final messenger = ScaffoldMessenger.of(context);
-    final pack = stickerPackId(widget.message.file!.name);
-    final action = await showDialog<String>(
+    final message = widget.message;
+    final file = message.file!;
+    await showStickerActions(
       context: context,
-      builder: (context) => AlertDialog(
-        content: SizedBox.square(
-          dimension: 240,
-          child: Image.memory(bytes, fit: BoxFit.contain),
-        ),
-        actions: [
-          if (!widget.message.outgoing &&
-              pack != null &&
-              !builtinPackTitles.containsKey(pack))
-            TextButton(
-              key: const ValueKey('sticker-ask'),
-              onPressed: () => Navigator.pop(context, 'ask'),
-              child: Text(strings.stickerAskPack),
-            ),
-          TextButton(
-            key: const ValueKey('sticker-keep'),
-            onPressed: () => Navigator.pop(context, 'keep'),
-            child: Text(strings.stickerAdd),
-          ),
-        ],
-      ),
+      hub: widget.hub,
+      bytes: bytes,
+      name: file.name,
+      emoji: file.label,
+      onAsk: !message.outgoing
+          ? (pack) => widget.hub.engine.askStickers(widget.peer, pack)
+          : null,
+      onKeep: (key, emoji) =>
+          widget.hub.stickers.addReceived(key, widget.peer, message, emoji),
     );
-    if (!mounted) return;
-    try {
-      if (action == 'ask') {
-        await widget.hub.engine.askStickers(widget.peer, pack!);
-        messenger.showSnackBar(SnackBar(content: Text(strings.stickerAsked)));
-      } else if (action == 'keep') {
-        final label = widget.message.file!.label;
-        final key = await choosePack(context, widget.hub);
-        if (key == null) return;
-        await widget.hub.stickers.addReceived(
-          key,
-          widget.peer,
-          widget.message,
-          label.isEmpty ? '🙂' : label,
-        );
-        Haptics.done();
-        messenger.showSnackBar(SnackBar(content: Text(strings.stickerAdded)));
-      }
-    } catch (_) {
-      messenger.showSnackBar(SnackBar(content: Text(strings.stickerError)));
-    }
   }
 
   @override
@@ -113,4 +79,57 @@ class _StickerMessageState extends State<StickerMessage> {
       );
     },
   );
+}
+
+Future<void> showStickerActions({
+  required BuildContext context,
+  required MessengerHub hub,
+  required Uint8List bytes,
+  required String name,
+  required String emoji,
+  Future<void> Function(String pack)? onAsk,
+  required Future<void> Function(String key, String emoji) onKeep,
+}) async {
+  final strings = AppLocalizations.of(context);
+  final messenger = ScaffoldMessenger.of(context);
+  final pack = stickerPackId(name);
+  final action = await showDialog<String>(
+    context: context,
+    builder: (context) => AlertDialog(
+      content: SizedBox.square(
+        dimension: 240,
+        child: Image.memory(bytes, fit: BoxFit.contain),
+      ),
+      actions: [
+        if (onAsk != null &&
+            pack != null &&
+            !builtinPackTitles.containsKey(pack))
+          TextButton(
+            key: const ValueKey('sticker-ask'),
+            onPressed: () => Navigator.pop(context, 'ask'),
+            child: Text(strings.stickerAskPack),
+          ),
+        TextButton(
+          key: const ValueKey('sticker-keep'),
+          onPressed: () => Navigator.pop(context, 'keep'),
+          child: Text(strings.stickerAdd),
+        ),
+      ],
+    ),
+  );
+  if (!context.mounted) return;
+  try {
+    if (action == 'ask' && pack != null && onAsk != null) {
+      await onAsk(pack);
+      messenger.showSnackBar(SnackBar(content: Text(strings.stickerAsked)));
+    } else if (action == 'keep') {
+      final key = await choosePack(context, hub);
+      if (key == null || !context.mounted) return;
+      await onKeep(key, emoji.isEmpty ? '🙂' : emoji);
+      Haptics.done();
+      messenger.showSnackBar(SnackBar(content: Text(strings.stickerAdded)));
+    }
+  } catch (_) {
+    messenger.showSnackBar(SnackBar(content: Text(strings.stickerError)));
+  }
 }

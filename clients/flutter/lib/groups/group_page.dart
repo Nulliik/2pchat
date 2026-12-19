@@ -35,6 +35,7 @@ import '../peer/peer_message_store.dart';
 import '../pictures/album_page.dart';
 import '../pictures/picture_editor.dart';
 import '../stickers/sticker_packs.dart';
+import '../stickers/sticker_message.dart';
 import '../stickers/sticker_sheet.dart';
 import '../wallpaper/wallpaper_page.dart';
 import 'group_details_page.dart';
@@ -835,6 +836,19 @@ class _GroupPageState extends State<GroupPage> {
         id: ref.meta,
         load: () => _groups.file(widget.group, post.id, index, sticker: true),
         size: 160,
+        onOpen: (bytes) => showStickerActions(
+          context: context,
+          hub: widget.hub,
+          bytes: bytes,
+          name: file.name,
+          emoji: '🙂',
+          onAsk: !post.mine && post.from.isNotEmpty
+              ? (pack) => widget.hub.engine.askStickers(post.from, pack)
+              : null,
+          onKeep: (key, emoji) async {
+            await widget.hub.stickers.addWebP(key, bytes, emoji);
+          },
+        ),
         fallback: _FileRow(file: file, onSave: () => _save(post, index, file)),
       );
     }
@@ -1337,6 +1351,7 @@ class _GroupPicture extends StatefulWidget {
     required this.size,
     required this.fallback,
     this.onSave,
+    this.onOpen,
   });
 
   final String id;
@@ -1344,6 +1359,7 @@ class _GroupPicture extends StatefulWidget {
   final double size;
   final Widget fallback;
   final VoidCallback? onSave;
+  final Future<void> Function(Uint8List bytes)? onOpen;
 
   @override
   State<_GroupPicture> createState() => _GroupPictureState();
@@ -1366,38 +1382,43 @@ class _GroupPictureState extends State<_GroupPicture> {
 
   Size get _box => Size(widget.size * 1.3, widget.size);
 
-  Future<void> _open(Uint8List bytes) => showDialog<void>(
-    context: context,
-    builder: (context) => Dialog.fullscreen(
-      child: Stack(
-        children: [
-          Positioned.fill(
-            child: InteractiveViewer(
-              maxScale: 6,
-              child: Center(child: Image.memory(bytes, cacheWidth: 2048)),
+  Future<void> _open(Uint8List bytes) {
+    final onOpen = widget.onOpen;
+    if (onOpen != null) return onOpen(bytes);
+    return showDialog<void>(
+      context: context,
+      builder: (context) => Dialog.fullscreen(
+        child: Stack(
+          children: [
+            Positioned.fill(
+              child: InteractiveViewer(
+                maxScale: 6,
+                child: Center(child: Image.memory(bytes, cacheWidth: 2048)),
+              ),
             ),
-          ),
-          SafeArea(
-            child: Row(
-              children: [
-                IconButton(
-                  tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
-                  onPressed: () => Navigator.pop(context),
-                  icon: const Icon(Icons.close_rounded),
-                ),
-                if (widget.onSave case final save?)
+            SafeArea(
+              child: Row(
+                children: [
                   IconButton(
-                    tooltip: AppLocalizations.of(context).attachmentSave,
-                    onPressed: save,
-                    icon: const Icon(Icons.download_rounded),
+                    tooltip: MaterialLocalizations.of(context)
+                        .closeButtonTooltip,
+                    onPressed: () => Navigator.pop(context),
+                    icon: const Icon(Icons.close_rounded),
                   ),
-              ],
+                  if (widget.onSave case final save?)
+                    IconButton(
+                      tooltip: AppLocalizations.of(context).attachmentSave,
+                      onPressed: save,
+                      icon: const Icon(Icons.download_rounded),
+                    ),
+                ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 
   @override
   Widget build(BuildContext context) => FutureBuilder(
