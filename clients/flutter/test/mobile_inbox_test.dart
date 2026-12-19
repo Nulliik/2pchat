@@ -166,7 +166,7 @@ void main() {
     expect(find.text('Планы'), findsOneWidget);
   });
 
-  testWidgets('personal chats and groups appear in separate sections', (
+  testWidgets('phone inbox switches between personal and group chats', (
     t,
   ) async {
     final model = ChatViewModel(_Store());
@@ -199,14 +199,63 @@ void main() {
       ),
     );
 
-    expect(find.text('Личные чаты'), findsOneWidget);
-    expect(find.text('Группы'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('conversation-kind-tabs')),
+      findsOneWidget,
+    );
+    expect(find.byKey(const ValueKey('chat-1')), findsOneWidget);
+    expect(find.byKey(const ValueKey('group-group-1')), findsNothing);
+    await t.drag(
+      find.byKey(const ValueKey('conversation-tab-swipe-area')),
+      const Offset(-180, 0),
+    );
+    await t.pumpAndSettle();
+    expect(find.byKey(const ValueKey('chat-1')), findsNothing);
+    expect(find.byKey(const ValueKey('group-group-1')), findsOneWidget);
+
+    await t.drag(
+      find.byKey(const ValueKey('conversation-tab-swipe-area')),
+      const Offset(0, -120),
+    );
+    await t.pumpAndSettle();
+    expect(find.byKey(const ValueKey('chat-1')), findsNothing);
+    expect(find.byKey(const ValueKey('group-group-1')), findsOneWidget);
+
+    await t.drag(
+      find.byKey(const ValueKey('conversation-tab-swipe-area')),
+      const Offset(180, 0),
+    );
+    await t.pumpAndSettle();
+    expect(find.byKey(const ValueKey('chat-1')), findsOneWidget);
+    expect(find.byKey(const ValueKey('group-group-1')), findsNothing);
+
+    await t.tap(find.byKey(const ValueKey('groups-kind-tab-label')));
+    await t.pumpAndSettle();
+    expect(find.byKey(const ValueKey('chat-1')), findsNothing);
+    expect(find.byKey(const ValueKey('group-group-1')), findsOneWidget);
+    expect(t.takeException(), isNull);
+
+    await narrow(
+      t,
+      ConversationList(
+        model: model,
+        preferences: prefs,
+        wide: true,
+        onOpen: (_) {},
+        onCreate: null,
+        onFind: () {},
+        onOpenPeer: (_) {},
+        network: const [],
+        groups: groups,
+        onOpenGroup: (_) {},
+      ),
+    );
+    expect(find.byKey(const ValueKey('conversation-kind-tabs')), findsNothing);
+    expect(find.byKey(const ValueKey('personal-chat-section')), findsOneWidget);
+    expect(find.byKey(const ValueKey('group-chat-section')), findsOneWidget);
     expect(find.byKey(const ValueKey('chat-1')), findsOneWidget);
     expect(find.byKey(const ValueKey('group-group-1')), findsOneWidget);
-    expect(
-      t.getTopLeft(find.byKey(const ValueKey('chat-1'))).dy,
-      lessThan(t.getTopLeft(find.byKey(const ValueKey('group-group-1'))).dy),
-    );
+    expect(t.takeException(), isNull);
   });
 
   testWidgets(
@@ -247,6 +296,9 @@ void main() {
         ),
       );
 
+      expect(find.text('Weekend plans'), findsNothing);
+      await t.tap(find.byKey(const ValueKey('groups-kind-tab-label')));
+      await t.pumpAndSettle();
       expect(find.text('Weekend plans'), findsOneWidget);
       expect(find.text('A place to coordinate the trip.'), findsOneWidget);
       expect(find.text('Пригласил: Morgan'), findsOneWidget);
@@ -255,9 +307,15 @@ void main() {
       expect(find.byKey(const ValueKey('invite-decline')), findsOneWidget);
       expect(t.takeException(), isNull);
 
-      await t.tap(find.byKey(const ValueKey('invite-accept')));
+      final accept = find.byKey(const ValueKey('invite-accept'));
+      await t.ensureVisible(accept);
       await t.pumpAndSettle();
-      await t.tap(find.byKey(const ValueKey('invite-decline')));
+      await t.tap(accept);
+      await t.pumpAndSettle();
+      final decline = find.byKey(const ValueKey('invite-decline'));
+      await t.ensureVisible(decline);
+      await t.pumpAndSettle();
+      await t.tap(decline);
       await t.pumpAndSettle();
 
       expect(accepted, 1);
@@ -265,6 +323,43 @@ void main() {
       expect(t.takeException(), isNull);
     },
   );
+
+  testWidgets('empty group tab distinguishes enabled and disabled groups', (
+    t,
+  ) async {
+    final model = ChatViewModel(_Store());
+    final prefs = ConversationPreferences(null);
+    final groups = _Groups();
+    addTearDown(model.dispose);
+    addTearDown(prefs.dispose);
+    await model.loadConversations();
+
+    Future<void> showInbox() => narrow(
+      t,
+      ConversationList(
+        model: model,
+        preferences: prefs,
+        wide: false,
+        onOpen: (_) {},
+        onCreate: null,
+        onFind: () {},
+        onOpenPeer: (_) {},
+        network: const [],
+        groups: groups,
+      ),
+    );
+
+    await showInbox();
+    await t.tap(find.byKey(const ValueKey('groups-kind-tab-label')));
+    await t.pumpAndSettle();
+    expect(find.text('Пока нет групп'), findsOneWidget);
+    expect(find.text('Группы выключены: их ключ не читается.'), findsNothing);
+
+    groups.on = false;
+    await showInbox();
+    expect(find.text('Группы выключены: их ключ не читается.'), findsOneWidget);
+    expect(t.takeException(), isNull);
+  });
 
   testWidgets('many requests leave the last chat reachable', (t) async {
     final model = ChatViewModel(_Store());

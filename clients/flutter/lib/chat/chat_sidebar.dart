@@ -85,6 +85,8 @@ class ConversationList extends StatefulWidget {
 
 class _ConversationListState extends State<ConversationList> {
   bool _searching = false;
+  bool _showGroups = false;
+  double _tabSwipeDistance = 0;
   String _query = '';
   final _search = TextEditingController();
 
@@ -110,6 +112,22 @@ class _ConversationListState extends State<ConversationList> {
   bool _matches(String title, String? preview) =>
       title.toLowerCase().contains(_query) ||
       (preview?.replaceAll('\n', ' ').toLowerCase().contains(_query) ?? false);
+
+  void _onTabSwipeEnd(DragEndDetails details) {
+    final distance = _tabSwipeDistance;
+    _tabSwipeDistance = 0;
+    final velocity = details.primaryVelocity ?? 0;
+    final direction = distance.abs() >= 48
+        ? distance
+        : velocity.abs() >= 300
+        ? velocity
+        : 0;
+    if (direction == 0) return;
+
+    final rtl = Directionality.of(context) == TextDirection.rtl;
+    final showGroups = rtl ? direction > 0 : direction < 0;
+    if (showGroups != _showGroups) setState(() => _showGroups = showGroups);
+  }
 
   bool _isPinned(HubThread thread) =>
       widget.preferences.isPinned(ConversationPreferences.peerKey(thread.peer));
@@ -446,6 +464,9 @@ class _ConversationListState extends State<ConversationList> {
       ...groupRows.where((row) => row.pinned),
       ...groupRows.where((row) => !row.pinned),
     ];
+    final tabs = !widget.wide && groups != null;
+    final showPersonal = !tabs || !_showGroups;
+    final showGroups = !tabs || _showGroups;
     final local = _query.isEmpty
         ? model.conversations
         : model.conversations.where((chat) {
@@ -463,34 +484,48 @@ class _ConversationListState extends State<ConversationList> {
         : const <String>[];
     final pending = invites.length + requests.length;
     final listItems = <Widget Function()>[];
-    listItems.addAll([
-      for (final invite in invites) () => _inviteRow(context, invite),
-    ]);
-    listItems.addAll([
-      for (final request in requests) () => _requestRow(context, request),
-    ]);
-    if (hasPersonalChats) {
+    if (showGroups) {
       listItems.addAll([
-        () => _sectionLabel(
-          context,
-          strings.chatsPersonal,
-          const ValueKey('personal-chat-section'),
-        ),
+        for (final invite in invites) () => _inviteRow(context, invite),
+      ]);
+    }
+    if (showPersonal) {
+      listItems.addAll([
+        for (final request in requests) () => _requestRow(context, request),
+      ]);
+    }
+    if (showPersonal && hasPersonalChats) {
+      if (!tabs) {
+        listItems.add(
+          () => _sectionLabel(
+            context,
+            strings.chatsPersonal,
+            const ValueKey('personal-chat-section'),
+          ),
+        );
+      }
+      listItems.addAll([
         if (saved != null) () => _localRow(context, saved),
         for (final row in peers) row.build,
         for (final chat in localChats) () => _localRow(context, chat),
       ]);
     }
-    if (groupChats.isNotEmpty) {
-      listItems.addAll([
-        () => _sectionLabel(
-          context,
-          strings.chatsGroups,
-          const ValueKey('group-chat-section'),
-        ),
-        for (final row in groupChats) row.build,
-      ]);
+    if (showGroups && groupChats.isNotEmpty) {
+      if (!tabs) {
+        listItems.add(
+          () => _sectionLabel(
+            context,
+            strings.chatsGroups,
+            const ValueKey('group-chat-section'),
+          ),
+        );
+      }
+      listItems.addAll([for (final row in groupChats) row.build]);
     }
+    final visibleGroupsEmpty =
+        tabs && _showGroups && groupChats.isEmpty && invites.isEmpty;
+    final visiblePersonalEmpty =
+        tabs && !_showGroups && !hasPersonalChats && requests.isEmpty;
     return Material(
       color: colors.surface,
       child: Padding(
@@ -568,6 +603,45 @@ class _ConversationListState extends State<ConversationList> {
                 ],
               ),
             const SizedBox(height: 8),
+            if (tabs && !_searching) ...[
+              SegmentedButton<bool>(
+                key: const ValueKey('conversation-kind-tabs'),
+                segments: [
+                  ButtonSegment(
+                    value: false,
+                    label: Text(
+                      strings.chatsPersonalTab,
+                      key: const ValueKey('personal-kind-tab-label'),
+                    ),
+                  ),
+                  ButtonSegment(
+                    value: true,
+                    label: Text(
+                      strings.groups,
+                      key: const ValueKey('groups-kind-tab-label'),
+                    ),
+                  ),
+                ],
+                selected: {_showGroups},
+                onSelectionChanged: (selected) => setState(() {
+                  _showGroups = selected.single;
+                }),
+                expandedInsets: EdgeInsets.zero,
+                showSelectedIcon: false,
+                style: SegmentedButton.styleFrom(
+                  selectedForegroundColor: colors.onPrimary,
+                  selectedBackgroundColor: colors.primary,
+                  foregroundColor: colors.onSurface,
+                  backgroundColor: colors.surface,
+                  side: BorderSide(color: colors.outline),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(18),
+                  ),
+                  minimumSize: const Size.fromHeight(50),
+                ),
+              ),
+              const SizedBox(height: 8),
+            ],
             if (widget.updates case final updates?)
               ListenableBuilder(
                 listenable: updates,
@@ -604,54 +678,87 @@ class _ConversationListState extends State<ConversationList> {
                 ),
               ),
             Expanded(
-              child: model.loadingConversations
-                  ? const Center(child: CircularProgressIndicator())
-                  : model.conversationsFailed
-                  ? Center(
-                      child: ChatLoadError(
-                        message: strings.chatsLoadError,
-                        retry: model.loadConversations,
-                      ),
-                    )
-                  : _query.isNotEmpty &&
-                        peers.isEmpty &&
-                        groupChats.isEmpty &&
-                        local.isEmpty
-                  ? Center(
-                      child: SingleChildScrollView(
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              Icons.search_off_rounded,
-                              size: 40,
-                              color: colors.onSurfaceVariant,
-                            ),
-                            const SizedBox(height: 8),
-                            Text(
-                              strings.messageSearchEmpty,
-                              textAlign: TextAlign.center,
-                              style: theme.textTheme.titleMedium,
-                            ),
-                            TextButton(
-                              onPressed: _clearSearch,
-                              child: Text(strings.clear),
-                            ),
-                          ],
+              child: GestureDetector(
+                key: tabs && !_searching
+                    ? const ValueKey('conversation-tab-swipe-area')
+                    : null,
+                behavior: HitTestBehavior.opaque,
+                onHorizontalDragStart: tabs && !_searching
+                    ? (_) => _tabSwipeDistance = 0
+                    : null,
+                onHorizontalDragUpdate: tabs && !_searching
+                    ? (details) =>
+                          _tabSwipeDistance += details.primaryDelta ?? 0
+                    : null,
+                onHorizontalDragEnd: tabs && !_searching
+                    ? _onTabSwipeEnd
+                    : null,
+                child: model.loadingConversations
+                    ? const Center(child: CircularProgressIndicator())
+                    : model.conversationsFailed
+                    ? Center(
+                        child: ChatLoadError(
+                          message: strings.chatsLoadError,
+                          retry: model.loadConversations,
                         ),
+                      )
+                    : _query.isNotEmpty && listItems.isEmpty
+                    ? Center(
+                        child: SingleChildScrollView(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.search_off_rounded,
+                                size: 40,
+                                color: colors.onSurfaceVariant,
+                              ),
+                              const SizedBox(height: 8),
+                              Text(
+                                strings.messageSearchEmpty,
+                                textAlign: TextAlign.center,
+                                style: theme.textTheme.titleMedium,
+                              ),
+                              TextButton(
+                                onPressed: _clearSearch,
+                                child: Text(strings.clear),
+                              ),
+                            ],
+                          ),
+                        ),
+                      )
+                    : visibleGroupsEmpty
+                    ? Center(
+                        child: !groups.on
+                            ? Text(
+                                strings.groupsOff,
+                                textAlign: TextAlign.center,
+                              )
+                            : widget.onNewGroup != null
+                            ? FilledButton.icon(
+                                onPressed: widget.onNewGroup,
+                                icon: const Icon(Icons.group_add_outlined),
+                                label: Text(strings.groupNew),
+                              )
+                            : Text(
+                                strings.groupTabEmpty,
+                                textAlign: TextAlign.center,
+                              ),
+                      )
+                    : visiblePersonalEmpty
+                    ? _emptyChats(context, strings, theme, colors)
+                    : peers.isEmpty &&
+                          groupChats.isEmpty &&
+                          local.isEmpty &&
+                          pending == 0
+                    ? _emptyChats(context, strings, theme, colors)
+                    : ListView.builder(
+                        keyboardDismissBehavior:
+                            ScrollViewKeyboardDismissBehavior.onDrag,
+                        itemCount: listItems.length,
+                        itemBuilder: (context, index) => listItems[index](),
                       ),
-                    )
-                  : peers.isEmpty &&
-                        groupChats.isEmpty &&
-                        local.isEmpty &&
-                        pending == 0
-                  ? _emptyChats(context, strings, theme, colors)
-                  : ListView.builder(
-                      keyboardDismissBehavior:
-                          ScrollViewKeyboardDismissBehavior.onDrag,
-                      itemCount: listItems.length,
-                      itemBuilder: (context, index) => listItems[index](),
-                    ),
+              ),
             ),
           ],
         ),

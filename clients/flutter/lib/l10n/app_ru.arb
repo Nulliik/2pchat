@@ -685,5 +685,7 @@
   "stickerRecentEmpty": "Здесь будут стикеры, которые вы отправляете.",
   "groupInvitedBy": "Пригласил: {name}",
   "@groupInvitedBy": {"placeholders":{"name":{"type":"String"}}},
-  "@sharedMediaPosition": {"placeholders":{"current":{"type":"int"},"total":{"type":"int"}}}
+  "@sharedMediaPosition": {"placeholders":{"current":{"type":"int"},"total":{"type":"int"}}},
+  "chatsPersonalTab": "Личные",
+  "groupTabEmpty": "Пока нет групп"
 }

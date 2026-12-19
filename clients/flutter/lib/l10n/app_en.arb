@@ -975,5 +975,7 @@
   "stickerRecentEmpty": "Stickers you send will appear here.",
   "groupInvitedBy": "Invited by {name}",
   "@groupInvitedBy": {"placeholders":{"name":{"type":"String"}}},
-  "@sharedMediaPosition": {"placeholders":{"current":{"type":"int"},"total":{"type":"int"}}}
+  "@sharedMediaPosition": {"placeholders":{"current":{"type":"int"},"total":{"type":"int"}}},
+  "chatsPersonalTab": "Personal",
+  "groupTabEmpty": "No groups yet"
 }
