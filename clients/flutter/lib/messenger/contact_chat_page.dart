@@ -42,6 +42,7 @@ import 'message_actions.dart';
 import 'message_notifier.dart';
 import 'message_search.dart';
 import 'messenger_hub.dart';
+import 'pinned_message_banner.dart';
 import '../chat/haptics.dart';
 
 /// A conversation with one peer. Leaving this page keeps the session; the
@@ -432,6 +433,7 @@ class _ContactChatPageState extends State<ContactChatPage> {
     } else {
       await widget.hub.sendSticker(widget.peer, choice.pack!, choice.sticker!);
     }
+    await widget.hub.stickers.remember(choice);
   }
 
   Future<void> _save(PeerMessage message) => saveStoredFile(
@@ -1364,25 +1366,14 @@ class _ContactChatPageState extends State<ContactChatPage> {
                 child: Column(
                   children: [
                     if (_pinned case final pinned?)
-                      ListTile(
+                      PinnedMessageBanner(
                         key: const ValueKey('contact-pinned'),
-                        tileColor: Theme.of(context).colorScheme.surface,
-                        dense: true,
-                        leading: const Icon(Icons.push_pin_rounded),
-                        title: Text(
-                          messagePreview(strings, pinned),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
+                        preview: messagePreview(strings, pinned),
                         onTap: () => _jumpTo(pinned),
-                        trailing: IconButton(
-                          tooltip: strings.messageUnpin,
-                          onPressed: () => unawaited(
-                            widget.hub
-                                .pin(widget.peer, null)
-                                .catchError((Object _) {}),
-                          ),
-                          icon: const Icon(Icons.close_rounded),
+                        onUnpin: () => unawaited(
+                          widget.hub
+                              .pin(widget.peer, null)
+                              .catchError((Object _) {}),
                         ),
                       ),
                     if (_failed)

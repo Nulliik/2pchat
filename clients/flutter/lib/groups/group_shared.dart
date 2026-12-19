@@ -1,12 +1,16 @@
 import 'dart:async';
+import 'dart:ui' as ui;
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../engine/engine_service.dart';
 import '../l10n/app_localizations.dart';
 import '../media/media_files.dart';
+import '../media/media_controller.dart';
+import '../media/video_page.dart';
 import '../messenger/shared_items.dart';
-import '../stickers/sticker_packs.dart';
+import '../messenger/shared_media_viewer.dart';
 import 'group_models.dart';
 import 'groups.dart';
 
@@ -82,24 +86,14 @@ Iterable<GroupSharedItem> groupSharedItems(
     return;
   }
   for (final (index, file) in post.files.indexed) {
-    if (isSticker(file.name, file.size) || isStickerPack(file.name)) continue;
-    final voice = isVoice(file.name, file.size);
-    if (kind == SharedKind.voice || voice) {
-      if (kind == SharedKind.voice && voice) {
-        yield (
-          post: post,
-          index: index,
-          label: file.name,
-          icon: Icons.mic_rounded,
-        );
-      }
-      continue;
-    }
+    if (!sharedKindIncludesFile(kind, file.name, file.size)) continue;
     final icon = sharedIcon(file.name);
-    final media = icon != Icons.description_outlined;
-    if (media == (kind == SharedKind.media)) {
-      yield (post: post, index: index, label: file.name, icon: icon);
-    }
+    yield (
+      post: post,
+      index: index,
+      label: file.name,
+      icon: kind == SharedKind.voice ? Icons.mic_rounded : icon,
+    );
   }
 }
 
@@ -130,6 +124,90 @@ class _GroupSharedListState extends State<GroupSharedList>
   bool _more = true;
   bool _loading = false;
   bool _failed = false;
+
+  Future<void> _openMedia(int index) async {
+    final selected = await Navigator.of(context).push<Object?>(
+      MaterialPageRoute(
+        builder: (_) => SharedMediaViewer(
+          items: [for (final item in _items) _viewerItem(item)],
+          initialIndex: index,
+        ),
+      ),
+    );
+    if (mounted && selected is String) Navigator.pop(context, selected);
+  }
+
+  SharedMediaEntry _viewerItem(GroupSharedItem item) {
+    final file = item.post.files[item.index];
+    final ref = GroupFileRef(widget.group, item.post.id, item.index);
+    final video = isVideoName(file.name);
+    final date = MaterialLocalizations.of(context)
+        .formatShortDate(item.post.time.toLocal());
+    return (
+      key: '${item.post.id}:${item.index}',
+      name: item.label,
+      subtitle: date,
+      source: item.post.id,
+      video: video,
+      load: video
+          ? () => _videoPreview(ref.peer, ref.meta, item.post.mine)
+          : () => widget.groups.file(widget.group, item.post.id, item.index),
+      play: video
+          ? () => _playVideo(item.post, file, ref.peer, ref.meta)
+          : null,
+    );
+  }
+
+  Future<Uint8List?> _videoPreview(
+    String peer,
+    String meta,
+    bool outgoing,
+  ) async {
+    final poster = await widget.groups.hub.posters.of(
+      peer,
+      meta,
+      outgoing: outgoing,
+    );
+    if (poster == null) return null;
+    final bytes = await poster.image.toByteData(format: ui.ImageByteFormat.png);
+    return bytes?.buffer.asUint8List();
+  }
+
+  Future<void> _playVideo(
+    GroupPost post,
+    GroupFile file,
+    String peer,
+    String meta,
+  ) async {
+    int? handle;
+    try {
+      handle = await widget.groups.hub.engine.openMedia(
+        peer,
+        meta,
+        outgoing: post.mine,
+      );
+      if (!mounted) return;
+      final opened = handle;
+      await Navigator.push<void>(
+        context,
+        MaterialPageRoute(
+          fullscreenDialog: true,
+          builder: (_) => VideoPage(
+            title: file.name,
+            open: () => MediaController.open(handle: opened, video: true),
+          ),
+        ),
+      );
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          SnackBar(content: Text(AppLocalizations.of(context).mediaError)),
+        );
+      }
+    } finally {
+      if (handle != null) await widget.groups.hub.engine.closeMedia(handle);
+    }
+  }
 
   @override
   bool get wantKeepAlive => true;
@@ -235,7 +313,9 @@ class _GroupSharedListState extends State<GroupSharedList>
                   icon: const Icon(Icons.copy_rounded),
                 )
               : null,
-          onTap: () => Navigator.pop(context, post.id),
+          onTap: widget.kind == SharedKind.media
+              ? () => _openMedia(at)
+              : () => Navigator.pop(context, post.id),
         );
       },
     );

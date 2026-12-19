@@ -561,5 +561,18 @@
   "notificationShowText": "Mostrar o texto da mensagem",
   "notificationPrivacyHint": "Se ativada, as prévias das mensagens podem aparecer na tela de bloqueio. O Android também controla quais informações das notificações ficam visíveis.",
   "notificationQuickReply": "Permitir resposta rápida",
-  "notificationReply": "Responder"
+  "notificationReply": "Responder",
+  "chatsPersonal": "Conversas pessoais",
+  "chatsGroups": "Grupos",
+  "pinnedMessage": "Mensagem fixada",
+  "sharedOpenMessage": "Abrir mensagem original",
+  "sharedPlayVideo": "Reproduzir vídeo",
+  "sharedMediaLoadFailed": "Não foi possível carregar o arquivo.",
+  "sharedMediaLoading": "Carregando mídia",
+  "sharedMediaPosition": "{current} de {total}",
+  "stickerRecent": "Recentes",
+  "stickerRecentEmpty": "Figurinhas que você enviar aparecerão aqui.",
+  "groupInvitedBy": "Convite de {name}",
+  "@groupInvitedBy": {"placeholders":{"name":{"type":"String"}}},
+  "@sharedMediaPosition": {"placeholders":{"current":{"type":"int"},"total":{"type":"int"}}}
 }

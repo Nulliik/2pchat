@@ -672,5 +672,18 @@
   "appIconBlue": "Синий",
   "appIconNoir": "Нуар",
   "appIconNeon": "Неон",
-  "appIconCurrency": "Курсы валют"
+  "appIconCurrency": "Курсы валют",
+  "chatsPersonal": "Личные чаты",
+  "chatsGroups": "Группы",
+  "pinnedMessage": "Закреплённое сообщение",
+  "sharedOpenMessage": "Открыть исходное сообщение",
+  "sharedPlayVideo": "Воспроизвести видео",
+  "sharedMediaLoadFailed": "Не удалось загрузить файл.",
+  "sharedMediaLoading": "Загрузка медиафайла",
+  "sharedMediaPosition": "{current} из {total}",
+  "stickerRecent": "Недавние",
+  "stickerRecentEmpty": "Здесь будут стикеры, которые вы отправляете.",
+  "groupInvitedBy": "Пригласил: {name}",
+  "@groupInvitedBy": {"placeholders":{"name":{"type":"String"}}},
+  "@sharedMediaPosition": {"placeholders":{"current":{"type":"int"},"total":{"type":"int"}}}
 }

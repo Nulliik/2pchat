@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../engine/engine_service.dart';
 import '../groups/group_models.dart';
+import '../groups/group_invite_avatar.dart';
 import '../groups/group_page.dart';
 import '../groups/group_text.dart';
 import '../groups/groups.dart';
@@ -37,6 +38,7 @@ class ConversationList extends StatefulWidget {
     this.activeGroup,
     this.onOpenGroup,
     this.onInvite,
+    this.onDeclineInvite,
     this.requests = const [],
     this.requestNames = const {},
     this.onRequest,
@@ -62,6 +64,7 @@ class ConversationList extends StatefulWidget {
   final String? activeGroup;
   final ValueChanged<String>? onOpenGroup;
   final ValueChanged<GroupInvite>? onInvite;
+  final Future<void> Function(GroupInvite)? onDeclineInvite;
 
   /// Fingerprints of strangers who found the search address.
   final List<String> requests;
@@ -299,20 +302,16 @@ class _ConversationListState extends State<ConversationList> {
   }
 
   Widget _inviteRow(BuildContext context, GroupInvite invite) {
-    final strings = AppLocalizations.of(context);
-    return ListTile(
+    return _GroupInviteCard(
       key: ValueKey('invite-${invite.id}'),
-      leading: const CircleAvatar(child: Icon(Icons.group_add_outlined)),
-      title: Text(strings.groupInviteTitle),
-      subtitle: Text(
-        strings.groupInviteFrom(
-          widget.groups!.nameOf(invite.from, ''),
-          invite.title,
-        ),
-        maxLines: 2,
-        overflow: TextOverflow.ellipsis,
-      ),
-      onTap: () => widget.onInvite!(invite),
+      invite: invite,
+      inviter: widget.groups!.nameOf(invite.from, ''),
+      onAccept: widget.onInvite == null
+          ? null
+          : () async => widget.onInvite!(invite),
+      onDecline: widget.onDeclineInvite == null
+          ? null
+          : () => widget.onDeclineInvite!(invite),
     );
   }
 
@@ -415,18 +414,21 @@ class _ConversationListState extends State<ConversationList> {
     final rows = [
       for (final thread in matched)
         (
+          group: false,
           pinned: _isPinned(thread),
           time: thread.lastActivity ?? thread.last?.time,
           build: () => _peerRow(context, thread),
         ),
       for (final row in matchedGroups)
         (
+          group: true,
           pinned: _isGroupPinned(row),
           time: row.time,
           build: () => _groupRow(context, row),
         ),
     ];
-    // Contacts keep the order they come in; groups go between them by time.
+    // Without groups, contacts keep the order supplied by the hub. Once both
+    // kinds are present, preserve their existing activity-based ordering.
     if (matchedGroups.isNotEmpty) {
       final early = DateTime.fromMillisecondsSinceEpoch(0);
       mergeSort(
@@ -434,9 +436,15 @@ class _ConversationListState extends State<ConversationList> {
         compare: (a, b) => (b.time ?? early).compareTo(a.time ?? early),
       );
     }
-    final network = [
-      ...rows.where((row) => row.pinned),
-      ...rows.where((row) => !row.pinned),
+    final peerRows = rows.where((row) => !row.group).toList();
+    final groupRows = rows.where((row) => row.group).toList();
+    final peers = [
+      ...peerRows.where((row) => row.pinned),
+      ...peerRows.where((row) => !row.pinned),
+    ];
+    final groupChats = [
+      ...groupRows.where((row) => row.pinned),
+      ...groupRows.where((row) => !row.pinned),
     ];
     final local = _query.isEmpty
         ? model.conversations
@@ -448,10 +456,41 @@ class _ConversationListState extends State<ConversationList> {
           }).toList();
     final saved = local.where((chat) => chat.title == null).firstOrNull;
     final localChats = local.where((chat) => chat.title != null).toList();
+    final hasPersonalChats =
+        saved != null || peers.isNotEmpty || localChats.isNotEmpty;
     final requests = _query.isEmpty && widget.onRequest != null
         ? widget.requests
         : const <String>[];
     final pending = invites.length + requests.length;
+    final listItems = <Widget Function()>[];
+    listItems.addAll([
+      for (final invite in invites) () => _inviteRow(context, invite),
+    ]);
+    listItems.addAll([
+      for (final request in requests) () => _requestRow(context, request),
+    ]);
+    if (hasPersonalChats) {
+      listItems.addAll([
+        () => _sectionLabel(
+          context,
+          strings.chatsPersonal,
+          const ValueKey('personal-chat-section'),
+        ),
+        if (saved != null) () => _localRow(context, saved),
+        for (final row in peers) row.build,
+        for (final chat in localChats) () => _localRow(context, chat),
+      ]);
+    }
+    if (groupChats.isNotEmpty) {
+      listItems.addAll([
+        () => _sectionLabel(
+          context,
+          strings.chatsGroups,
+          const ValueKey('group-chat-section'),
+        ),
+        for (final row in groupChats) row.build,
+      ]);
+    }
     return Material(
       color: colors.surface,
       child: Padding(
@@ -544,7 +583,7 @@ class _ConversationListState extends State<ConversationList> {
                       ),
               ),
             if (widget.onFind == null &&
-                widget.network.isEmpty &&
+                peers.isEmpty &&
                 matchedGroups.isEmpty &&
                 !_searching)
               Padding(
@@ -574,7 +613,10 @@ class _ConversationListState extends State<ConversationList> {
                         retry: model.loadConversations,
                       ),
                     )
-                  : _query.isNotEmpty && network.isEmpty && local.isEmpty
+                  : _query.isNotEmpty &&
+                        peers.isEmpty &&
+                        groupChats.isEmpty &&
+                        local.isEmpty
                   ? Center(
                       child: SingleChildScrollView(
                         child: Column(
@@ -599,34 +641,176 @@ class _ConversationListState extends State<ConversationList> {
                         ),
                       ),
                     )
-                  : network.isEmpty && local.isEmpty && pending == 0
+                  : peers.isEmpty &&
+                        groupChats.isEmpty &&
+                        local.isEmpty &&
+                        pending == 0
                   ? _emptyChats(context, strings, theme, colors)
                   : ListView.builder(
                       keyboardDismissBehavior:
                           ScrollViewKeyboardDismissBehavior.onDrag,
-                      itemCount: pending + network.length + local.length,
-                      itemBuilder: (context, index) {
-                        if (index < invites.length) {
-                          return _inviteRow(context, invites[index]);
-                        }
-                        index -= invites.length;
-                        if (index < requests.length) {
-                          return _requestRow(context, requests[index]);
-                        }
-                        index -= requests.length;
-                        if (saved != null) {
-                          if (index == 0) return _localRow(context, saved);
-                          index--;
-                        }
-                        if (index < network.length) {
-                          return network[index].build();
-                        }
-                        return _localRow(
-                          context,
-                          localChats[index - network.length],
-                        );
-                      },
+                      itemCount: listItems.length,
+                      itemBuilder: (context, index) => listItems[index](),
                     ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _sectionLabel(BuildContext context, String label, Key key) {
+    final theme = Theme.of(context);
+    return Padding(
+      key: key,
+      padding: const EdgeInsetsDirectional.fromSTEB(12, 12, 12, 4),
+      child: Text(
+        label,
+        style: theme.textTheme.titleSmall?.copyWith(
+          color: theme.colorScheme.onSurfaceVariant,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+    );
+  }
+}
+
+class _GroupInviteCard extends StatefulWidget {
+  const _GroupInviteCard({
+    super.key,
+    required this.invite,
+    required this.inviter,
+    required this.onAccept,
+    required this.onDecline,
+  });
+
+  final GroupInvite invite;
+  final String inviter;
+  final Future<void> Function()? onAccept;
+  final Future<void> Function()? onDecline;
+
+  @override
+  State<_GroupInviteCard> createState() => _GroupInviteCardState();
+}
+
+class _GroupInviteCardState extends State<_GroupInviteCard> {
+  bool _busy = false;
+  bool _failed = false;
+
+  Future<void> _run(Future<void> Function()? action) async {
+    if (action == null || _busy) return;
+    setState(() {
+      _busy = true;
+      _failed = false;
+    });
+    try {
+      await action();
+    } catch (_) {
+      if (mounted) setState(() => _failed = true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final invite = widget.invite;
+    return Card(
+      key: ValueKey('invite-card-${invite.id}'),
+      margin: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+      color: colors.surfaceContainerLow,
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (_busy) const LinearProgressIndicator(minHeight: 2),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                GroupInviteAvatar(invite: invite, radius: 27),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        invite.title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        strings.groupInvitedBy(widget.inviter),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            if (invite.about.trim().isNotEmpty) ...[
+              const SizedBox(height: 10),
+              Text(
+                invite.about.trim(),
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.bodyMedium,
+              ),
+            ],
+            const SizedBox(height: 8),
+            Text(
+              strings.groupMembers(invite.members),
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: colors.onSurfaceVariant,
+              ),
+            ),
+            if (_failed) ...[
+              const SizedBox(height: 8),
+              Text(
+                strings.groupActionError,
+                style: TextStyle(color: colors.error),
+              ),
+            ],
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton(
+                    key: const ValueKey('invite-decline'),
+                    onPressed: _busy || widget.onDecline == null
+                        ? null
+                        : () => _run(widget.onDecline),
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size(0, 44),
+                    ),
+                    child: Text(strings.groupDecline),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: FilledButton(
+                    key: const ValueKey('invite-accept'),
+                    onPressed: _busy || widget.onAccept == null
+                        ? null
+                        : () => _run(widget.onAccept),
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size(0, 44),
+                    ),
+                    child: Text(strings.groupJoin),
+                  ),
+                ),
+              ],
             ),
           ],
         ),

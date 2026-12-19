@@ -28,6 +28,7 @@ import '../messenger/file_transfer_files.dart';
 import '../messenger/message_actions.dart';
 import '../messenger/message_notifier.dart';
 import '../messenger/messenger_hub.dart';
+import '../messenger/pinned_message_banner.dart';
 import '../messenger/profile_dialog.dart';
 import '../peer/native_peer_api.dart';
 import '../peer/peer_message_store.dart';
@@ -574,6 +575,7 @@ class _GroupPageState extends State<GroupPage> {
           )
         : await stickers.prepareBuiltin(choice.builtin!, id);
     await _groups.sendStored(widget.group, meta);
+    await stickers.remember(choice);
   }
 
   Future<void> _poll() async {
@@ -1180,16 +1182,9 @@ class _GroupPageState extends State<GroupPage> {
                   child: Column(
                     children: [
                       if (pinned.isNotEmpty)
-                        ListTile(
+                        PinnedMessageBanner(
                           key: const ValueKey('group-pinned'),
-                          tileColor: Theme.of(context).colorScheme.surface,
-                          dense: true,
-                          leading: const Icon(Icons.push_pin_rounded),
-                          title: Text(
-                            _pinnedText(strings, pinned),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
+                          preview: _pinnedText(strings, pinned),
                           onTap: () => _jumpTo(pinned),
                         ),
                       if (details != null && details.waiting > 0)

@@ -9,10 +9,39 @@ import 'package:twopchat_preview/chat/chat_sidebar.dart';
 import 'package:twopchat_preview/chat/chat_store.dart';
 import 'package:twopchat_preview/chat/chat_view_model.dart';
 import 'package:twopchat_preview/chat/conversation_preferences.dart';
+import 'package:twopchat_preview/groups/group_models.dart';
+import 'package:twopchat_preview/groups/groups.dart';
 import 'package:twopchat_preview/l10n/app_localizations.dart';
 import 'package:twopchat_preview/theme/twopchat_theme.dart';
 
 class _Hub extends Fake implements MessengerHub {}
+
+class _Groups extends Fake implements Groups {
+  @override
+  int damaged = 0;
+
+  @override
+  bool on = true;
+
+  @override
+  List<GroupRow> rows = [];
+
+  @override
+  List<GroupInvite> invites = [];
+
+  @override
+  List<String> typing(String group) => const [];
+
+  @override
+  String nameOf(String fingerprint, String inGroup) => 'Morgan';
+
+  @override
+  Future<Uint8List?> picture(
+    String group,
+    String mark, {
+    bool wallpaper = false,
+  }) async => null;
+}
 
 class _Store extends Fake implements ChatStore {
   @override
@@ -136,6 +165,106 @@ void main() {
     expect(input, findsNothing);
     expect(find.text('Планы'), findsOneWidget);
   });
+
+  testWidgets('personal chats and groups appear in separate sections', (
+    t,
+  ) async {
+    final model = ChatViewModel(_Store());
+    final prefs = ConversationPreferences(null);
+    final groups = _Groups();
+    groups.rows = [
+      GroupRow({
+        'id': 'group-1',
+        'title': 'Team',
+        'state': 'active',
+        'time': 1760000000000,
+      }),
+    ];
+    addTearDown(model.dispose);
+    addTearDown(prefs.dispose);
+    await model.loadConversations();
+    await narrow(
+      t,
+      ConversationList(
+        model: model,
+        preferences: prefs,
+        wide: false,
+        onOpen: (_) {},
+        onCreate: null,
+        onFind: () {},
+        onOpenPeer: (_) {},
+        network: const [],
+        groups: groups,
+        onOpenGroup: (_) {},
+      ),
+    );
+
+    expect(find.text('Личные чаты'), findsOneWidget);
+    expect(find.text('Группы'), findsOneWidget);
+    expect(find.byKey(const ValueKey('chat-1')), findsOneWidget);
+    expect(find.byKey(const ValueKey('group-group-1')), findsOneWidget);
+    expect(
+      t.getTopLeft(find.byKey(const ValueKey('chat-1'))).dy,
+      lessThan(t.getTopLeft(find.byKey(const ValueKey('group-group-1'))).dy),
+    );
+  });
+
+  testWidgets(
+    'group invite card shows details and runs both actions at phone width',
+    (t) async {
+      final model = ChatViewModel(_Store());
+      final prefs = ConversationPreferences(null);
+      final groups = _Groups()
+        ..invites = [
+          GroupInvite({
+            'id': 'invite-1',
+            'from': 'contact-1',
+            'title': 'Weekend plans',
+            'about': 'A place to coordinate the trip.',
+            'members': 7,
+            'created': 1760000000000,
+          }),
+        ];
+      var accepted = 0;
+      var declined = 0;
+      addTearDown(model.dispose);
+      addTearDown(prefs.dispose);
+      await model.loadConversations();
+      await narrow(
+        t,
+        ConversationList(
+          model: model,
+          preferences: prefs,
+          wide: false,
+          onOpen: (_) {},
+          onCreate: null,
+          onFind: () {},
+          onOpenPeer: (_) {},
+          network: const [],
+          groups: groups,
+          onInvite: (_) => accepted++,
+          onDeclineInvite: (_) async => declined++,
+        ),
+      );
+
+      expect(find.text('Weekend plans'), findsOneWidget);
+      expect(find.text('A place to coordinate the trip.'), findsOneWidget);
+      expect(find.text('Пригласил: Morgan'), findsOneWidget);
+      expect(find.text('7 участников'), findsOneWidget);
+      expect(find.byKey(const ValueKey('invite-accept')), findsOneWidget);
+      expect(find.byKey(const ValueKey('invite-decline')), findsOneWidget);
+      expect(t.takeException(), isNull);
+
+      await t.tap(find.byKey(const ValueKey('invite-accept')));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const ValueKey('invite-decline')));
+      await t.pumpAndSettle();
+
+      expect(accepted, 1);
+      expect(declined, 1);
+      expect(t.takeException(), isNull);
+    },
+  );
 
   testWidgets('many requests leave the last chat reachable', (t) async {
     final model = ChatViewModel(_Store());

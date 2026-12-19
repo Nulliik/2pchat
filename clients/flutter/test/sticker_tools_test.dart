@@ -26,6 +26,18 @@ Future<ui.Image> _picture() async {
 }
 
 void main() {
+  test('recent sticker references move to the front and stay bounded', () {
+    expect(
+      rememberStickerReference(['b:moods:love', 'p:pack:one'], 'p:pack:one'),
+      ['p:pack:one', 'b:moods:love'],
+    );
+    expect(rememberStickerReference(['a', 'b', 'c'], 'd', limit: 3), [
+      'd',
+      'a',
+      'b',
+    ]);
+  });
+
   testWidgets('cutting out removes what was asked for', (tester) async {
     await tester.runAsync(() async {
       final cutout = await Cutout.of(await _picture());
@@ -54,11 +66,7 @@ void main() {
       expect(alpha(2, 2), 255);
       expect(cutout.canUndo, isFalse);
 
-      cutout.keepInside(const [
-        Offset(10, 10),
-        Offset(90, 10),
-        Offset(10, 90),
-      ]);
+      cutout.keepInside(const [Offset(10, 10), Offset(90, 10), Offset(10, 90)]);
       expect(alpha(20, 20), 255);
       expect(alpha(80, 80), 0);
       expect(alpha(5, 5), 0);
@@ -164,6 +172,9 @@ void main() {
     expect(found('pa'), isEmpty);
     expect(found('   '), isEmpty);
     expect(found('no stickers here'), isEmpty);
-    expect(suggestStickers('❤', [for (var i = 0; i < 99; i++) mine]), hasLength(24));
+    expect(
+      suggestStickers('❤', [for (var i = 0; i < 99; i++) mine]),
+      hasLength(24),
+    );
   });
 }

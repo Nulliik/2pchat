@@ -561,5 +561,18 @@
   "notificationShowText": "Afficher le texte du message",
   "notificationPrivacyHint": "Si cette option est activée, des aperçus des messages peuvent apparaître sur l’écran de verrouillage. Android contrôle également les informations affichées dans les notifications.",
   "notificationQuickReply": "Autoriser la réponse rapide",
-  "notificationReply": "Répondre"
+  "notificationReply": "Répondre",
+  "chatsPersonal": "Discussions personnelles",
+  "chatsGroups": "Groupes",
+  "pinnedMessage": "Message épinglé",
+  "sharedOpenMessage": "Ouvrir le message d’origine",
+  "sharedPlayVideo": "Lire la vidéo",
+  "sharedMediaLoadFailed": "Impossible de charger le fichier.",
+  "sharedMediaLoading": "Chargement du média",
+  "sharedMediaPosition": "{current} sur {total}",
+  "stickerRecent": "Récents",
+  "stickerRecentEmpty": "Les autocollants que vous envoyez apparaîtront ici.",
+  "groupInvitedBy": "Invitation de {name}",
+  "@groupInvitedBy": {"placeholders":{"name":{"type":"String"}}},
+  "@sharedMediaPosition": {"placeholders":{"current":{"type":"int"},"total":{"type":"int"}}}
 }

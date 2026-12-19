@@ -1,14 +1,11 @@
-import 'dart:convert';
-import 'dart:typed_data';
-
 import 'package:material_ui/material_ui.dart';
 
 import '../l10n/app_localizations.dart';
 import '../keyboard_privacy.dart';
 import '../messenger/messenger_hub.dart';
 import '../messenger/profile_dialog.dart';
-import '../profile/picture_limits.dart';
 import 'group_models.dart';
+import 'group_invite_avatar.dart';
 import 'groups.dart';
 
 /// Asks whether something that cannot be undone is meant.
@@ -402,20 +399,6 @@ class _InviteDialog extends StatefulWidget {
 }
 
 class _InviteDialogState extends State<_InviteDialog> {
-  late final Future<Uint8List?> _avatar = _loadAvatar();
-
-  /// A contact sent it, so it is checked before it is decoded.
-  Future<Uint8List?> _loadAvatar() async {
-    final text = widget.invite.avatar;
-    if (text.isEmpty) return null;
-    try {
-      final bytes = base64Decode(text);
-      return await pictureFits(bytes) ? bytes : null;
-    } on FormatException {
-      return null;
-    }
-  }
-
   late final _name = TextEditingController(text: widget.hub.ownProfile.name);
   bool _tor = true;
   bool _busy = false;
@@ -460,13 +443,9 @@ class _InviteDialogState extends State<_InviteDialog> {
         children: [
           Row(
             children: [
-              FutureBuilder(
-                future: _avatar,
-                builder: (context, snapshot) => ProfileAvatar(
-                  name: invite.title,
-                  avatar: snapshot.data,
-                  radius: 28,
-                ),
+              GroupInviteAvatar(
+                invite: invite,
+                radius: 28,
               ),
               const SizedBox(width: 12),
               Expanded(

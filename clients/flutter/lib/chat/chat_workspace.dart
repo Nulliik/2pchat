@@ -191,6 +191,18 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
     if (group != null && mounted) _openGroup(group);
   }
 
+  Future<void> _declineGroupInvite(GroupInvite invite) async {
+    final hub = widget.hub;
+    if (hub == null) return;
+    final name = hub.ownProfile.name.trim();
+    if (name.isEmpty) {
+      final group = await showGroupInvite(context, hub, invite);
+      if (group != null && mounted) _openGroup(group);
+      return;
+    }
+    await hub.groups.decline(invite, name: name);
+  }
+
   void _pair() {
     Haptics.select();
     setState(() {
@@ -293,6 +305,7 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
               activeGroup: group,
               onOpenGroup: _openGroup,
               onInvite: _groupInvite,
+              onDeclineInvite: _declineGroupInvite,
               requests: hub?.requests.keys.toList() ?? const [],
               requestNames: {
                 for (final peer in hub?.requests.keys ?? const <String>[])

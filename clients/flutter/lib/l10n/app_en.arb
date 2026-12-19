@@ -962,5 +962,18 @@
   "appIconBlue": "Blue",
   "appIconNoir": "Noir",
   "appIconNeon": "Neon",
-  "appIconCurrency": "Currency Rates"
+  "appIconCurrency": "Currency Rates",
+  "chatsPersonal": "Personal chats",
+  "chatsGroups": "Groups",
+  "pinnedMessage": "Pinned message",
+  "sharedOpenMessage": "Open source message",
+  "sharedPlayVideo": "Play video",
+  "sharedMediaLoadFailed": "Could not load this item.",
+  "sharedMediaLoading": "Loading media",
+  "sharedMediaPosition": "{current} of {total}",
+  "stickerRecent": "Recent",
+  "stickerRecentEmpty": "Stickers you send will appear here.",
+  "groupInvitedBy": "Invited by {name}",
+  "@groupInvitedBy": {"placeholders":{"name":{"type":"String"}}},
+  "@sharedMediaPosition": {"placeholders":{"current":{"type":"int"},"total":{"type":"int"}}}
 }

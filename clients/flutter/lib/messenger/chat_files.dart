@@ -13,11 +13,15 @@ typedef ChatFileCount = ({int count, int bytes});
 const _pictures = ['.jpg', '.jpeg', '.png', '.gif', '.webp', '.bmp', '.heic'];
 
 /// The kind of [file]; null for stickers and sticker packs, which stay.
-ChatFileKind? chatFileKind(PeerFile file) {
-  if (isSticker(file.name, file.size) || isStickerPack(file.name)) return null;
-  if (isVoice(file.name, file.size)) return ChatFileKind.voice;
-  final extension = path.extension(file.name).toLowerCase();
-  if (isVideoName(file.name) || _pictures.contains(extension)) {
+ChatFileKind? chatFileKind(PeerFile file) =>
+    chatFileKindByName(file.name, file.size);
+
+/// Classifies an attachment for shared lists and storage cleanup.
+ChatFileKind? chatFileKindByName(String name, int size) {
+  if (isSticker(name, size) || isStickerPack(name)) return null;
+  if (isVoice(name, size)) return ChatFileKind.voice;
+  final extension = path.extension(name).toLowerCase();
+  if (isVideoName(name) || _pictures.contains(extension)) {
     return ChatFileKind.media;
   }
   return ChatFileKind.files;

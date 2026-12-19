@@ -205,16 +205,38 @@ void main() {
     expect(_post({'text': 'a', 'deleted': true}).mayForward, isFalse);
     expect(_post({'text': 'a', 'kind': 'poll'}).mayForward, isFalse);
     expect(_post({'text': 'a', 'state': 'waiting'}).mayForward, isFalse);
-    Map<String, Object?> file(int have) => {'name': 'a', 'size': 5, 'have': have};
-    expect(_post({'files': [file(5), file(5)]}).mayForward, isTrue);
-    expect(_post({'files': [file(5), file(4)], 'text': 'a'}).mayForward, isFalse);
+    Map<String, Object?> file(int have) => {
+      'name': 'a',
+      'size': 5,
+      'have': have,
+    };
+    expect(
+      _post({
+        'files': [file(5), file(5)],
+      }).mayForward,
+      isTrue,
+    );
+    expect(
+      _post({
+        'files': [file(5), file(4)],
+        'text': 'a',
+      }).mayForward,
+      isFalse,
+    );
   });
 
   test('shared media, files and links are told apart', () {
     final post = _post({
       'text': 'see https://a.example/x, https://u@b.example and http://c.d.',
       'files': [
-        for (final name in ['a.jpg', 'b.zip', 'c.mp4', '2psticker_x.webp'])
+        for (final name in [
+          'a.jpg',
+          'b.zip',
+          'c.mp4',
+          'song.mp3',
+          'voice_1.m4a',
+          '2psticker_x.webp',
+        ])
           {'name': name, 'size': 5},
       ],
     });
@@ -222,13 +244,27 @@ void main() {
       for (final item in groupSharedItems(post, kind)) (item.index, item.label),
     ];
     expect(items(SharedKind.media), [(0, 'a.jpg'), (2, 'c.mp4')]);
-    expect(items(SharedKind.files), [(1, 'b.zip')]);
+    expect(items(SharedKind.files), [(1, 'b.zip'), (3, 'song.mp3')]);
+    expect(items(SharedKind.voice), [(4, 'voice_1.m4a')]);
+    for (final kind in [SharedKind.media, SharedKind.files, SharedKind.voice]) {
+      expect(
+        sharedKindIncludesFile(kind, 'song.mp3', 5),
+        kind == SharedKind.files,
+      );
+      expect(
+        sharedKindIncludesFile(kind, 'voice_1.m4a', 5),
+        kind == SharedKind.voice,
+      );
+    }
     expect(items(SharedKind.links), [
       (-1, 'https://a.example/x'),
       (-1, 'http://c.d'),
     ]);
     expect(
-      groupSharedItems(_post({'text': 'http://c.d', 'deleted': true}), SharedKind.links),
+      groupSharedItems(
+        _post({'text': 'http://c.d', 'deleted': true}),
+        SharedKind.links,
+      ),
       isEmpty,
     );
   });

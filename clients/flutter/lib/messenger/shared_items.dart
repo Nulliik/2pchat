@@ -1,20 +1,24 @@
 import 'dart:async';
+import 'dart:ui' as ui;
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../l10n/app_localizations.dart';
+import '../media/media_controller.dart';
 import '../media/media_files.dart';
+import '../media/video_page.dart';
 import '../peer/peer_message_store.dart';
-import '../stickers/sticker_packs.dart';
+import 'chat_files.dart';
 import 'messenger_hub.dart';
+import 'shared_media_viewer.dart';
 
 enum SharedKind { media, files, links, voice }
 
 final _webLink = RegExp(r'''https?://[^\s<>"']+''', caseSensitive: false);
 final _punctuation = RegExp(r'[.,;!?)\]}]+$');
 final _photoName = RegExp(
-  r'\.(jpg|jpeg|png|gif|webp|bmp)$',
+  r'\.(jpg|jpeg|png|gif|webp|bmp|heic)$',
   caseSensitive: false,
 );
 
@@ -35,6 +39,16 @@ IconData sharedIcon(String name) => switch (name) {
   _ when isAudioName(name) => Icons.headphones_rounded,
   _ => Icons.description_outlined,
 };
+
+bool sharedKindIncludesFile(SharedKind kind, String name, int size) {
+  final fileKind = chatFileKindByName(name, size);
+  return switch (kind) {
+    SharedKind.media => fileKind == ChatFileKind.media,
+    SharedKind.files => fileKind == ChatFileKind.files,
+    SharedKind.voice => fileKind == ChatFileKind.voice,
+    SharedKind.links => false,
+  };
+}
 
 typedef _Item = ({PeerMessage message, String label, IconData icon});
 
@@ -130,27 +144,138 @@ class _SharedItemsState extends State<SharedItems>
     }
     final file = message.file;
     if (file == null ||
-        isSticker(file.name, file.size) ||
-        isStickerPack(file.name)) {
+        !sharedKindIncludesFile(widget.kind, file.name, file.size)) {
       return;
     }
     final icon = sharedIcon(file.name);
-    if (widget.kind == SharedKind.voice) {
-      if (isVoice(file.name, file.size)) {
-        yield (message: message, label: file.name, icon: Icons.mic_rounded);
-      }
-      return;
+    yield (
+      message: message,
+      label: file.name,
+      icon: widget.kind == SharedKind.voice ? Icons.mic_rounded : icon,
+    );
+  }
+
+  Future<void> _openMedia(int index) async {
+    final selected = await Navigator.of(context).push<Object?>(
+      MaterialPageRoute(
+        builder: (_) => SharedMediaViewer(
+          items: [for (final item in _items) _viewerItem(item)],
+          initialIndex: index,
+        ),
+      ),
+    );
+    if (mounted && selected is PeerMessage) {
+      Navigator.pop<PeerMessage>(context, selected);
     }
-    if (widget.kind == SharedKind.media) {
-      if (icon == Icons.image_outlined || isVideoName(file.name)) {
-        yield (message: message, label: file.name, icon: icon);
+  }
+
+  SharedMediaEntry _viewerItem(_Item item) {
+    final file = item.message.file!;
+    final video = isVideoName(file.name);
+    final date = MaterialLocalizations.of(context)
+        .formatShortDate(item.message.time.toLocal());
+    return (
+      key: '${item.message.sequence}:${file.meta}',
+      name: item.label,
+      subtitle: date,
+      source: item.message,
+      video: video,
+      load: () => video ? _videoPreview(item.message) : _picture(item.message),
+      play: video ? () => _playVideo(item.message) : null,
+    );
+  }
+
+  Future<Uint8List?> _picture(PeerMessage message) async {
+    final file = message.file!;
+    if (file.oneTime) {
+      if (file.state != FileState.ready &&
+          !(message.outgoing && file.state == FileState.waiting)) {
+        return null;
       }
-      return;
+      return widget.hub.previews.oneTime(
+        widget.peer,
+        file.meta,
+        outgoing: message.outgoing,
+      );
     }
-    if (widget.kind == SharedKind.files &&
-        icon == Icons.description_outlined &&
-        !isAudioName(file.name)) {
-      yield (message: message, label: file.name, icon: icon);
+    return widget.hub.picture(widget.peer, message);
+  }
+
+  Future<Uint8List?> _videoPreview(PeerMessage message) async {
+    final file = message.file!;
+    if (file.oneTime) {
+      if (file.state != FileState.ready &&
+          !(message.outgoing && file.state == FileState.waiting)) {
+        return null;
+      }
+      return widget.hub.previews.oneTime(
+        widget.peer,
+        file.meta,
+        outgoing: message.outgoing,
+      );
+    }
+    final poster = await widget.hub.posters.of(
+      widget.peer,
+      file.meta,
+      outgoing: message.outgoing,
+    );
+    if (poster == null) return null;
+    final bytes = await poster.image.toByteData(format: ui.ImageByteFormat.png);
+    return bytes?.buffer.asUint8List();
+  }
+
+  Future<void> _playVideo(PeerMessage message) async {
+    final file = message.file!;
+    int? handle;
+    var secureEnabled = false;
+    final incomingOneTime = file.oneTime && !message.outgoing;
+    try {
+      if (file.oneTime) {
+        await widget.hub.setOneTimeScreenSecure(true);
+        secureEnabled = true;
+      }
+      handle = file.oneTime
+          ? incomingOneTime
+                ? await widget.hub.consumeOneTimeMedia(widget.peer, message)
+                : await widget.hub.engine.openOneTimeMedia(
+                    widget.peer,
+                    file.meta,
+                    outgoing: true,
+                  )
+          : await widget.hub.engine.openMedia(
+              widget.peer,
+              file.meta,
+              outgoing: message.outgoing,
+            );
+      if (handle == null) return;
+      if (!mounted) return;
+      final opened = handle;
+      await Navigator.push<void>(
+        context,
+        MaterialPageRoute(
+          fullscreenDialog: true,
+          builder: (_) => VideoPage(
+            title: file.name,
+            open: () => MediaController.open(handle: opened, video: true),
+          ),
+        ),
+      );
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          SnackBar(content: Text(AppLocalizations.of(context).mediaError)),
+        );
+      }
+    } finally {
+      if (handle != null) await widget.hub.engine.closeMedia(handle);
+      if (incomingOneTime && handle != null) {
+        await widget.hub.finishOneTimeMedia(widget.peer, message);
+      }
+      if (secureEnabled) {
+        await widget.hub
+            .setOneTimeScreenSecure(false)
+            .catchError((Object _) {});
+      }
     }
   }
 
@@ -188,7 +313,7 @@ class _SharedItemsState extends State<SharedItems>
               hub: widget.hub,
               peer: widget.peer,
               item: item,
-              onTap: () => Navigator.pop(context, item.message),
+              onTap: () => _openMedia(index),
             );
           },
         ),
@@ -237,7 +362,9 @@ class _SharedItemsState extends State<SharedItems>
                   icon: const Icon(Icons.copy_rounded),
                 )
               : null,
-          onTap: () => Navigator.pop(context, item.message),
+          onTap: widget.kind == SharedKind.media
+              ? () => _openMedia(index)
+              : () => Navigator.pop(context, item.message),
         );
       },
     );
@@ -341,7 +468,18 @@ class _MediaTileState extends State<_MediaTile> {
   Future<Uint8List?> _load() {
     final file = widget.item.message.file;
     if (file == null || file.state != FileState.ready) {
-      return Future.value(null);
+      if (file == null ||
+          !file.oneTime ||
+          !(widget.item.message.outgoing && file.state == FileState.waiting)) {
+        return Future.value(null);
+      }
+    }
+    if (file.oneTime) {
+      return widget.hub.previews.oneTime(
+        widget.peer,
+        file.meta,
+        outgoing: widget.item.message.outgoing,
+      );
     }
     return widget.hub.previews.of(
       widget.peer,

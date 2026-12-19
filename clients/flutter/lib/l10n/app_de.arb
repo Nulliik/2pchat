@@ -561,5 +561,18 @@
   "notificationShowText": "Nachrichtentext anzeigen",
   "notificationPrivacyHint": "Wenn diese Option aktiviert ist, können Nachrichtenvorschauen auf dem Sperrbildschirm erscheinen. Android steuert zusätzlich, welche Benachrichtigungsinhalte dort sichtbar sind.",
   "notificationQuickReply": "Schnellantwort erlauben",
-  "notificationReply": "Antworten"
+  "notificationReply": "Antworten",
+  "chatsPersonal": "Persönliche Chats",
+  "chatsGroups": "Gruppen",
+  "pinnedMessage": "Angeheftete Nachricht",
+  "sharedOpenMessage": "Ursprüngliche Nachricht öffnen",
+  "sharedPlayVideo": "Video abspielen",
+  "sharedMediaLoadFailed": "Datei konnte nicht geladen werden.",
+  "sharedMediaLoading": "Medien werden geladen",
+  "sharedMediaPosition": "{current} von {total}",
+  "stickerRecent": "Zuletzt verwendet",
+  "stickerRecentEmpty": "Hier erscheinen Sticker, die Sie senden.",
+  "groupInvitedBy": "Eingeladen von {name}",
+  "@groupInvitedBy": {"placeholders":{"name":{"type":"String"}}},
+  "@sharedMediaPosition": {"placeholders":{"current":{"type":"int"},"total":{"type":"int"}}}
 }

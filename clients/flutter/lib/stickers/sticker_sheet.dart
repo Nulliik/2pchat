@@ -18,13 +18,6 @@ import 'builtin_stickers.dart';
 import 'sticker_animation.dart';
 import 'sticker_packs.dart';
 
-/// A sticker the user chose: of a pack, or a drawn one.
-typedef StickerChoice = ({
-  StickerPack? pack,
-  PackSticker? sticker,
-  BuiltinSticker? builtin,
-});
-
 /// Chooses a sticker to send; packs are managed here too.
 Future<StickerChoice?> chooseSticker(BuildContext context, MessengerHub hub) =>
     showModalBottomSheet<StickerChoice>(
@@ -175,7 +168,8 @@ class _StickerSheetState extends State<StickerSheet> {
   StickerPacks get _packs => widget.hub.stickers;
 
   /// A built-in pack's name, or the key of a pack.
-  String _open = builtinPackTitles.keys.first;
+  static const _recentTab = 'recent';
+  String _open = _recentTab;
   bool _busy = false;
   int _batchTotal = 0;
   int _batchDone = 0;
@@ -195,8 +189,10 @@ class _StickerSheetState extends State<StickerSheet> {
     super.dispose();
   }
 
-  static String _id(StickerChoice choice) =>
-      choice.builtin?.id ?? choice.sticker!.id;
+  static String _id(StickerChoice choice) => switch (choice.builtin) {
+    final builtin? => 'builtin-${builtin.pack}-${builtin.id}',
+    null => '${choice.pack!.key}-${choice.sticker!.id}',
+  };
 
   StickerChoice? _under(Offset position, List<StickerChoice> shown) {
     for (final choice in shown) {
@@ -633,6 +629,16 @@ class _StickerSheetState extends State<StickerSheet> {
   static const double _packCoverSide = _packTabSide;
 
   Widget _packCover(String key) {
+    if (key == _recentTab) {
+      final first = _packs.recent.firstOrNull;
+      if (first == null) {
+        return const SizedBox.square(
+          dimension: _packCoverSide,
+          child: Icon(Icons.history_rounded, size: 24),
+        );
+      }
+      return _coverChoice(first);
+    }
     final stickerPack = _packs.pack(key);
     if (stickerPack?.stickers.isNotEmpty == true) {
       return PackCover(
@@ -654,6 +660,17 @@ class _StickerSheetState extends State<StickerSheet> {
       child: Icon(Icons.add_photo_alternate_outlined, size: 24),
     );
   }
+
+  Widget _coverChoice(StickerChoice choice) => switch (choice.builtin) {
+    final builtin? => SizedBox.square(
+      dimension: _packCoverSide,
+      child: CustomPaint(painter: _BuiltinPainter(builtin)),
+    ),
+    null => PackCover(
+      load: _packs.picture(choice.sticker!),
+      side: _packCoverSide,
+    ),
+  };
 
   Widget _packTab(String key, String title) {
     final scheme = Theme.of(context).colorScheme;
@@ -690,14 +707,17 @@ class _StickerSheetState extends State<StickerSheet> {
       listenable: _packs,
       builder: (context, _) {
         final pack = _packs.pack(_open);
-        final shown = <StickerChoice>[
-          for (final sticker in builtinStickers)
-            if (sticker.pack == _open)
-              (pack: null, sticker: null, builtin: sticker),
-          if (pack != null)
-            for (final sticker in pack.stickers)
-              (pack: pack, sticker: sticker, builtin: null),
-        ];
+        final recent = _open == _recentTab;
+        final shown = recent
+            ? _packs.recent
+            : <StickerChoice>[
+                for (final sticker in builtinStickers)
+                  if (sticker.pack == _open)
+                    (pack: null, sticker: null, builtin: sticker),
+                if (pack != null)
+                  for (final sticker in pack.stickers)
+                    (pack: pack, sticker: sticker, builtin: null),
+              ];
         return Column(
           children: [
             SizedBox(
@@ -707,6 +727,7 @@ class _StickerSheetState extends State<StickerSheet> {
                 padding: const EdgeInsets.symmetric(horizontal: 12),
                 children: [
                   for (final (key, title) in [
+                    (_recentTab, strings.stickerRecent),
                     for (final entry in builtinPackTitles.entries)
                       (entry.key, entry.value),
                     for (final pack in _packs.packs) (pack.key, pack.title),
@@ -783,7 +804,18 @@ class _StickerSheetState extends State<StickerSheet> {
               ),
             if (_busy) const LinearProgressIndicator(),
             Expanded(
-              child: pack != null && pack.stickers.isEmpty
+              child: recent && shown.isEmpty
+                  ? Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(24),
+                        child: Text(
+                          strings.stickerRecentEmpty,
+                          textAlign: TextAlign.center,
+                          style: Theme.of(context).textTheme.bodyLarge,
+                        ),
+                      ),
+                    )
+                  : pack != null && pack.stickers.isEmpty
                   ? Center(
                       child: Padding(
                         padding: const EdgeInsets.all(24),

@@ -51,15 +51,20 @@ class ContactHistory extends StatelessWidget {
           PositionedDirectional(
             bottom: 12,
             end: 14,
-            child: FloatingActionButton.small(
+            child: FloatingActionButton(
               key: const ValueKey('contact-latest'),
               heroTag: null,
               tooltip: strings.latestMessages,
               onPressed: onLatest,
+              backgroundColor: Theme.of(context).colorScheme.surface
+                  .withValues(alpha: .82),
+              foregroundColor: Theme.of(context).colorScheme.onSurface,
+              elevation: 1,
+              shape: const CircleBorder(),
               child: Badge(
                 isLabelVisible: unread > 0,
                 label: Text('$unread'),
-                child: const Icon(Icons.keyboard_arrow_down_rounded),
+                child: const Icon(Icons.keyboard_arrow_down_rounded, size: 28),
               ),
             ),
           ),

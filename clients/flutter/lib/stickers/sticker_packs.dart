@@ -14,6 +14,22 @@ import 'builtin_stickers.dart';
 /// One sticker of a pack; [meta] is the sealed picture.
 typedef PackSticker = ({String id, String emoji, String meta});
 
+typedef StickerChoice = ({
+  StickerPack? pack,
+  PackSticker? sticker,
+  BuiltinSticker? builtin,
+});
+
+/// Keeps a stable sticker reference first and bounds the local history.
+List<String> rememberStickerReference(
+  List<String> current,
+  String reference, {
+  int limit = 30,
+}) => [
+  reference,
+  ...current.where((item) => item != reference).take(limit - 1),
+];
+
 @immutable
 class StickerPack {
   const StickerPack({
@@ -80,7 +96,10 @@ class StickerPack {
     ],
   };
 
-  String encode() => jsonEncode({...toJson(), 'shared': [...sharedWith]});
+  String encode() => jsonEncode({
+    ...toJson(),
+    'shared': [...sharedWith],
+  });
 }
 
 /// The packs of this user, sealed. The pictures are in the engine's store.
@@ -91,11 +110,16 @@ class StickerPacks extends ChangeNotifier {
   final EngineService _engine;
   final _pictures = <String, Future<Uint8List?>>{};
   List<StickerPack> _packs = const [];
+  List<String> _recentReferences = const [];
 
   /// In the order the user chose.
   Future<void> _order = Future.value();
 
   List<StickerPack> get packs => _packs;
+
+  List<StickerChoice> get recent => [
+    for (final reference in _recentReferences) ?_recentChoice(reference),
+  ];
 
   StickerPack? pack(String key) =>
       _packs.where((pack) => pack.key == key).firstOrNull;
@@ -129,7 +153,55 @@ class StickerPacks extends ChangeNotifier {
         final byPlace = place(a).compareTo(place(b));
         return byPlace == 0 ? a.key.compareTo(b.key) : byPlace;
       });
+    final recent = await _recentFile(folder).load();
+    if (recent != null) {
+      try {
+        _recentReferences = (jsonDecode(recent) as List)
+            .whereType<String>()
+            .take(30)
+            .toList();
+      } catch (_) {
+        _recentReferences = const [];
+      }
+    }
     notifyListeners();
+  }
+
+  /// Records a sticker sent in a conversation on this device.
+  Future<void> remember(StickerChoice choice) => _inOrder(() async {
+    final reference = switch ((choice.builtin, choice.pack, choice.sticker)) {
+      (final builtin?, _, _) => 'b:${builtin.pack}:${builtin.id}',
+      (null, final pack?, final sticker?) => 'p:${pack.key}:${sticker.id}',
+      _ => null,
+    };
+    if (reference == null) return;
+    final recent = rememberStickerReference(_recentReferences, reference);
+    await _recentFile(await _folder()).save(jsonEncode(recent));
+    _recentReferences = recent;
+    notifyListeners();
+  });
+
+  StickerChoice? _recentChoice(String reference) {
+    if (reference.startsWith('b:')) {
+      final parts = reference.split(':');
+      if (parts.length != 3) return null;
+      final builtin = builtinStickers
+          .where((item) => item.pack == parts[1] && item.id == parts[2])
+          .firstOrNull;
+      return builtin == null
+          ? null
+          : (pack: null, sticker: null, builtin: builtin);
+    }
+    if (!reference.startsWith('p:')) return null;
+    final parts = reference.split(':');
+    if (parts.length != 3) return null;
+    final pack = this.pack(parts[1]);
+    final sticker = pack?.stickers
+        .where((item) => item.id == parts[2])
+        .firstOrNull;
+    return pack == null || sticker == null
+        ? null
+        : (pack: pack, sticker: sticker, builtin: null);
   }
 
   /// Moves a pack by [offset] places.
@@ -139,9 +211,8 @@ class StickerPacks extends ChangeNotifier {
     if (from < 0 || from == to) return;
     final packs = [..._packs];
     packs.insert(to, packs.removeAt(from));
-    await _orderFile(
-      await _folder(),
-    ).save([for (final pack in packs) pack.key].join(' '));
+    await _orderFile(await _folder())
+        .save([for (final pack in packs) pack.key].join(' '));
     _packs = packs;
     notifyListeners();
   });
@@ -312,7 +383,11 @@ class StickerPacks extends ChangeNotifier {
       return pack.copyWith(
         stickers: [
           ...pack.stickers,
-          (id: PeerMessageStore.newId().substring(0, 16), emoji: emoji, meta: meta),
+          (
+            id: PeerMessageStore.newId().substring(0, 16),
+            emoji: emoji,
+            meta: meta,
+          ),
         ],
       );
     });
@@ -446,6 +521,9 @@ class StickerPacks extends ChangeNotifier {
   SealedText _orderFile(Directory folder) =>
       SealedText(File(path.join(folder.path, 'order')), 'stickers/order');
 
+  SealedText _recentFile(Directory folder) =>
+      SealedText(File(path.join(folder.path, 'recent')), 'stickers/recent');
+
   SealedText _sealed(Directory folder, String key) =>
       SealedText(File(path.join(folder.path, key)), 'stickers/$key');
 }
@@ -457,7 +535,9 @@ final _packName = RegExp(r'^2pstickerpack_[a-z0-9_-]{1,40}\.2psticker$');
 
 /// Whether a file claims to be a sticker. The engine checks what it is.
 bool isSticker(String name, int size) =>
-    size <= 1024 * 1024 && name.startsWith('2psticker_') && name.endsWith('.webp');
+    size <= 1024 * 1024 &&
+    name.startsWith('2psticker_') &&
+    name.endsWith('.webp');
 
 bool isStickerPack(String name) => _packName.hasMatch(name);
 
