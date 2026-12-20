@@ -24,6 +24,7 @@ import '../peer/native_peer_api.dart';
 import '../peer/peer_attachment.dart';
 import '../peer/peer_attachment_tile.dart';
 import '../peer/peer_message_store.dart';
+import '../peer/peer_notifications.dart';
 import '../pictures/album_page.dart';
 import '../pictures/picture_editor.dart';
 import '../stickers/sticker_message.dart';
@@ -53,6 +54,7 @@ class ContactChatPage extends StatefulWidget {
     required this.hub,
     required this.peer,
     required this.preferences,
+    this.notifications,
     this.openAt,
     this.onBack,
     this.onSettings,
@@ -61,6 +63,7 @@ class ContactChatPage extends StatefulWidget {
   final MessengerHub hub;
   final String peer;
   final ConversationPreferences preferences;
+  final PeerNotifications? notifications;
   final VoidCallback? onBack;
   final VoidCallback? onSettings;
 
@@ -1067,6 +1070,7 @@ class _ContactChatPageState extends State<ContactChatPage> {
       context,
       hub: widget.hub,
       peer: widget.peer,
+      notifications: widget.notifications,
     );
     if (mounted && selected != null) await _jumpTo(selected);
   }
@@ -1354,7 +1358,11 @@ class _ContactChatPageState extends State<ContactChatPage> {
                   onPressed: widget.onSettings,
                   icon: const Icon(Icons.settings_outlined),
                 ),
-              ContactMenu(hub: widget.hub, peer: widget.peer),
+              ContactMenu(
+                hub: widget.hub,
+                peer: widget.peer,
+                notifications: widget.notifications,
+              ),
             ],
           ),
           body: ChatWallpaperView(

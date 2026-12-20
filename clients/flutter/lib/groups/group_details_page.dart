@@ -9,6 +9,7 @@ import '../keyboard_privacy.dart';
 import '../messenger/file_transfer_files.dart';
 import '../messenger/messenger_hub.dart';
 import '../messenger/profile_dialog.dart';
+import '../peer/peer_notifications.dart';
 import '../profile/user_profile.dart';
 import '../wallpaper/chat_wallpapers.dart';
 import '../wallpaper/wallpaper_page.dart';
@@ -22,10 +23,16 @@ import 'groups.dart';
 
 /// Members, settings and changes of a group. Returns a [GroupDetailsResult].
 class GroupDetailsPage extends StatefulWidget {
-  const GroupDetailsPage({super.key, required this.hub, required this.group});
+  const GroupDetailsPage({
+    super.key,
+    required this.hub,
+    required this.group,
+    this.notifications,
+  });
 
   final MessengerHub hub;
   final String group;
+  final PeerNotifications? notifications;
 
   @override
   State<GroupDetailsPage> createState() => _GroupDetailsPageState();
@@ -372,6 +379,36 @@ class _GroupDetailsPageState extends State<GroupDetailsPage> {
                   title: Text(strings.groupMuted),
                   onChanged: _busy ? null : (on) => _run('mute', {'on': on}),
                 ),
+                if (widget.notifications case final notifications?)
+                  ListenableBuilder(
+                    listenable: notifications,
+                    builder: (context, _) {
+                      final conversation = PeerNotifications.groupConversation(
+                        widget.group,
+                      );
+                      final messenger = ScaffoldMessenger.of(context);
+                      return SwitchListTile(
+                        key: const ValueKey('group-notification-preview'),
+                        value: notifications.showMessageTextFor(conversation),
+                        title: Text(strings.notificationShowText),
+                        subtitle: Text(strings.notificationPrivacyHint),
+                        onChanged: (show) => unawaited(
+                          notifications
+                              .setShowMessageTextFor(conversation, show)
+                              .catchError((Object _) {
+                                if (!messenger.mounted) return;
+                                messenger.showSnackBar(
+                                  SnackBar(
+                                    content: Text(
+                                      strings.notificationSettingsError,
+                                    ),
+                                  ),
+                                );
+                              }),
+                        ),
+                      );
+                    },
+                  ),
                 ListenableBuilder(
                   listenable: _groups,
                   builder: (context, _) => SwitchListTile(
@@ -622,11 +659,28 @@ class _InfoDialogState extends State<_InfoDialog> {
   }
 }
 
-class _LogPage extends StatelessWidget {
+class _LogPage extends StatefulWidget {
   const _LogPage({required this.groups, required this.group});
 
   final Groups groups;
   final String group;
+
+  @override
+  State<_LogPage> createState() => _LogPageState();
+}
+
+class _LogPageState extends State<_LogPage> {
+  late Future<List<GroupChange>> _changes;
+
+  @override
+  void initState() {
+    super.initState();
+    _changes = widget.groups.log(widget.group);
+  }
+
+  void _retry() {
+    setState(() => _changes = widget.groups.log(widget.group));
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -634,20 +688,38 @@ class _LogPage extends StatelessWidget {
     final material = MaterialLocalizations.of(context);
     return Scaffold(
       appBar: AppBar(title: Text(strings.groupLog)),
-      body: FutureBuilder(
-        future: groups.log(group),
-        builder: (context, snapshot) => ListView(
-          children: [
-            for (final change in snapshot.data ?? const <GroupChange>[])
-              ListTile(
-                title: Text(groupChangeText(strings, groups, change)),
-                subtitle: Text(
-                  '${material.formatShortDate(change.time.toLocal())} '
-                  '${material.formatTimeOfDay(TimeOfDay.fromDateTime(change.time.toLocal()))}',
-                ),
+      body: FutureBuilder<List<GroupChange>>(
+        future: _changes,
+        builder: (context, snapshot) {
+          if (snapshot.connectionState != ConnectionState.done) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          if (snapshot.hasError) {
+            return Center(
+              child: TextButton.icon(
+                onPressed: _retry,
+                icon: const Icon(Icons.refresh_rounded),
+                label: Text(strings.groupLogError),
               ),
-          ],
-        ),
+            );
+          }
+          final changes = snapshot.data ?? const <GroupChange>[];
+          if (changes.isEmpty) {
+            return Center(child: Text(strings.groupLogEmpty));
+          }
+          return ListView(
+            children: [
+              for (final change in changes)
+                ListTile(
+                  title: Text(groupChangeText(strings, widget.groups, change)),
+                  subtitle: Text(
+                    '${material.formatShortDate(change.time.toLocal())} '
+                    '${material.formatTimeOfDay(TimeOfDay.fromDateTime(change.time.toLocal()))}',
+                  ),
+                ),
+            ],
+          );
+        },
       ),
     );
   }

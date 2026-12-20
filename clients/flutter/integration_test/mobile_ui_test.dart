@@ -77,6 +77,8 @@ void main() {
     final lock = AppLock(profile);
     addTearDown(lock.dispose);
     final notifications = PeerNotifications(profile);
+    await notifications.load();
+    addTearDown(notifications.close);
     final updates = UpdateService(hub);
     addTearDown(updates.dispose);
     final peer = base64Encode(List.filled(32, 9));
@@ -196,7 +198,21 @@ void main() {
       expect(find.text('Тестовое сообщение'), findsOneWidget);
       await check(
         'contact',
-        ContactChatPage(hub: hub, peer: peer, preferences: prefs, onBack: back),
+        ContactChatPage(
+          hub: hub,
+          peer: peer,
+          preferences: prefs,
+          notifications: notifications,
+          onBack: back,
+        ),
+      );
+      await tapKey('contact-menu');
+      await tapKey('contact-notification-preview');
+      expect(
+        notifications.showMessageTextFor(
+          PeerNotifications.peerConversation(peer),
+        ),
+        isTrue,
       );
       await check(
         'group',
@@ -204,13 +220,24 @@ void main() {
           hub: hub,
           group: group,
           preferences: prefs,
+          notifications: notifications,
           onGone: back,
           onOpenPeer: (_, _) {},
           onOpenGroup: (_) {},
           onBack: back,
         ),
       );
-      await check('group details', GroupDetailsPage(hub: hub, group: group));
+      await check(
+        'group details',
+        GroupDetailsPage(hub: hub, group: group, notifications: notifications),
+      );
+      await tapKey('group-notification-preview');
+      expect(
+        notifications.showMessageTextFor(
+          PeerNotifications.groupConversation(group),
+        ),
+        isTrue,
+      );
       await check('pair', PairPage(hub: hub));
       await check(
         'profile',

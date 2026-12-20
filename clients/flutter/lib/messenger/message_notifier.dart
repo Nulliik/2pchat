@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 
+import '../groups/group_text.dart';
 import '../l10n/app_localizations.dart';
 import '../peer/peer_notifications.dart';
 import 'messenger_hub.dart';
@@ -12,7 +13,7 @@ import 'messenger_hub.dart';
 class MessageNotifier {
   MessageNotifier._(this._hub, this.settings) {
     _hub.onIncoming = _onIncoming;
-    _hub.groups.onIncoming = (_) => _notify();
+    _hub.groups.onIncoming = _onGroupIncoming;
     settings.replyHandler = (peer, text) async {
       if (_hub.thread(peer) == null) return false;
       await _hub.send(peer, text);
@@ -48,6 +49,39 @@ class MessageNotifier {
           thread?.last?.oneTime == true || thread?.last?.file?.oneTime == true
           ? ''
           : thread?.last?.text ?? '',
+      conversation: PeerNotifications.peerConversation(peer),
+    );
+  }
+
+  Future<void> _onGroupIncoming(String group, String event) async {
+    if (group.isEmpty) {
+      _notify();
+      return;
+    }
+    final row = _hub.groups.row(group);
+    if (row == null || row.muted) return;
+    var message = '';
+    try {
+      final post = await _hub.groups.post(group, event);
+      if (post != null && !post.deleted) {
+        final locale = basicLocaleListResolution(
+          WidgetsBinding.instance.platformDispatcher.locales,
+          AppLocalizations.supportedLocales,
+        );
+        message = groupPreview(
+          lookupAppLocalizations(locale),
+          kind: post.kind,
+          text: post.text,
+          files: post.files,
+        );
+      }
+    } catch (_) {
+      // The notification can still identify the group if its post is unavailable.
+    }
+    _notify(
+      title: row.title,
+      message: message,
+      conversation: PeerNotifications.groupConversation(group),
     );
   }
 
@@ -55,6 +89,7 @@ class MessageNotifier {
     String peer = '',
     String title = '2PChat',
     String message = '',
+    String conversation = '',
   }) {
     if (inForeground(WidgetsBinding.instance.lifecycleState)) return;
     final locale = basicLocaleListResolution(
@@ -67,6 +102,12 @@ class MessageNotifier {
         peer: peer,
         title: title,
         message: message,
+        conversation: conversation,
+        showText: settings.showMessageTextFor(
+          conversation.isNotEmpty
+              ? conversation
+              : PeerNotifications.peerConversation(peer),
+        ),
       ),
     );
   }

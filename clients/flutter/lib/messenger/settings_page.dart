@@ -520,14 +520,36 @@ class _SettingsPageState extends State<SettingsPage> {
                                       _setNotifications(notifications, value),
                           ),
                           if (notifications.enabled) ...[
-                            SwitchListTile(
-                              key: const ValueKey('settings-notification-text'),
-                              title: Text(strings.notificationShowText),
-                              subtitle: Text(strings.notificationPrivacyHint),
-                              value: notifications.showMessageText,
-                              onChanged: (value) async {
-                                await notifications.setShowMessageText(value);
-                                if (mounted) setState(() {});
+                            Builder(
+                              builder: (context) {
+                                final messenger = ScaffoldMessenger.of(context);
+                                return SwitchListTile(
+                                  key: const ValueKey(
+                                    'settings-notification-text',
+                                  ),
+                                  title: Text(strings.notificationShowText),
+                                  subtitle: Text(
+                                    strings.notificationPrivacyHint,
+                                  ),
+                                  value: notifications.showMessageText,
+                                  onChanged: (value) async {
+                                    try {
+                                      await notifications.setShowMessageText(
+                                        value,
+                                      );
+                                    } catch (_) {
+                                      if (!messenger.mounted) return;
+                                      messenger.showSnackBar(
+                                        SnackBar(
+                                          content: Text(
+                                            strings.notificationSettingsError,
+                                          ),
+                                        ),
+                                      );
+                                    }
+                                    if (mounted) setState(() {});
+                                  },
+                                );
                               },
                             ),
                             SwitchListTile(

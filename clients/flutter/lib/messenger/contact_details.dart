@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../engine/engine_service.dart';
 import '../l10n/app_localizations.dart';
 import '../peer/peer_message_store.dart';
+import '../peer/peer_notifications.dart';
 import 'contact_menu.dart';
 import 'messenger_hub.dart';
 import 'presence_text.dart';
@@ -14,17 +15,24 @@ Future<PeerMessage?> showContactDetails(
   BuildContext context, {
   required MessengerHub hub,
   required String peer,
+  PeerNotifications? notifications,
 }) => Navigator.of(context).push<PeerMessage>(
   MaterialPageRoute(
-    builder: (_) => _ContactDetails(hub: hub, peer: peer),
+    builder: (_) =>
+        _ContactDetails(hub: hub, peer: peer, notifications: notifications),
   ),
 );
 
 class _ContactDetails extends StatelessWidget {
-  const _ContactDetails({required this.hub, required this.peer});
+  const _ContactDetails({
+    required this.hub,
+    required this.peer,
+    this.notifications,
+  });
 
   final MessengerHub hub;
   final String peer;
+  final PeerNotifications? notifications;
 
   @override
   Widget build(BuildContext context) {
@@ -41,7 +49,9 @@ class _ContactDetails extends StatelessWidget {
       child: Scaffold(
         appBar: AppBar(
           title: Text(strings.contactDetails),
-          actions: [ContactMenu(hub: hub, peer: peer)],
+          actions: [
+            ContactMenu(hub: hub, peer: peer, notifications: notifications),
+          ],
         ),
         body: SafeArea(
           child: NestedScrollView(

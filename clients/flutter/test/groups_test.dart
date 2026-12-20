@@ -301,4 +301,10 @@ void main() {
       contains(strings.voice),
     );
   });
+
+  test('group changes read missing fields safely', () {
+    final change = GroupChange({'kind': 'member_added', 'status': 'ACTIVE'});
+    expect(change.time.millisecondsSinceEpoch, 0);
+    expect(change.peer, isEmpty);
+  });
 }

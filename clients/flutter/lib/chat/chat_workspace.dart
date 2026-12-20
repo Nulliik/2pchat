@@ -454,6 +454,7 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
                                   peer: peer,
                                   openAt: _openAt,
                                   preferences: _preferences,
+                                  notifications: widget.notifications,
                                   onBack: onBack,
                                   onSettings: wide ? null : _settings,
                                 )
@@ -463,6 +464,7 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
                                   hub: hub!,
                                   group: group,
                                   preferences: _preferences,
+                                  notifications: widget.notifications,
                                   onBack: onBack,
                                   onSettings: wide ? null : _settings,
                                   onOpenPeer: _openContact,

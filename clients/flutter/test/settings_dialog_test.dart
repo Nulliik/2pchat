@@ -31,6 +31,7 @@ void main() {
       final directory = Directory.systemTemp.createTempSync('2pchat-settings-');
       addTearDown(() => directory.deleteSync(recursive: true));
       final notifications = PeerNotifications(_TestProfile(directory));
+      addTearDown(notifications.close);
       await tester.pumpWidget(
         MaterialApp(
           localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -54,6 +55,7 @@ void main() {
       expect(tile.subtitle == null, granted);
 
       final reopened = PeerNotifications(_TestProfile(directory));
+      addTearDown(reopened.close);
       await tester.runAsync(reopened.load);
       expect(reopened.enabled, granted);
     });
@@ -96,6 +98,91 @@ void main() {
     expect(networkAppeared({'10.0.0.2'}, {}), isFalse);
     expect(networkAppeared({}, {'10.0.0.2'}), isTrue);
     expect(networkAppeared({'10.0.0.2'}, {'10.0.0.3'}), isTrue);
+  });
+
+  test('conversation preview settings inherit, override and persist', () async {
+    final directory = Directory.systemTemp.createTempSync(
+      '2pchat-notification-preferences-',
+    );
+    addTearDown(() => directory.deleteSync(recursive: true));
+    const peer = 'peer:contact';
+    const group = 'group:0123456789abcdef';
+    final settings = PeerNotifications(_TestProfile(directory));
+    await settings.load();
+
+    expect(settings.showMessageTextFor(peer), isFalse);
+    await settings.setShowMessageTextFor(peer, true);
+    await settings.setShowMessageText(true);
+    expect(settings.showMessageTextFor(peer), isTrue);
+    expect(settings.showMessageTextFor(group), isTrue);
+
+    await settings.setShowMessageTextFor(group, false);
+    expect(settings.showMessageTextFor(group), isFalse);
+    await settings.setShowMessageTextFor(peer, false);
+    expect(settings.showMessageTextFor(peer), isFalse);
+    expect(settings.showMessageTextFor(group), isFalse);
+    await settings.setShowMessageText(false);
+    expect(settings.showMessageTextFor(peer), isFalse);
+    expect(settings.showMessageTextFor(group), isFalse);
+    await settings.setShowMessageText(true);
+    expect(settings.showMessageTextFor(peer), isTrue);
+    expect(settings.showMessageTextFor(group), isTrue);
+    await settings.setShowMessageText(false);
+    expect(settings.showMessageTextFor(peer), isFalse);
+    expect(settings.showMessageTextFor(group), isFalse);
+    await settings.setShowMessageTextFor(peer, true);
+    expect(settings.showMessageTextFor(peer), isTrue);
+    expect(settings.showMessageTextFor(group), isFalse);
+    settings.close();
+
+    final reopened = PeerNotifications(_TestProfile(directory));
+    await reopened.load();
+    expect(reopened.showMessageTextFor(peer), isTrue);
+    expect(reopened.showMessageTextFor(group), isFalse);
+    reopened.close();
+  });
+
+  test('notifications use the selected conversation preview setting', () async {
+    final directory = Directory.systemTemp.createTempSync(
+      '2pchat-notification-preview-',
+    );
+    addTearDown(() => directory.deleteSync(recursive: true));
+    final sent = <Map<String, Object?>>[];
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'enable') return true;
+      if (call.method == 'show') {
+        sent.add((call.arguments as Map).cast<String, Object?>());
+      }
+      return null;
+    });
+    messenger.setMockMethodCallHandler(replyChannel, (_) async => null);
+    addTearDown(() {
+      messenger.setMockMethodCallHandler(channel, null);
+      messenger.setMockMethodCallHandler(replyChannel, null);
+    });
+
+    final settings = PeerNotifications(_TestProfile(directory));
+    addTearDown(settings.close);
+    await settings.load();
+    await settings.setShowMessageText(true);
+    await settings.setShowMessageTextFor(
+      PeerNotifications.groupConversation('group-id'),
+      false,
+    );
+    expect(await settings.setEnabled(true), isTrue);
+    await settings.show(
+      genericMessage: 'New message',
+      peer: '',
+      title: 'Group',
+      message: 'Private group message',
+      conversation: PeerNotifications.groupConversation('group-id'),
+    );
+
+    expect(sent, hasLength(1));
+    expect(sent.single['message'], 'New message');
+    expect(sent.single['showText'], isFalse);
   });
 }
 

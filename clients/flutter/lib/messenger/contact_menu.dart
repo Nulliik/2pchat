@@ -4,6 +4,7 @@ import 'package:qr_flutter/qr_flutter.dart';
 import '../engine/engine_service.dart';
 import '../l10n/app_localizations.dart';
 import '../keyboard_privacy.dart';
+import '../peer/peer_notifications.dart';
 import '../peer/peer_route_labels.dart';
 import '../peer/peer_routes.dart';
 import '../wallpaper/wallpaper_page.dart';
@@ -12,15 +13,32 @@ import 'profile_dialog.dart';
 
 /// Rename, fingerprint, clearing and deletion for one conversation.
 class ContactMenu extends StatelessWidget {
-  const ContactMenu({super.key, required this.hub, required this.peer});
+  const ContactMenu({
+    super.key,
+    required this.hub,
+    required this.peer,
+    this.notifications,
+  });
 
   final MessengerHub hub;
   final String peer;
+  final PeerNotifications? notifications;
 
   @override
   Widget build(BuildContext context) {
+    final notifications = this.notifications;
+    if (notifications == null) return _menu(context, null);
+    return ListenableBuilder(
+      listenable: notifications,
+      builder: (context, _) => _menu(context, notifications),
+    );
+  }
+
+  Widget _menu(BuildContext context, PeerNotifications? notifications) {
     final strings = AppLocalizations.of(context);
     final saved = hub.thread(peer)?.saved ?? false;
+    final conversation = PeerNotifications.peerConversation(peer);
+    final showText = notifications?.showMessageTextFor(conversation) ?? false;
     return MenuAnchor(
       builder: (context, menu, _) => IconButton(
         key: const ValueKey('contact-menu'),
@@ -66,6 +84,21 @@ class ContactMenu extends StatelessWidget {
             hub.isMuted(peer) ? strings.contactUnmute : strings.contactMute,
           ),
         ),
+        if (notifications != null)
+          MenuItemButton(
+            key: const ValueKey('contact-notification-preview'),
+            leadingIcon: Icon(
+              showText
+                  ? Icons.visibility_off_outlined
+                  : Icons.visibility_outlined,
+            ),
+            onPressed: () => _setPreview(context, notifications, !showText),
+            child: Text(
+              showText
+                  ? strings.notificationHideText
+                  : strings.notificationShowText,
+            ),
+          ),
         if (saved)
           MenuItemButton(
             leadingIcon: Icon(
@@ -109,6 +142,29 @@ class ContactMenu extends StatelessWidget {
           ),
       ],
     );
+  }
+
+  Future<void> _setPreview(
+    BuildContext context,
+    PeerNotifications notifications,
+    bool show,
+  ) async {
+    try {
+      await notifications.setShowMessageTextFor(
+        PeerNotifications.peerConversation(peer),
+        show,
+      );
+    } catch (_) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              AppLocalizations.of(context).notificationSettingsError,
+            ),
+          ),
+        );
+      }
+    }
   }
 
   Future<void> _rename(BuildContext context) async {

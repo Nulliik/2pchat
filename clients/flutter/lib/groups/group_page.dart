@@ -32,6 +32,7 @@ import '../messenger/pinned_message_banner.dart';
 import '../messenger/profile_dialog.dart';
 import '../peer/native_peer_api.dart';
 import '../peer/peer_message_store.dart';
+import '../peer/peer_notifications.dart';
 import '../pictures/album_page.dart';
 import '../pictures/picture_editor.dart';
 import '../stickers/sticker_packs.dart';
@@ -54,6 +55,7 @@ class GroupPage extends StatefulWidget {
     required this.hub,
     required this.group,
     required this.preferences,
+    this.notifications,
     required this.onGone,
     required this.onOpenPeer,
     required this.onOpenGroup,
@@ -64,6 +66,7 @@ class GroupPage extends StatefulWidget {
   final MessengerHub hub;
   final String group;
   final ConversationPreferences preferences;
+  final PeerNotifications? notifications;
 
   /// The group was left or removed.
   final VoidCallback onGone;
@@ -317,7 +320,11 @@ class _GroupPageState extends State<GroupPage> {
   Future<void> _openDetails() async {
     final result = await Navigator.of(context).push<GroupDetailsResult>(
       MaterialPageRoute(
-        builder: (_) => GroupDetailsPage(hub: widget.hub, group: widget.group),
+        builder: (_) => GroupDetailsPage(
+          hub: widget.hub,
+          group: widget.group,
+          notifications: widget.notifications,
+        ),
       ),
     );
     await _follow(result);

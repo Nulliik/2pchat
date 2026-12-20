@@ -31,7 +31,7 @@ class Groups extends ChangeNotifier {
   bool _closed = false;
 
   /// Called about a message that is new here.
-  void Function(String group)? onIncoming;
+  void Function(String group, String event)? onIncoming;
 
   /// False if the key of the groups cannot be read.
   bool on = false;
@@ -76,9 +76,11 @@ class Groups extends ChangeNotifier {
         notifyListeners();
         return;
       case GroupEventKind.message:
-        if (!(row(event.group)?.muted ?? false)) onIncoming?.call(event.group);
+        if (!(row(event.group)?.muted ?? false)) {
+          onIncoming?.call(event.group, event.id);
+        }
       case GroupEventKind.invite:
-        onIncoming?.call('');
+        onIncoming?.call('', '');
       case GroupEventKind.changed ||
           GroupEventKind.gone ||
           GroupEventKind.failed:
@@ -175,6 +177,13 @@ class Groups extends ChangeNotifier {
             const [])
       GroupChange((change as Map).cast<String, Object?>()),
   ];
+
+  /// Reads the post named by an incoming notification event.
+  Future<GroupPost?> post(String group, String event) async {
+    if (event.isEmpty) return null;
+    final page = await around(group, event);
+    return page.posts.where((post) => post.id == event).firstOrNull;
+  }
 
   /// Runs an action and returns the event it made, if any.
   Future<String> run(

@@ -131,14 +131,28 @@ class _SettingsDialogState extends State<SettingsDialog> {
                   : (value) => _setNotifications(notifications, value),
             ),
             if (notifications.enabled) ...[
-              SwitchListTile(
-                key: const ValueKey('settings-notification-text'),
-                contentPadding: EdgeInsets.zero,
-                value: notifications.showMessageText,
-                title: Text(strings.notificationShowText),
-                onChanged: (value) async {
-                  await notifications.setShowMessageText(value);
-                  if (mounted) setState(() {});
+              Builder(
+                builder: (context) {
+                  final messenger = ScaffoldMessenger.of(context);
+                  return SwitchListTile(
+                    key: const ValueKey('settings-notification-text'),
+                    contentPadding: EdgeInsets.zero,
+                    value: notifications.showMessageText,
+                    title: Text(strings.notificationShowText),
+                    onChanged: (value) async {
+                      try {
+                        await notifications.setShowMessageText(value);
+                      } catch (_) {
+                        if (!messenger.mounted) return;
+                        messenger.showSnackBar(
+                          SnackBar(
+                            content: Text(strings.notificationSettingsError),
+                          ),
+                        );
+                      }
+                      if (mounted) setState(() {});
+                    },
+                  );
                 },
               ),
               SwitchListTile(

@@ -1,11 +1,14 @@
+import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as path;
 
 import '../profile/preview_profile.dart';
 
-class PeerNotifications {
+class PeerNotifications extends ChangeNotifier {
+  static const _maxConversationSettings = 1024;
   static const _platform = MethodChannel('2pchat/preview_notifications');
   static const _replyPlatform = MethodChannel('2pchat/notification_reply');
   static final _clock = Stopwatch()..start();
@@ -15,6 +18,8 @@ class PeerNotifications {
   bool _enabled = false;
   bool _showMessageText = false;
   bool _quickReply = false;
+  final _conversationText = <String, bool>{};
+  Future<void> _conversationWrites = Future.value();
   bool get enabled => _enabled;
   bool get showMessageText => _showMessageText;
   bool get quickReply => _quickReply;
@@ -43,6 +48,27 @@ class PeerNotifications {
       _quickReply = await File(
         path.join(directory.path, 'peer-notifications-quick-reply'),
       ).exists();
+      final conversationFile = File(
+        path.join(directory.path, 'peer-notifications-conversations.json'),
+      );
+      try {
+        if (await conversationFile.exists() &&
+            await conversationFile.length() <= 64 * 1024) {
+          final saved =
+              jsonDecode(await conversationFile.readAsString()) as Map;
+          _conversationText.clear();
+          for (final entry in saved.entries) {
+            if (_conversationText.length >= _maxConversationSettings) break;
+            final key = entry.key;
+            final value = entry.value;
+            if (key is String && key.length <= 160 && value is bool) {
+              _conversationText[key] = value;
+            }
+          }
+        }
+      } catch (_) {
+        _conversationText.clear();
+      }
     } catch (_) {
       _enabled = false;
       _showMessageText = false;
@@ -50,14 +76,112 @@ class PeerNotifications {
     }
   }
 
-  Future<void> setShowMessageText(bool value) async {
-    _showMessageText = value;
-    await _setPreference('peer-notifications-show-text', value);
+  Future<void> setShowMessageText(bool value) {
+    final operation = _conversationWrites.catchError((Object _) {}).then((
+      _,
+    ) async {
+      final previous = _showMessageText;
+      final previousOverrides = Map<String, bool>.of(_conversationText);
+      _showMessageText = value;
+      _conversationText.removeWhere((_, shown) => shown == value);
+      notifyListeners();
+      try {
+        await _setPreference('peer-notifications-show-text', value);
+        await _writeConversationText();
+      } catch (_) {
+        _showMessageText = previous;
+        _conversationText
+          ..clear()
+          ..addAll(previousOverrides);
+        notifyListeners();
+        try {
+          await _writeConversationText();
+          await _setPreference('peer-notifications-show-text', previous);
+        } catch (_) {
+          // Keep the original save error; the in-memory state is restored.
+        }
+        rethrow;
+      }
+    });
+    _conversationWrites = operation;
+    return operation;
+  }
+
+  static String peerConversation(String peer) => 'peer:$peer';
+  static String groupConversation(String group) => 'group:$group';
+
+  bool showMessageTextFor(String conversation) =>
+      _conversationText[conversation] ?? _showMessageText;
+
+  /// Stores only a difference from the application-wide setting.
+  Future<void> setShowMessageTextFor(String conversation, bool value) {
+    if (conversation.isEmpty || conversation.length > 160) {
+      throw ArgumentError.value(conversation, 'conversation');
+    }
+    final operation = _conversationWrites.catchError((Object _) {}).then((
+      _,
+    ) async {
+      final previous = _conversationText[conversation];
+      if (previous == null &&
+          value != _showMessageText &&
+          _conversationText.length >= _maxConversationSettings) {
+        throw StateError('too many conversation notification settings');
+      }
+      if (value == _showMessageText) {
+        _conversationText.remove(conversation);
+      } else {
+        _conversationText[conversation] = value;
+      }
+      notifyListeners();
+      try {
+        await _writeConversationText();
+      } catch (_) {
+        if (previous == null) {
+          _conversationText.remove(conversation);
+        } else {
+          _conversationText[conversation] = previous;
+        }
+        notifyListeners();
+        rethrow;
+      }
+    });
+    _conversationWrites = operation;
+    return operation;
+  }
+
+  Future<void> _writeConversationText() async {
+    final snapshot = Map<String, bool>.of(_conversationText);
+    final encoded = jsonEncode(snapshot);
+    if (utf8.encode(encoded).length > 64 * 1024) {
+      throw StateError('conversation notification settings are too large');
+    }
+    final file = File(
+      path.join(
+        (await _profile.directory()).path,
+        'peer-notifications-conversations.json',
+      ),
+    );
+    final temporary = File('${file.path}.tmp');
+    await temporary.writeAsString(encoded, flush: true);
+    try {
+      await temporary.rename(file.path);
+    } catch (_) {
+      if (await temporary.exists()) await temporary.delete();
+      rethrow;
+    }
   }
 
   Future<void> setQuickReply(bool value) async {
+    final previous = _quickReply;
     _quickReply = value;
-    await _setPreference('peer-notifications-quick-reply', value);
+    notifyListeners();
+    try {
+      await _setPreference('peer-notifications-quick-reply', value);
+    } catch (_) {
+      _quickReply = previous;
+      notifyListeners();
+      rethrow;
+    }
   }
 
   Future<void> _setPreference(String name, bool value) async {
@@ -77,9 +201,11 @@ class PeerNotifications {
     } else {
       if (await marker.exists()) await marker.delete();
       _enabled = false;
+      notifyListeners();
       await _platform.invokeMethod<void>('disable');
     }
     _enabled = value;
+    notifyListeners();
     return true;
   }
 
@@ -88,18 +214,24 @@ class PeerNotifications {
     required String peer,
     required String title,
     required String message,
+    String conversation = '',
+    bool? showText,
   }) async {
     if (!_enabled || _clock.elapsed < _nextNotice) return;
     _nextNotice = _clock.elapsed + const Duration(seconds: 3);
+    final shouldShowText =
+        (showText ??
+            showMessageTextFor(
+              conversation.isNotEmpty ? conversation : peerConversation(peer),
+            )) &&
+        message.isNotEmpty;
     try {
       await _platform.invokeMethod<void>('show', {
         'generic': genericMessage,
         'peer': peer,
         'title': title,
-        'message': _showMessageText && message.isNotEmpty
-            ? message
-            : genericMessage,
-        'showText': _showMessageText && message.isNotEmpty,
+        'message': shouldShowText ? message : genericMessage,
+        'showText': shouldShowText,
         'quickReply': _quickReply && message.isNotEmpty,
       });
     } catch (_) {
@@ -113,6 +245,7 @@ class PeerNotifications {
       _replyHandlerInstalled = false;
     }
     replyHandler = null;
+    super.dispose();
   }
 
   Future<File> _marker() async => File(
