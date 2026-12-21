@@ -77,9 +77,15 @@ func (e *Engine) PortMapping() (state, endpoint string) {
 	return e.mapping.state, e.mapping.endpoint
 }
 
-// remapLocked has the router asked again soon, after the network or the
-// Direct port has changed.
+// remapLocked has the router and the internet address asked again soon, after
+// the network or the Direct port has changed.
 func (e *Engine) remapLocked() {
+	if e.lookup != nil {
+		select {
+		case e.lookup.wake <- struct{}{}:
+		default:
+		}
+	}
 	if e.mapping == nil {
 		return
 	}

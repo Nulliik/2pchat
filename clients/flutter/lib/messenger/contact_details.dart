@@ -6,6 +6,7 @@ import '../l10n/app_localizations.dart';
 import '../peer/peer_message_store.dart';
 import '../peer/peer_notifications.dart';
 import 'contact_menu.dart';
+import 'known_addresses.dart';
 import 'messenger_hub.dart';
 import 'presence_text.dart';
 import 'profile_dialog.dart';
@@ -216,6 +217,12 @@ class _ContactDetails extends StatelessWidget {
                                       ),
                                     ),
                                   ],
+                                ),
+                                ListenableBuilder(
+                                  listenable: hub,
+                                  builder: (context, _) => KnownAddresses(
+                                    endpoints: hub.knownAddresses(peer),
+                                  ),
                                 ),
                               ],
                             ),

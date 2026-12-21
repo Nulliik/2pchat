@@ -991,7 +991,16 @@ class EngineService extends ChangeNotifier {
     );
   }
 
-  /// Whether a Yggdrasil session may move to a direct one.
+  /// Asks public STUN servers for the internet address of this device from time
+  /// to time, or no longer does.
+  Future<void> setPublicLookup(bool on) =>
+      _call('setPublicLookup', {'enabled': on});
+
+  /// The internet address with the Direct port, or empty while unknown.
+  Future<String> publicEndpoint() async =>
+      (await _call('publicEndpoint'))['endpoint'] as String? ?? '';
+
+  /// Whether a Yggdrasil session may take direct addresses and move to them.
   Future<void> setUpgrades(bool allowed) =>
       _call('setUpgrades', {'enabled': allowed});
 

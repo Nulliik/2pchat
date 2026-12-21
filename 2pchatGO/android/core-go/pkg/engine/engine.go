@@ -109,6 +109,7 @@ type Engine struct {
 	// upgrades: see SetUpgrades.
 	upgrades bool
 	mapping  *portMapping
+	lookup   *publicLookup // see SetPublicLookup
 
 	prekeyGeneration int
 	handshakes       map[[crypto.KeySize]byte]bool // ephemeral keys seen with the prekey

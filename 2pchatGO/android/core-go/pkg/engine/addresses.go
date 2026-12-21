@@ -14,11 +14,13 @@ import (
 // after a restart or a network change. The frame is the endpoint_update that
 // the Kotlin and Python clients already send.
 //
-// A session on an overlay route carries and accepts addresses of that route and,
-// over Yggdrasil, the onion address: it shows nothing more, and without it a contact
-// known by Yggdrasil only is lost when one of the two allows only Tor. The other
-// way round a contact reached through Tor could advertise its IP address and make
-// this engine connect to it outside Tor.
+// A session over Tor carries and accepts onion addresses only: a contact reached
+// there could otherwise advertise its IP address and make this engine connect to it
+// outside Tor. One over Yggdrasil carries the onion address too, without which a
+// contact is lost when one of the two allows only Tor. Between saved contacts it
+// also carries direct addresses, so that the session can move to a direct path; a
+// device that hides its own has none in SetLocalEndpoints, and does not take those
+// of others either, see SetUpgrades.
 const (
 	typeEndpointUpdate = "endpoint_update"
 	maxAdvertised      = 12
@@ -68,7 +70,15 @@ func advertisedAddress(endpoint string) (Route, string, bool) {
 
 // carries reports whether a session on route may carry addresses of other.
 func carries(route, other Route) bool {
-	return route == Direct || route == other || route == Mesh && other == Onion
+	return route == Direct || route == other || route == Mesh
+}
+
+// addressUpdate is an endpoint_update of session.
+type addressUpdate struct {
+	peer    *peer
+	session *session.Session
+	route   Route
+	message map[string]any
 }
 
 // SetLocalEndpoints replaces the addresses of this device and tells every
@@ -104,7 +114,8 @@ func (e *Engine) announceLocked(p *peer, s *session.Session, route Route) {
 	routes := make([]any, 0, len(e.local))
 	for _, address := range e.local {
 		// Nor does a contact learn addresses of a route that the user leaves out for it.
-		if other, ok := routeOf(address); ok && carries(route, other) && e.permittedLocked(p.fingerprint, other) {
+		if other, ok := routeOf(address); ok && carries(route, other) && e.permittedLocked(p.fingerprint, other) &&
+			(route != Mesh || other != Direct || p.contact) {
 			routes = append(routes, address)
 		}
 	}
@@ -126,9 +137,15 @@ func (e *Engine) applyUpdate(p *peer, s *session.Session, route Route, message m
 	raw, _ := message["routes"].([]any)
 	var addresses []string
 	replaced := map[Route]bool{}
+	e.mu.Lock()
+	direct := route != Mesh || e.upgrades
+	if !direct && p.session == s {
+		p.untaken = &addressUpdate{p, s, route, message}
+	}
+	e.mu.Unlock()
 	for _, item := range raw[:min(len(raw), maxAdvertised)] {
 		other, address, ok := advertisedAddress(addressText(item))
-		if !ok || !carries(route, other) || slices.Contains(addresses, address) {
+		if !ok || !carries(route, other) || other == Direct && !direct || slices.Contains(addresses, address) {
 			continue
 		}
 		addresses = append(addresses, address)
@@ -155,16 +172,29 @@ func (e *Engine) applyUpdate(p *peer, s *session.Session, route Route, message m
 		other, ok := routeOf(address)
 		return ok && replaced[other] && !slices.Contains(addresses, address)
 	}
+	isDirect := func(address string) bool { other, ok := routeOf(address); return ok && other == Direct }
 	// A list of direct addresses is all of them: local ones that are not in it
-	// belong to a network the peer left.
-	if slices.ContainsFunc(addresses, func(address string) bool { other, ok := routeOf(address); return ok && other == Direct }) {
+	// belong to a network the peer left, and a public one ends those that the
+	// provider gave before.
+	if slices.ContainsFunc(addresses, isDirect) {
 		outdated := stale
+		public := map[netip.Addr]bool{}
+		for _, address := range addresses {
+			if ip, ok := publicHost(address); ok {
+				public[ip] = true
+			}
+		}
 		stale = func(address string) bool {
-			return outdated(address) || localAddress(address) && !slices.Contains(addresses, address)
+			if outdated(address) || localAddress(address) && !slices.Contains(addresses, address) {
+				return true
+			}
+			// Another port of the same host may be one the user forwards.
+			ip, ok := publicHost(address)
+			return ok && len(public) > 0 && !public[ip]
 		}
 	}
 	// The address that last completed a handshake stays first.
-	if len(p.endpoints) > 0 && (!stale(p.endpoints[0]) || localAddress(p.endpoints[0])) {
+	if len(p.endpoints) > 0 && (!stale(p.endpoints[0]) || isDirect(p.endpoints[0])) {
 		keep(p.endpoints[0])
 	}
 	for _, address := range addresses {
@@ -177,7 +207,11 @@ func (e *Engine) applyUpdate(p *peer, s *session.Session, route Route, message m
 	}
 	merged = merged[:min(len(merged), maxEndpoints)]
 	changed := !slices.Equal(merged, p.endpoints)
+	learned := slices.ContainsFunc(merged, func(address string) bool { return !slices.Contains(p.endpoints, address) })
 	p.endpoints = merged
+	if learned {
+		e.upgradeSoonLocked(p)
+	}
 	// A peer that searched for this device told its addresses while it was a
 	// request here, which takes none; this device's first update after
 	// accepting it is answered once, so each side can dial the other later.
@@ -199,6 +233,16 @@ func localAddress(address string) bool {
 	}
 	ip := parsed.Addr().Unmap()
 	return ip.IsPrivate() && ip.As16()[0]&0xfe != 2 || ip.IsLoopback()
+}
+
+// publicHost returns the public IPv4 host of a Direct address.
+func publicHost(address string) (netip.Addr, bool) {
+	parsed, err := netip.ParseAddrPort(address)
+	if err != nil {
+		return netip.Addr{}, false
+	}
+	ip := parsed.Addr().Unmap()
+	return ip, publicAddress(ip)
 }
 
 // addressText reads one element of routes: "host:port", or the older

@@ -30,6 +30,12 @@ const (
 
 	upgradeFirst = time.Minute
 	upgradeEvery = 5 * time.Minute
+	// upgradeStagger is how much later the side with the larger fingerprint tries:
+	// the attempt of the other has ended by then.
+	upgradeStagger = 30 * time.Second
+	// upgradeSettle is added to ReplaceAfter: the peer takes a second session only
+	// when the first is older than that, by its own clock.
+	upgradeSettle = 5 * time.Second
 )
 
 // headStart is how long a route leaves the way to better ones, as in the Kotlin
@@ -126,13 +132,34 @@ func (e *Engine) betterRouteLocked(p *peer) Route {
 	return ""
 }
 
+// upgradeTurn is how long this side leaves an upgrade to the other.
+func (e *Engine) upgradeTurn(p *peer) time.Duration {
+	if e.Fingerprint > p.fingerprint {
+		return upgradeStagger
+	}
+	return 0
+}
+
+// upgradeSoonLocked has a new address of p tried as soon as the peer would take
+// the session. Callers hold e.mu.
+func (e *Engine) upgradeSoonLocked(p *peer) {
+	at := p.since.Add(e.cfg.ReplaceAfter + upgradeSettle)
+	if now := time.Now(); at.Before(now) {
+		at = now
+	}
+	if at = at.Add(e.upgradeTurn(p)); at.Before(p.upgradeAt) {
+		p.upgradeAt = at
+	}
+}
+
 // startRoundsLocked starts the rounds of p that are due. Callers hold e.mu.
 func (e *Engine) startRoundsLocked(p *peer, now time.Time, busy bool) {
 	mode, better := dialContact, Route("")
 	if p.online() {
 		better = e.betterRouteLocked(p)
-		// Only this core gives way to a second session, and only one side tries.
-		if busy || better == "" || !p.engine || e.Fingerprint > p.fingerprint || now.Before(p.upgradeAt) {
+		// Only this core gives way to a second session. Both sides try, as often only
+		// one of them can be reached, but not at the same time.
+		if busy || better == "" || !p.engine || now.Before(p.upgradeAt) {
 			return
 		}
 		mode = dialUpgrade
@@ -523,10 +550,20 @@ func (e *Engine) takeHandshake(ephemeral []byte, generation int) error {
 	return nil
 }
 
-// SetUpgrades allows a Yggdrasil session to move to a direct one when an
-// address of the peer is known and answers.
+// SetUpgrades allows a Yggdrasil session to take direct addresses of the peer
+// and to move to a direct one when an address answers.
 func (e *Engine) SetUpgrades(allowed bool) {
 	e.mu.Lock()
-	defer e.mu.Unlock()
 	e.upgrades = allowed
+	var untaken []*addressUpdate
+	for _, p := range e.peers {
+		if u := p.untaken; allowed && u != nil {
+			p.untaken = nil
+			untaken = append(untaken, u)
+		}
+	}
+	e.mu.Unlock()
+	for _, u := range untaken {
+		e.applyUpdate(u.peer, u.session, u.route, u.message)
+	}
 }

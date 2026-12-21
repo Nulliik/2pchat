@@ -244,8 +244,15 @@ func both(t *testing.T, m *kotlinMember, e *node, id string) {
 	// What Kotlin wrote while it was away comes with the next request.
 	e.mu.Lock()
 	p := e.peers[m.fingerprint]
+	ended := p.session
 	e.endLocked(p)
 	e.mu.Unlock()
+	// It ends a little later; until then it would pass for the new one.
+	eventually(t, "disconnected", func() bool {
+		e.mu.Lock()
+		defer e.mu.Unlock()
+		return p.session != ended
+	})
 	m.act("")(m.s.Text(m.k, "meanwhile", "", nowMillis()))
 	gone := m.act("")(m.s.Erase(m.k, reply.ID, nowMillis()))
 	if gone.Target != reply.ID {

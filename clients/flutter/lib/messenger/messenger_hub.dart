@@ -526,7 +526,7 @@ class MessengerHub extends ChangeNotifier {
       for (final overlay in _routes.values)
         if (overlay.status.ready) ?overlay.status.endpoint,
       if (port != null && !hidden) ...[
-        if (_mapping.endpoint.isNotEmpty) _mapping.endpoint,
+        if (publicDirectAddress.isNotEmpty) publicDirectAddress,
         for (final address in _addresses ?? const <String>{})
           joinAddress(address, port),
       ],
@@ -666,10 +666,16 @@ class MessengerHub extends ChangeNotifier {
   PortMapping _mapping = (state: PortMappingState.off, endpoint: '');
   bool? _mapped;
   bool? _upgrades;
+  bool? _lookup;
+  String _looked = '';
 
   /// What became of asking the router to forward the port.
   PortMappingState get portMapping => _mapping.state;
-  String get publicDirectAddress => _mapping.endpoint;
+
+  /// The internet address: what the router forwards, or else what others see
+  /// with the same port, which the user may have forwarded.
+  String get publicDirectAddress =>
+      _mapping.endpoint.isNotEmpty ? _mapping.endpoint : _looked;
 
   Future<void> setPortMapping(bool used) async {
     await network.setPortMapping(used);
@@ -685,13 +691,55 @@ class MessengerHub extends ChangeNotifier {
         _mapped = mapped;
         await engine.setPortMapping(mapped);
       }
+      // The address is asked only where it is not known otherwise and may be
+      // of use: a mobile network alone lets nobody in.
+      final own = [
+        for (final address in _addresses ?? const <String>{})
+          ?InternetAddress.tryParse(address),
+      ].where((address) => address.type == InternetAddressType.IPv4);
+      final lookup =
+          !hidden &&
+          network.proxy.isEmpty &&
+          _mapping.endpoint.isEmpty &&
+          own.isNotEmpty &&
+          !own.any(isInternetAddress);
+      if (lookup != _lookup) {
+        _lookup = lookup;
+        if (!lookup) _looked = '';
+        await engine.setPublicLookup(lookup);
+      }
       if (_upgrades == hidden || _upgrades == null) {
         _upgrades = !hidden;
         await engine.setUpgrades(!hidden);
       }
     } on EngineFailure {
-      _mapped = _upgrades = null;
+      _mapped = _upgrades = _lookup = null;
     }
+  }
+
+  Future<void> _watchLookup() async {
+    if (_lookup != true) return;
+    final String found;
+    try {
+      found = await engine.publicEndpoint();
+    } on EngineFailure {
+      return;
+    }
+    // It may have been turned off meanwhile.
+    if (_lookup != true || found == _looked) return;
+    _looked = found;
+    notifyListeners();
+  }
+
+  /// The addresses where [peer] was reached or said to be, best first.
+  List<String> knownAddresses(String peer) {
+    final known = engine.peer(peer)?.endpoints ?? const <String>[];
+    if (known.isNotEmpty) return known;
+    return _records
+            .where((record) => record.fingerprint == peer)
+            .firstOrNull
+            ?.endpoints ??
+        const [];
   }
 
   Future<void> _watchMapping() async {
@@ -1721,6 +1769,7 @@ class MessengerHub extends ChangeNotifier {
     _addresses = addresses;
     if (changed && !_closed) await nudge();
     await _watchMapping();
+    await _watchLookup();
     await _publishAddresses();
   }
 
