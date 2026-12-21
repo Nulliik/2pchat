@@ -25,6 +25,7 @@ func (e *Engine) SetRoutes(routes []Route) error {
 	e.mu.Unlock()
 	if !allowed[Direct] {
 		e.SetPortMapping(false)
+		e.SetPublicLookup(false)
 	}
 	for _, route := range []Route{Direct, Mesh, Onion} {
 		if !allowed[route] {

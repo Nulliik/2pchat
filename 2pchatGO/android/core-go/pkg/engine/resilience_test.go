@@ -470,7 +470,7 @@ func TestSessionMovesFromYggdrasilToDirect(t *testing.T) {
 		}
 		return ""
 	}
-	// Only the smaller fingerprint tries.
+	// The smaller fingerprint tries first.
 	first, other := a, b
 	if a.Fingerprint > b.Fingerprint {
 		first, other = b, a
@@ -495,7 +495,7 @@ func TestSessionMovesFromYggdrasilToDirect(t *testing.T) {
 func TestSessionMovesFromTorToYggdrasil(t *testing.T) {
 	a := startNode(t, newSeed(t), t.TempDir(), func(c *Config) { c.ReplaceAfter = 200 * time.Millisecond })
 	b := startNode(t, newSeed(t), t.TempDir(), func(c *Config) { c.ReplaceAfter = 200 * time.Millisecond })
-	// Only the smaller fingerprint tries.
+	// The smaller fingerprint tries first.
 	if a.Fingerprint > b.Fingerprint {
 		a, b = b, a
 	}

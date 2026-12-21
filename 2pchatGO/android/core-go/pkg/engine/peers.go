@@ -33,6 +33,8 @@ type peer struct {
 	explicit   int       // dials of the user
 	retry      time.Time // no round before it
 	upgradeAt  time.Time
+	// untaken are addresses of session that came while none of Direct were taken.
+	untaken *addressUpdate
 	handshakes chan struct{}
 
 	// personal: the session is not that of a member; see members.go.
@@ -171,6 +173,9 @@ func (e *Engine) SetContacts(contacts []Contact) error {
 		if !was[p] && p.online() {
 			if e.becomePersonalLocked(p) {
 				known = append(known, p.fingerprint)
+			} else if p.route == Mesh {
+				// Only a saved contact learns the direct addresses there.
+				e.announceLocked(p, p.session, p.route)
 			}
 			e.keepSigningLocked(p)
 			e.shareProfileLocked(p, p.session)
@@ -450,9 +455,10 @@ func (e *Engine) adopt(s *session.Session, route Route, initiator bool, endpoint
 	request := p.request
 	p.introduced, p.presented, p.claimed, p.proven = false, false, nil, false
 	p.answered = false
+	p.untaken = nil
 	p.kotlin, p.profileFrames, p.forwardFrames, p.wallpaperFrames, p.verifyFrames = false, 0, 0, 0, 0
 	p.stated = Profile{}
-	p.upgradeAt = time.Now().Add(upgradeFirst)
+	p.upgradeAt = time.Now().Add(upgradeFirst + e.upgradeTurn(p))
 	p.retryAt(time.Time{})
 	p.stopDials()
 	learned := initiator && endpoint != "" && (len(p.endpoints) == 0 || p.endpoints[0] != endpoint)

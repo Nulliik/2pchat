@@ -3,8 +3,7 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../engine/engine_service.dart'
-    show EngineFailure, PeerPresence, PortMappingState;
+import '../engine/engine_service.dart' show EngineFailure, PeerPresence;
 import '../l10n/app_localizations.dart';
 import '../keyboard_privacy.dart';
 import '../network/local_addresses.dart';
@@ -100,11 +99,8 @@ class _PairPageState extends State<PairPage> {
       if (mounted) setState(() => _addresses = const []);
       return;
     }
-    final mapping = widget.hub.portMapping;
-    if (mapping == PortMappingState.open) {
-      final endpoint = widget.hub.publicDirectAddress;
-      if (endpoint.isNotEmpty) list.add(endpoint);
-    }
+    final endpoint = widget.hub.publicDirectAddress;
+    if (endpoint.isNotEmpty) list.add(endpoint);
     try {
       for (final address in await localAddresses()) {
         list.add(joinAddress(address, port));
@@ -595,11 +591,9 @@ class _PairPageState extends State<PairPage> {
                                           _CopyLine(
                                             label:
                                                 address ==
-                                                        widget
-                                                            .hub
-                                                            .publicDirectAddress &&
-                                                    widget.hub.portMapping ==
-                                                        PortMappingState.open
+                                                    widget
+                                                        .hub
+                                                        .publicDirectAddress
                                                 ? strings.peerPublicAddress
                                                 : strings
                                                       .peerLocalNetworkAddress,

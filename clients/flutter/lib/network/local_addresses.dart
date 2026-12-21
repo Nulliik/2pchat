@@ -38,6 +38,16 @@ Future<List<String>> localAddresses() async {
   return {...v4.take(6), ...v6.take(2)}.toList();
 }
 
+/// Whether [address], an IPv4 one, is reachable from the internet as it is.
+bool isInternetAddress(InternetAddress address) {
+  final raw = address.rawAddress;
+  return !(raw[0] == 10 ||
+      raw[0] == 172 && raw[1] & 0xf0 == 16 ||
+      raw[0] == 192 && raw[1] == 168 ||
+      // Shared by the customers of a provider.
+      raw[0] == 100 && raw[1] & 0xc0 == 64);
+}
+
 /// `192.0.2.1:5`, `[2001:db8::1]:5`.
 String joinAddress(String address, int port) =>
     address.contains(':') ? '[$address]:$port' : '$address:$port';

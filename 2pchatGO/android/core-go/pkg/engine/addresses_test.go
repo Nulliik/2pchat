@@ -129,6 +129,7 @@ func TestSessionExchangesAddressesOfBothSides(t *testing.T) {
 	}
 }
 
+// Before the contact is saved a session over Yggdrasil tells no direct address.
 func TestOverlaySessionKeepsOtherNetworksPrivate(t *testing.T) {
 	a := startNode(t, newSeed(t), t.TempDir())
 	b := startNode(t, newSeed(t), t.TempDir())
@@ -155,7 +156,7 @@ func TestOverlaySessionKeepsOtherNetworksPrivate(t *testing.T) {
 		t.Fatalf("overlay session carried %v", got.Endpoints)
 	}
 
-	// A modified peer that sends other networks anyway is not believed.
+	// Nor does a device that hides its own address take those of others.
 	b.mu.Lock()
 	p := b.peers[a.Fingerprint]
 	s := p.session
@@ -172,7 +173,7 @@ func TestOverlaySessionKeepsOtherNetworksPrivate(t *testing.T) {
 	for _, c := range []struct {
 		route, other Route
 		want         bool
-	}{{Onion, Direct, false}, {Onion, Mesh, false}, {Onion, Onion, true}, {Mesh, Direct, false}, {Mesh, Mesh, true}, {Mesh, Onion, true}, {Direct, Onion, true}} {
+	}{{Onion, Direct, false}, {Onion, Mesh, false}, {Onion, Onion, true}, {Mesh, Direct, true}, {Mesh, Mesh, true}, {Mesh, Onion, true}, {Direct, Onion, true}} {
 		if carries(c.route, c.other) != c.want {
 			t.Error(c)
 		}
@@ -422,4 +423,105 @@ func holdingRelay(t *testing.T, target func() string) string {
 		}
 	}()
 	return l.Addr().String()
+}
+
+// savedMeshPair returns two saved contacts with a session over Yggdrasil, the smaller
+// fingerprint first.
+func savedMeshPair(t *testing.T, before func(a, b *node)) (*node, *node) {
+	t.Helper()
+	quick := func(c *Config) { c.ReplaceAfter = 200 * time.Millisecond }
+	a := startNode(t, newSeed(t), t.TempDir(), quick)
+	b := startNode(t, newSeed(t), t.TempDir(), quick)
+	if a.Fingerprint > b.Fingerprint {
+		a, b = b, a
+	}
+	port, err := b.StartRoute(Mesh, "127.0.0.1:9")
+	if err != nil {
+		t.Fatal(err)
+	}
+	proxy := socksTo(t, func() string { return net.JoinHostPort("127.0.0.1", strconv.Itoa(port)) })
+	if _, err := a.StartRoute(Mesh, proxy); err != nil {
+		t.Fatal(err)
+	}
+	before(a, b)
+	_ = b.SetContacts([]Contact{{Fingerprint: a.Fingerprint, Route: Mesh}})
+	_ = a.SetContacts([]Contact{{Fingerprint: b.Fingerprint, Route: Mesh, Endpoints: []string{testMesh}}})
+	waitBothOnline(t, a, b)
+	return a, b
+}
+
+func TestContactsExchangeEveryAddressOverYggdrasil(t *testing.T) {
+	const public = "198.51.101.7:41000"
+	onion := testOnion(t, "41002")
+	a, b := savedMeshPair(t, func(a, b *node) {
+		if err := a.SetLocalEndpoints([]string{public, testLAN, testMesh, onion}); err != nil {
+			t.Fatal(err)
+		}
+	})
+	has := func(want ...string) func() bool {
+		return func() bool {
+			known := b.known(a.Fingerprint)
+			return !slices.ContainsFunc(want, func(w string) bool { return !slices.Contains(known, w) })
+		}
+	}
+	until(t, 5*time.Second, "overlay addresses", has(testMesh, onion))
+	if known := b.known(a.Fingerprint); slices.Contains(known, public) || slices.Contains(known, testLAN) {
+		t.Fatalf("a hidden device took %v", known)
+	}
+	// What came before the permission is not lost.
+	b.SetUpgrades(true)
+	until(t, 5*time.Second, "direct addresses", has(public, testLAN, testMesh, onion))
+	// The provider gave another address, and the device changed network.
+	if err := a.SetLocalEndpoints([]string{"198.51.101.8:41000", otherLAN, testMesh, onion}); err != nil {
+		t.Fatal(err)
+	}
+	until(t, 5*time.Second, "new addresses", has("198.51.101.8:41000", otherLAN))
+	if known := b.known(a.Fingerprint); slices.Contains(known, public) || slices.Contains(known, testLAN) {
+		t.Fatalf("old addresses stay: %v", known)
+	}
+}
+
+// A contact paired over Yggdrasil and saved during the session is told then.
+func TestSavingAContactTellsDirectAddresses(t *testing.T) {
+	a, b := savedMeshPair(t, func(a, b *node) { b.SetUpgrades(true) })
+	a.mu.Lock()
+	a.peers[b.Fingerprint].contact = false
+	a.peers[b.Fingerprint].personal = true
+	a.mu.Unlock()
+	if err := a.SetLocalEndpoints([]string{testLAN, testMesh}); err != nil {
+		t.Fatal(err)
+	}
+	until(t, 5*time.Second, "mesh", func() bool { return slices.Contains(b.known(a.Fingerprint), testMesh) })
+	if slices.Contains(b.known(a.Fingerprint), testLAN) {
+		t.Fatal("told before it was saved")
+	}
+	if err := a.SetContacts([]Contact{{Fingerprint: b.Fingerprint, Route: Mesh}}); err != nil {
+		t.Fatal(err)
+	}
+	until(t, 5*time.Second, "told", func() bool { return slices.Contains(b.known(a.Fingerprint), testLAN) })
+}
+
+// Often only one side can be reached: the other one has to dial, whichever
+// fingerprint is smaller.
+func TestEitherSideMovesToDirect(t *testing.T) {
+	a, b := savedMeshPair(t, func(a, b *node) { a.SetUpgrades(true); b.SetUpgrades(true) })
+	until(t, 5*time.Second, "hello", func() bool { engine, _, _, _ := b.flags(a.Fingerprint); return engine })
+	time.Sleep(300 * time.Millisecond) // older than ReplaceAfter
+	b.mu.Lock()
+	p := b.peers[a.Fingerprint]
+	if wait := time.Until(p.upgradeAt); wait < upgradeFirst {
+		t.Errorf("the larger fingerprint waits %v only", wait)
+	}
+	p.rememberEndpoint(a.endpoint(), false)
+	b.upgradeSoonLocked(p)
+	if wait := time.Until(p.upgradeAt); wait > upgradeStagger+upgradeSettle+time.Second || wait < upgradeStagger-time.Second {
+		t.Errorf("a new address is tried in %v", wait)
+	}
+	p.upgradeAt = time.Time{}
+	b.mu.Unlock()
+	until(t, 5*time.Second, "direct", func() bool { return a.routeTo(b.Fingerprint) == Direct && b.routeTo(a.Fingerprint) == Direct })
+	time.Sleep(300 * time.Millisecond)
+	if err := a.SendMessage(b.Fingerprint, Message{ID: fileMsg, Text: "hi"}); err != nil {
+		t.Fatal(err)
+	}
 }

@@ -328,6 +328,10 @@ func engineDispatch(req engineRequest) engineResponse {
 	case "portMapping":
 		state, endpoint := e.PortMapping()
 		return engineResponse{State: state, Endpoint: endpoint}
+	case "publicEndpoint":
+		return engineResponse{Endpoint: e.PublicEndpoint()}
+	case "setPublicLookup":
+		e.SetPublicLookup(req.Enabled)
 	case "setPortMapping":
 		e.SetPortMapping(req.Enabled)
 	case "setUpgrades":

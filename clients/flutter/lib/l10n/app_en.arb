@@ -436,7 +436,17 @@
   "networkAddressAlways": "Share",
   "networkAddressAuto": "Auto",
   "networkAddressNever": "Hide",
-  "networkAddressAlwaysHint": "Contacts connected directly learn it and reconnect faster. Direct searches by trackers and the DHT work.",
+  "networkAddressAlwaysHint": "Contacts learn it, over Yggdrasil too, so that chats can move to a direct connection. Without a port opened on the router, public STUN servers (Cloudflare, Google) are asked for it. Direct searches by trackers and the DHT work.",
+  "knownAddresses": "Known addresses",
+  "knownAddressesAll": "Show all ({count})",
+  "@knownAddressesAll": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "knownAddressesLess": "Show less",
   "networkAddressAutoHint": "Hidden while Yggdrasil works, shared otherwise.",
   "networkAddressNeverHint": "Not told to contacts; direct searches are off. A direct connection still shows it to the other side, and contacts keep what they already know.",
   "networkAddressHidden": "Direct searches are off because the internet address is hidden. Use Yggdrasil or Tor, or share the address in the network settings.",
