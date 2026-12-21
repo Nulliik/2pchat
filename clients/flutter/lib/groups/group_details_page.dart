@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
 
@@ -149,23 +150,52 @@ class _GroupDetailsPageState extends State<GroupDetailsPage> {
 
   Future<void> _wallpaper() async {
     final details = _details!;
+    final shared = details.canInfo;
+    final wallpaperPeer = ChatWallpapers.groupKey(widget.group);
+    await widget.hub.wallpapers.loadOne(wallpaperPeer);
+    if (!mounted) return;
+    final local = widget.hub.wallpapers.of(wallpaperPeer);
+    final current = !shared && local.own
+        ? local
+        : ChatWallpaper(
+            meta: details.wallpaper,
+            dim: details.dim,
+            blur: details.blur,
+          );
     await Navigator.push<void>(
       context,
       MaterialPageRoute(
         builder: (_) => WallpaperPage(
           wallpapers: widget.hub.wallpapers,
-          peer: '',
-          initial: ChatWallpaper(
-            meta: details.wallpaper,
-            dim: details.dim,
-            blur: details.blur,
-          ),
-          picture: _groups.picture(
-            widget.group,
-            details.wallpaper,
-            wallpaper: true,
-          ),
+          peer: wallpaperPeer,
+          initial: current,
+          localOnly: !shared,
+          picture: !shared && local.own && local.meta.isNotEmpty
+              ? widget.hub.wallpapers.picture(wallpaperPeer)
+              : current.meta.isEmpty
+              ? Future.value()
+              : _groups.picture(widget.group, current.meta, wallpaper: true),
           apply: ({png, required dim, required blur}) async {
+            if (!shared) {
+              final localPng =
+                  png ??
+                  (current.meta.isEmpty
+                      ? Uint8List(0)
+                      : local.own
+                      ? await widget.hub.wallpapers.picture(wallpaperPeer)
+                      : await _groups.picture(
+                          widget.group,
+                          current.meta,
+                          wallpaper: true,
+                        ));
+              await widget.hub.wallpapers.setLocal(
+                wallpaperPeer,
+                png: localPng,
+                dim: dim,
+                blur: blur,
+              );
+              return;
+            }
             String? data;
             if (png != null) {
               data = png.isEmpty
@@ -190,6 +220,7 @@ class _GroupDetailsPageState extends State<GroupDetailsPage> {
               'dim': dim,
               'blur': blur,
             });
+            await widget.hub.wallpapers.forget(wallpaperPeer);
           },
         ),
       ),
@@ -247,8 +278,8 @@ class _GroupDetailsPageState extends State<GroupDetailsPage> {
         hub: widget.hub,
         group: widget.group,
         initial: _details!,
+        notifications: widget.notifications,
         onPicture: _picture,
-        onWallpaper: _wallpaper,
         onConnections: _connections,
         onAdminsOnly: (on) async {
           await _run('update', {'adminsOnly': on}, asks: true);
@@ -375,7 +406,6 @@ class _GroupDetailsPageState extends State<GroupDetailsPage> {
     }
     final active = details.row.state == GroupState.active;
     final running = details.row.open;
-    final conversation = PeerNotifications.groupConversation(widget.group);
     return Scaffold(
       appBar: AppBar(
         title: Text(strings.groupInfo),
@@ -486,6 +516,7 @@ class _GroupDetailsPageState extends State<GroupDetailsPage> {
                             onInvite: active && details.canInvite && !_busy
                                 ? _invite
                                 : null,
+                            onWallpaper: active && !_busy ? _wallpaper : null,
                           ),
                           if (details.about.isNotEmpty) ...[
                             const SizedBox(height: 8),
@@ -529,48 +560,6 @@ class _GroupDetailsPageState extends State<GroupDetailsPage> {
                                       ? null
                                       : (on) => _run('mute', {'on': on}),
                                 ),
-                                if (widget.notifications
-                                    case final notifications?)
-                                  ListenableBuilder(
-                                    listenable: notifications,
-                                    builder: (context, _) {
-                                      final messenger = ScaffoldMessenger.of(
-                                        context,
-                                      );
-                                      return SwitchListTile(
-                                        key: const ValueKey(
-                                          'group-notification-preview',
-                                        ),
-                                        value: notifications.showMessageTextFor(
-                                          conversation,
-                                        ),
-                                        title: Text(
-                                          strings.notificationShowText,
-                                        ),
-                                        subtitle: Text(
-                                          strings.notificationPrivacyHint,
-                                        ),
-                                        onChanged: (show) => unawaited(
-                                          notifications
-                                              .setShowMessageTextFor(
-                                                conversation,
-                                                show,
-                                              )
-                                              .catchError((Object _) {
-                                                if (!messenger.mounted) return;
-                                                messenger.showSnackBar(
-                                                  SnackBar(
-                                                    content: Text(
-                                                      strings
-                                                          .notificationSettingsError,
-                                                    ),
-                                                  ),
-                                                );
-                                              }),
-                                        ),
-                                      );
-                                    },
-                                  ),
                               ],
                             ),
                           ),
@@ -643,11 +632,13 @@ class _GroupProfileHeader extends StatelessWidget {
     required this.groups,
     required this.details,
     required this.onInvite,
+    required this.onWallpaper,
   });
 
   final Groups groups;
   final GroupDetails details;
   final VoidCallback? onInvite;
+  final VoidCallback? onWallpaper;
 
   @override
   Widget build(BuildContext context) {
@@ -667,6 +658,7 @@ class _GroupProfileHeader extends StatelessWidget {
           GroupAvatar(groups: groups, row: details.row, radius: 38),
           const SizedBox(height: 8),
           Text(
+            key: const ValueKey('group-profile-title'),
             details.row.title,
             textAlign: TextAlign.center,
             maxLines: 2,
@@ -690,13 +682,28 @@ class _GroupProfileHeader extends StatelessWidget {
               style: theme.textTheme.bodySmall,
             ),
           ],
-          if (onInvite != null) ...[
+          if (onInvite != null || onWallpaper != null) ...[
             const SizedBox(height: 8),
-            FilledButton.tonalIcon(
-              key: const ValueKey('group-add'),
-              onPressed: onInvite,
-              icon: const Icon(Icons.person_add_alt_rounded),
-              label: Text(strings.groupInvite),
+            Wrap(
+              alignment: WrapAlignment.center,
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                if (onInvite != null)
+                  FilledButton.tonalIcon(
+                    key: const ValueKey('group-add'),
+                    onPressed: onInvite,
+                    icon: const Icon(Icons.person_add_alt_rounded),
+                    label: Text(strings.groupInvite),
+                  ),
+                if (onWallpaper != null)
+                  OutlinedButton.icon(
+                    key: const ValueKey('group-wallpaper'),
+                    onPressed: onWallpaper,
+                    icon: const Icon(Icons.wallpaper_outlined),
+                    label: Text(strings.wallpaper),
+                  ),
+              ],
             ),
           ],
         ],
@@ -744,6 +751,7 @@ class _GroupPeopleList extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ListView.builder(
+    primary: true,
     padding: const EdgeInsets.symmetric(vertical: 8),
     itemCount: people.length,
     itemBuilder: (context, index) {
@@ -762,8 +770,8 @@ class _GroupSettingsPage extends StatefulWidget {
     required this.hub,
     required this.group,
     required this.initial,
+    required this.notifications,
     required this.onPicture,
-    required this.onWallpaper,
     required this.onConnections,
     required this.onAdminsOnly,
     required this.onTorOnly,
@@ -772,8 +780,8 @@ class _GroupSettingsPage extends StatefulWidget {
   final MessengerHub hub;
   final String group;
   final GroupDetails initial;
+  final PeerNotifications? notifications;
   final Future<void> Function() onPicture;
-  final Future<void> Function() onWallpaper;
   final Future<void> Function() onConnections;
   final Future<void> Function(bool) onAdminsOnly;
   final Future<void> Function() onTorOnly;
@@ -851,12 +859,6 @@ class _GroupSettingsPageState extends State<_GroupSettingsPage> {
                       title: Text(strings.profilePicture),
                       onTap: _busy ? null : () => _perform(widget.onPicture),
                     ),
-                    ListTile(
-                      key: const ValueKey('group-settings-wallpaper'),
-                      leading: const Icon(Icons.wallpaper_rounded),
-                      title: Text(strings.wallpaper),
-                      onTap: _busy ? null : () => _perform(widget.onWallpaper),
-                    ),
                   ],
                   if (active)
                     ListTile(
@@ -905,6 +907,37 @@ class _GroupSettingsPageState extends State<_GroupSettingsPage> {
                           : (on) => _perform(() => _groups.setReceipts(on)),
                     ),
                   ),
+                  if (widget.notifications case final notifications?)
+                    ListenableBuilder(
+                      listenable: notifications,
+                      builder: (context, _) => SwitchListTile(
+                        key: const ValueKey(
+                          'group-settings-notification-preview',
+                        ),
+                        value: notifications.showMessageTextFor(
+                          PeerNotifications.groupConversation(widget.group),
+                        ),
+                        title: Text(strings.notificationShowText),
+                        subtitle: Text(strings.notificationPrivacyHint),
+                        onChanged: (show) async {
+                          try {
+                            await notifications.setShowMessageTextFor(
+                              PeerNotifications.groupConversation(widget.group),
+                              show,
+                            );
+                          } catch (_) {
+                            if (!context.mounted) return;
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  strings.notificationSettingsError,
+                                ),
+                              ),
+                            );
+                          }
+                        },
+                      ),
+                    ),
                 ],
               ),
             ),

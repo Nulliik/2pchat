@@ -39,6 +39,7 @@ import '../stickers/sticker_packs.dart';
 import '../stickers/sticker_message.dart';
 import '../stickers/sticker_sheet.dart';
 import '../wallpaper/wallpaper_page.dart';
+import '../wallpaper/chat_wallpapers.dart';
 import 'group_details_page.dart';
 import 'group_mentions.dart';
 import 'group_models.dart';
@@ -116,6 +117,9 @@ class _GroupPageState extends State<GroupPage> {
   @override
   void initState() {
     super.initState();
+    unawaited(
+      widget.hub.wallpapers.loadOne(ChatWallpapers.groupKey(widget.group)),
+    );
     _changes = _groups.changed
         .where((group) => group == widget.group || group.isEmpty)
         .listen((_) => unawaited(_reload()));
@@ -1181,69 +1185,86 @@ class _GroupPageState extends State<GroupPage> {
                 ),
             ],
           ),
-          body: FutureBuilder(
-            future: details == null || details.wallpaper.isEmpty
-                ? null
-                : _groups.picture(
-                    widget.group,
-                    details.wallpaper,
-                    wallpaper: true,
-                  ),
-            builder: (context, wallpaper) => WallpaperBackground(
-              picture: details?.wallpaper.isEmpty ?? true
-                  ? null
-                  : wallpaper.data,
-              dim: details?.dim ?? 0,
-              blur: details?.blur ?? false,
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(
-                    maxWidth: conversationWidth,
-                  ),
-                  child: Column(
-                    children: [
-                      if (pinned.isNotEmpty)
-                        PinnedMessageBanner(
-                          key: const ValueKey('group-pinned'),
-                          preview: _pinnedText(strings, pinned),
-                          onTap: () => _jumpTo(pinned),
-                        ),
-                      if (details != null && details.waiting > 0)
-                        _Bar(strings.groupWaiting(details.waiting)),
-                      if (_failed)
-                        TextButton(
-                          onPressed: _reload,
-                          child: Text(strings.peerHistoryError),
-                        ),
-                      Expanded(
-                        child: ContactHistory(
-                          controller: _scroll,
-                          itemCount: _posts.length,
-                          itemBuilder: _item,
-                          hasMore: _more,
-                          onOlder: _loading ? null : _older,
-                          onLatest: _anchor != null || _away ? _latest : null,
-                          unread: row?.unread ?? 0,
-                        ),
+          body: ListenableBuilder(
+            listenable: widget.hub.wallpapers,
+            builder: (context, _) {
+              final localKey = ChatWallpapers.groupKey(widget.group);
+              final local = widget.hub.wallpapers.of(localKey);
+              final useLocal = local.own;
+              final current = useLocal
+                  ? local
+                  : ChatWallpaper(
+                      meta: details?.wallpaper ?? '',
+                      dim: details?.dim ?? 0,
+                      blur: details?.blur ?? false,
+                    );
+              return FutureBuilder(
+                future: current.meta.isEmpty
+                    ? null
+                    : useLocal
+                    ? widget.hub.wallpapers.picture(localKey)
+                    : _groups.picture(
+                        widget.group,
+                        current.meta,
+                        wallpaper: true,
                       ),
-                      if (details != null)
-                        Material(
-                          color: Theme.of(context).colorScheme.surface,
-                          child: SafeArea(
-                            top: false,
-                            child: Column(
-                              children: [
-                                const Divider(height: 1),
-                                _composer(strings, details),
-                              ],
+                builder: (context, wallpaper) => WallpaperBackground(
+                  picture: current.meta.isEmpty ? null : wallpaper.data,
+                  dim: current.dim,
+                  blur: current.blur,
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(
+                        maxWidth: conversationWidth,
+                      ),
+                      child: Column(
+                        children: [
+                          if (pinned.isNotEmpty)
+                            PinnedMessageBanner(
+                              key: const ValueKey('group-pinned'),
+                              preview: _pinnedText(strings, pinned),
+                              onTap: () => _jumpTo(pinned),
+                            ),
+                          if (details != null && details.waiting > 0)
+                            _Bar(strings.groupWaiting(details.waiting)),
+                          if (_failed)
+                            TextButton(
+                              onPressed: _reload,
+                              child: Text(strings.peerHistoryError),
+                            ),
+                          Expanded(
+                            child: ContactHistory(
+                              controller: _scroll,
+                              itemCount: _posts.length,
+                              itemBuilder: _item,
+                              hasMore: _more,
+                              onOlder: _loading ? null : _older,
+                              onLatest: _anchor != null || _away
+                                  ? _latest
+                                  : null,
+                              unread: row?.unread ?? 0,
                             ),
                           ),
-                        ),
-                    ],
+                          if (details != null)
+                            Material(
+                              color: Theme.of(context).colorScheme.surface,
+                              child: SafeArea(
+                                top: false,
+                                child: Column(
+                                  children: [
+                                    const Divider(height: 1),
+                                    _composer(strings, details),
+                                  ],
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
                   ),
                 ),
-              ),
-            ),
+              );
+            },
           ),
         );
       },

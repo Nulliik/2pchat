@@ -1,5 +1,4 @@
-import 'dart:typed_data';
-
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:twopchat_preview/groups/group_models.dart';
@@ -290,6 +289,132 @@ void main() {
 
     expect(selected, ['g1']);
     expect(find.byType(Scaffold), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('group shared tabs coordinate with the profile on desktop', (
+    tester,
+  ) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    await tester.binding.setSurfaceSize(const Size(400, 640));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final post = GroupPost({
+      'id': 'g1',
+      'from': 'member',
+      'name': 'Member',
+      'kind': 'message',
+      'time': 0,
+      'text': List.generate(
+        30,
+        (index) => 'https://example.com/scroll-$index',
+      ).join(' '),
+    });
+    await tester.pumpWidget(
+      _app(
+        DefaultTabController(
+          length: 1,
+          child: Scaffold(
+            body: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 760),
+                child: NestedScrollView(
+                  headerSliverBuilder: (context, _) => [
+                    SliverToBoxAdapter(
+                      child: SizedBox(
+                        key: const ValueKey('profile-header'),
+                        height: 360,
+                      ),
+                    ),
+                    const SliverToBoxAdapter(
+                      child: TabBar(tabs: [Tab(text: 'Links')]),
+                    ),
+                  ],
+                  body: TabBarView(
+                    children: [
+                      GroupSharedList(
+                        key: const ValueKey('group-shared-links'),
+                        groups: _Groups([post]),
+                        group: 'group',
+                        kind: SharedKind.links,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final header = find.byKey(const ValueKey('profile-header'));
+    final start = tester.getTopLeft(header).dy;
+    final inner = find.descendant(
+      of: find.byKey(const ValueKey('group-shared-links')),
+      matching: find.byType(Scrollable),
+    );
+    await tester.drag(inner.first, const Offset(0, -300));
+    await tester.pumpAndSettle();
+
+    expect(tester.getTopLeft(header).dy, lessThan(start));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('an empty group shared tab coordinates with the profile', (
+    tester,
+  ) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    await tester.binding.setSurfaceSize(const Size(400, 640));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      _app(
+        DefaultTabController(
+          length: 1,
+          child: Scaffold(
+            body: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 760),
+                child: NestedScrollView(
+                  headerSliverBuilder: (context, _) => [
+                    SliverToBoxAdapter(
+                      child: SizedBox(
+                        key: const ValueKey('profile-header'),
+                        height: 360,
+                      ),
+                    ),
+                    const SliverToBoxAdapter(
+                      child: TabBar(tabs: [Tab(text: 'Links')]),
+                    ),
+                  ],
+                  body: TabBarView(
+                    children: [
+                      GroupSharedList(
+                        key: const ValueKey('group-shared-links'),
+                        groups: _Groups(const []),
+                        group: 'group',
+                        kind: SharedKind.links,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final header = find.byKey(const ValueKey('profile-header'));
+    final start = tester.getTopLeft(header).dy;
+    final emptyNote = find.byKey(const ValueKey('shared-empty'));
+    await tester.drag(emptyNote, const Offset(0, -300));
+    await tester.pumpAndSettle();
+
+    expect(tester.getTopLeft(header).dy, lessThan(start));
     expect(tester.takeException(), isNull);
   });
 }

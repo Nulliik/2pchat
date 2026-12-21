@@ -105,6 +105,7 @@ class WallpaperPage extends StatefulWidget {
     this.initial,
     this.picture,
     this.apply,
+    this.localOnly = false,
   });
 
   final ChatWallpapers wallpapers;
@@ -119,6 +120,7 @@ class WallpaperPage extends StatefulWidget {
     required bool blur,
   })?
   apply;
+  final bool localOnly;
 
   @override
   State<WallpaperPage> createState() => _WallpaperPageState();
@@ -592,6 +594,8 @@ class _WallpaperPageState extends State<WallpaperPage> {
                     child: Text(
                       widget.apply == null
                           ? strings.wallpaperForBoth
+                          : widget.localOnly
+                          ? strings.wallpaperForMe
                           : strings.profileSave,
                     ),
                   ),

@@ -293,13 +293,12 @@ class _GroupSharedListState extends State<GroupSharedList>
   Widget build(BuildContext context) {
     super.build(context);
     final strings = AppLocalizations.of(context);
-    if (_items.isEmpty && !_more) {
-      return SharedEmptyNote(kind: widget.kind);
-    }
+    if (_items.isEmpty && !_more) return SharedEmptyNote(kind: widget.kind);
     if (widget.kind == SharedKind.media) {
       return NotificationListener<ScrollNotification>(
         onNotification: _onScroll,
         child: GridView.builder(
+          primary: true,
           padding: const EdgeInsets.all(2),
           gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: 4,
@@ -336,6 +335,7 @@ class _GroupSharedListState extends State<GroupSharedList>
     return NotificationListener<ScrollNotification>(
       onNotification: _onScroll,
       child: ListView.builder(
+        primary: true,
         padding: const EdgeInsets.symmetric(vertical: 8),
         itemCount: _items.length + (_more ? 1 : 0),
         itemBuilder: (context, at) {

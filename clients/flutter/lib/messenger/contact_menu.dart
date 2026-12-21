@@ -437,12 +437,14 @@ class _Fingerprint extends StatelessWidget {
             SelectableText(hub.fingerprint),
             const SizedBox(height: 12),
             Center(
-              child: QrImageView(
-                data: hub.fingerprint,
-                size: 200,
-                padding: const EdgeInsets.all(12),
-                backgroundColor: Colors.white,
-                semanticsLabel: strings.verifyQrLabel,
+              child: SizedBox.square(
+                dimension: 200,
+                child: QrImageView(
+                  data: hub.fingerprint,
+                  padding: const EdgeInsets.all(12),
+                  backgroundColor: Colors.white,
+                  semanticsLabel: strings.verifyQrLabel,
+                ),
               ),
             ),
             const SizedBox(height: 8),

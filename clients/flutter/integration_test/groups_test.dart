@@ -544,7 +544,45 @@ void main() {
     await tester.pumpAndSettle();
 
     // Details: rights, log, choices; all fits a narrow window with large text.
+    await bot.run(group, {
+      'do': 'text',
+      'text': List.generate(
+        30,
+        (index) => 'https://example.com/scroll-$index',
+      ).join(' '),
+    });
+    await eventually(
+      'shared links are available',
+      () async =>
+          (await hub.groups.posts(group)).posts
+              .any((post) => post.text.contains('scroll-29')),
+      tester: tester,
+    );
     await tap(key('group-info'));
+    await tester.tap(key('group-tab-links'));
+    await tester.pumpAndSettle();
+    expect(key('group-profile-title'), findsOneWidget);
+    final outer = tester.state<ScrollableState>(
+      find
+          .descendant(
+            of: find.byType(NestedScrollView),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    expect(outer.position.pixels, 0);
+    await tester.drag(
+      find
+          .descendant(
+            of: key('group-shared-links'),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+      const Offset(0, -400),
+    );
+    await tester.pumpAndSettle();
+    expect(outer.position.pixels, greaterThan(0));
+    expect(tester.takeException(), isNull);
     await tap(key('group-tab-people'));
     await tap(key('person-${bot.fingerprint}'));
     await tap(key('person-menu'));
@@ -629,10 +667,14 @@ void main() {
     );
     await tester.pumpAndSettle();
     await appears(key('invite-${hub.groups.invites.single.id}'));
-    await tap(key('invite-accept'));
+    await tester.ensureVisible(key('invite-accept'));
+    await tester.pumpAndSettle();
+    await tester.tap(key('invite-accept'));
+    await tester.pump();
+    await appears(key('group-my-name'));
     expect(hub.groups.row(theirs), isNull);
     await tester.enterText(key('group-my-name'), 'Me');
-    await tester.pumpAndSettle();
+    await tester.pump();
     await tester.tap(key('group-join'));
     await eventually(
       'joined',

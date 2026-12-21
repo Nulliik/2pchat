@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
@@ -53,6 +54,7 @@ import 'package:twopchat_preview/theme/twopchat_theme.dart';
 import 'package:twopchat_preview/update/update_page.dart';
 import 'package:twopchat_preview/update/update_service.dart';
 import 'package:twopchat_preview/wallpaper/wallpaper_page.dart';
+import 'package:twopchat_preview/wallpaper/chat_wallpapers.dart';
 
 import 'sample_media.dart';
 
@@ -237,22 +239,159 @@ void main() {
       expect(find.byKey(const ValueKey('group-tab-links')), findsOneWidget);
       expect(find.byKey(const ValueKey('group-tab-voice')), findsOneWidget);
       expect(find.byKey(const ValueKey('group-tab-people')), findsOneWidget);
-      await tapKey('group-notification-preview');
+      expect(
+        notifications.showMessageTextFor(
+          PeerNotifications.groupConversation(group),
+        ),
+        isFalse,
+      );
+      expect(
+        find.byKey(const ValueKey('group-notification-preview')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const ValueKey('group-settings-notification-preview')),
+        findsNothing,
+      );
+      expect(find.byKey(const ValueKey('group-wallpaper')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('group-settings-wallpaper')),
+        findsNothing,
+      );
+      await tapKey('group-wallpaper');
+      await t.pump(const Duration(milliseconds: 450));
+      expect(find.byType(WallpaperPage), findsOneWidget);
+      await t.ensureVisible(find.byKey(const ValueKey('wallpaper-aurora')));
+      await t.tap(find.byKey(const ValueKey('wallpaper-aurora')));
+      for (
+        var i = 0;
+        i < 100 && find.text('Затемнение').evaluate().isEmpty;
+        i++
+      ) {
+        await t.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 50)),
+        );
+        await t.pump();
+      }
+      await t.pumpAndSettle();
+      expect(find.text('Затемнение'), findsOneWidget);
+      await t.ensureVisible(find.byKey(const ValueKey('wallpaper-both')));
+      await t.tap(find.byKey(const ValueKey('wallpaper-both')));
+      await t.pumpAndSettle();
+      expect(find.byType(WallpaperPage), findsNothing);
+      final savedGroupWallpaper = await hub.groups.details(group);
+      expect(savedGroupWallpaper.wallpaper, isNotEmpty);
+      final sharedWallpaperMark = savedGroupWallpaper.wallpaper;
+      final localWallpaperKey = ChatWallpapers.groupKey(group);
+      unawaited(
+        Navigator.of(t.element(find.byType(GroupDetailsPage))).push<void>(
+          MaterialPageRoute<void>(
+            builder: (_) => WallpaperPage(
+              wallpapers: hub.wallpapers,
+              peer: localWallpaperKey,
+              initial: ChatWallpaper(
+                meta: sharedWallpaperMark,
+                dim: savedGroupWallpaper.dim,
+                blur: savedGroupWallpaper.blur,
+              ),
+              picture: hub.groups.picture(
+                group,
+                sharedWallpaperMark,
+                wallpaper: true,
+              ),
+              localOnly: true,
+              apply: ({png, required dim, required blur}) => hub.wallpapers
+                  .setLocal(localWallpaperKey, png: png, dim: dim, blur: blur),
+            ),
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+      expect(find.text('Только для меня'), findsOneWidget);
+      await t.ensureVisible(find.byKey(const ValueKey('wallpaper-aurora')));
+      await t.tap(find.byKey(const ValueKey('wallpaper-aurora')));
+      for (
+        var i = 0;
+        i < 100 && find.text('Затемнение').evaluate().isEmpty;
+        i++
+      ) {
+        await t.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 50)),
+        );
+        await t.pump();
+      }
+      await t.pumpAndSettle();
+      expect(find.text('Затемнение'), findsOneWidget);
+      await t.ensureVisible(find.byKey(const ValueKey('wallpaper-both')));
+      await t.tap(find.byKey(const ValueKey('wallpaper-both')));
+      await t.pumpAndSettle();
+      expect(find.byType(WallpaperPage), findsNothing);
+      expect((await hub.groups.details(group)).wallpaper, sharedWallpaperMark);
+      final restoredWallpapers = ChatWallpapers(profile, hub.engine);
+      await restoredWallpapers.loadOne(localWallpaperKey);
+      expect(restoredWallpapers.of(localWallpaperKey).own, isTrue);
+      expect(
+        restoredWallpapers.of(localWallpaperKey).dim,
+        savedGroupWallpaper.dim,
+      );
+      expect(
+        restoredWallpapers.of(localWallpaperKey).blur,
+        savedGroupWallpaper.blur,
+      );
+      expect(await restoredWallpapers.picture(localWallpaperKey), isNotNull);
+      restoredWallpapers.dispose();
+      await check(
+        'group reopened with local wallpaper',
+        GroupPage(
+          hub: hub,
+          group: group,
+          preferences: prefs,
+          notifications: notifications,
+          onGone: back,
+          onOpenPeer: (_, _) {},
+          onOpenGroup: (_) {},
+          onBack: back,
+        ),
+      );
+      expect(
+        find.byWidgetPredicate(
+          (widget) => widget is WallpaperBackground && widget.picture != null,
+        ),
+        findsOneWidget,
+      );
+      await check(
+        'group details after local wallpaper',
+        GroupDetailsPage(hub: hub, group: group, notifications: notifications),
+      );
+      await tapKey('group-more-actions');
+      await tapKey('group-open-settings');
+      expect(
+        find.byKey(const ValueKey('group-settings-notification-preview')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('group-settings-wallpaper')),
+        findsNothing,
+      );
+      await tapKey('group-settings-notification-preview');
       expect(
         notifications.showMessageTextFor(
           PeerNotifications.groupConversation(group),
         ),
         isTrue,
       );
-      await tapKey('group-more-actions');
-      await tapKey('group-open-settings');
+      await tapKey('group-settings-notification-preview');
       expect(
-        find.byKey(const ValueKey('group-settings-wallpaper')),
-        findsOneWidget,
+        notifications.showMessageTextFor(
+          PeerNotifications.groupConversation(group),
+        ),
+        isFalse,
       );
       expect(find.byKey(const ValueKey('group-connections')), findsNothing);
       Navigator.of(
-        t.element(find.byKey(const ValueKey('group-settings-wallpaper'))),
+        t.element(
+          find.byKey(const ValueKey('group-settings-notification-preview')),
+        ),
       ).pop();
       await t.pump(const Duration(milliseconds: 350));
       expect(find.byKey(const ValueKey('group-more-actions')), findsOneWidget);

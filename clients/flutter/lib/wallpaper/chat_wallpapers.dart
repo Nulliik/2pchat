@@ -41,7 +41,7 @@ class ChatWallpaper {
       ChatWallpaper(meta: meta, dim: dim, blur: blur, own: own);
 }
 
-/// Wallpapers per contact. The pictures are in the engine's sealed store, the
+/// Wallpapers per conversation. Pictures are in the engine's sealed store, and
 /// choices are sealed here.
 class ChatWallpapers extends ChangeNotifier {
   ChatWallpapers(this._profile, this._engine);
@@ -50,6 +50,8 @@ class ChatWallpapers extends ChangeNotifier {
   final EngineService _engine;
   final _known = <String, ChatWallpaper>{};
   final _pictures = <String, Future<Uint8List?>>{};
+  final _loaded = <String>{};
+  final _loading = <String, Future<void>>{};
   Future<void> _order = Future.value();
 
   /// Called when the picture both see changed. [outgoing] is true if this user
@@ -63,10 +65,27 @@ class ChatWallpapers extends ChangeNotifier {
 
   ChatWallpaper of(String peer) => _known[peer] ?? const ChatWallpaper();
 
+  /// A stable storage key for a group's device-local wallpaper.
+  static String groupKey(String group) =>
+      base64Encode(utf8.encode('2pchat-group-wallpaper:$group'));
+
   Future<void> load(Iterable<String> peers) async {
     for (final peer in peers) {
-      final text = await (await _file(peer)).load();
-      if (text == null) continue;
+      await loadOne(peer);
+    }
+  }
+
+  /// Loads one conversation's saved wallpaper, including a group override.
+  Future<void> loadOne(String peer) {
+    if (_loaded.contains(peer)) return Future.value();
+    return _loading[peer] ??= _loadOne(peer).whenComplete(() {
+      _loading.remove(peer);
+    });
+  }
+
+  Future<void> _loadOne(String peer) async {
+    final text = await (await _file(peer)).load();
+    if (text != null) {
       try {
         final value = jsonDecode(text) as Map;
         _known[peer] = ChatWallpaper(
@@ -80,6 +99,8 @@ class ChatWallpapers extends ChangeNotifier {
         // A decoration.
       }
     }
+    _loaded.add(peer);
+    notifyListeners();
   }
 
   /// The picture of [peer]'s conversation, if it can be shown.
@@ -111,6 +132,7 @@ class ChatWallpapers extends ChangeNotifier {
     required bool blur,
     required bool forBoth,
   }) => _inOrder(() async {
+    await loadOne(peer);
     final old = of(peer);
     var meta = old.meta;
     if (png != null) {
@@ -138,6 +160,32 @@ class ChatWallpapers extends ChangeNotifier {
     }
   });
 
+  /// Sets a device-local wallpaper override. Empty meta suppresses a shared
+  /// wallpaper without changing the group for other members.
+  Future<void> setLocal(
+    String peer, {
+    Uint8List? png,
+    required int dim,
+    required bool blur,
+  }) => _inOrder(() async {
+    await loadOne(peer);
+    final old = of(peer);
+    var meta = old.meta;
+    if (png != null) {
+      meta = png.isEmpty
+          ? ''
+          : await _engine.prepareData(
+              await _engine.encodePicture(png, PictureFormat.wallpaper),
+              'wallpaper',
+              PeerMessageStore.newId(),
+            );
+    }
+    final now = ChatWallpaper(meta: meta, dim: dim, blur: blur, own: true);
+    await _store(peer, now);
+    if (old.meta != meta) await _delete(old.meta);
+    notifyListeners();
+  });
+
   /// Applies what a contact set for both.
   Future<void> receive(
     String peer, {
@@ -153,7 +201,11 @@ class ChatWallpapers extends ChangeNotifier {
     await _replace(
       peer,
       old,
-      ChatWallpaper(meta: meta, dim: dim.clamp(0, ChatWallpaper.maxDim), blur: blur),
+      ChatWallpaper(
+        meta: meta,
+        dim: dim.clamp(0, ChatWallpaper.maxDim),
+        blur: blur,
+      ),
     );
     if (meta != old.meta) {
       await onShared?.call(peer, outgoing: false, removed: meta.isEmpty);
@@ -192,7 +244,7 @@ class ChatWallpapers extends ChangeNotifier {
 
   Future<void> _store(String peer, ChatWallpaper value) async {
     final file = await _file(peer);
-    if (value.meta.isEmpty && !value.unsent) {
+    if (value.meta.isEmpty && !value.unsent && !value.own) {
       await file.delete();
       _known.remove(peer);
       return;

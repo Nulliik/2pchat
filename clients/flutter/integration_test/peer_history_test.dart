@@ -42,7 +42,8 @@ void main() {
 
     expect(await store.expireOneTimeText(peer, id, deadline), isFalse);
     expect(await store.expireOneTimeText(peer, id, DateTime.now()), isTrue);
-    final tombstone = (await store.page(peer)).messages.single;
+    final tombstone = (await store.page(peer)).messages
+        .firstWhere((message) => message.id == id);
     expect(tombstone.oneTime, isTrue);
     expect(tombstone.text, isEmpty);
     expect((await store.controls(peer)).map((control) => control.kind), [
@@ -349,6 +350,9 @@ void main() {
     // As version 5 left it.
     final db = await databaseFactoryFfi.openDatabase(file.path);
     await _openPeers(db, owner, peers);
+    for (final column in ['one_time', 'expires_at_ms']) {
+      await db.execute('ALTER TABLE peer_message DROP COLUMN $column');
+    }
     await db.setVersion(5);
     await db.close();
     expect(latin1.decode(file.readAsBytesSync()), contains(peers[0]));
@@ -398,6 +402,8 @@ void main() {
       'sealed_file',
       'file_state',
       'notice',
+      'one_time',
+      'expires_at_ms',
     ]) {
       await db.execute('ALTER TABLE peer_message DROP COLUMN $column');
     }

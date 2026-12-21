@@ -108,6 +108,56 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('local group wallpaper saves only for this device', (
+    tester,
+  ) async {
+    Uint8List? saved;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: twopchatTheme(Brightness.light),
+        locale: const Locale('ru'),
+        supportedLocales: AppLocalizations.supportedLocales,
+        localizationsDelegates: const [
+          AppLocalizations.delegate,
+          ...GlobalMaterialLocalizations.delegates,
+        ],
+        home: WallpaperPage(
+          wallpapers: _Wallpapers(),
+          peer: 'group',
+          initial: const ChatWallpaper(),
+          picture: Future.value(null),
+          localOnly: true,
+          apply: ({png, required dim, required blur}) async {
+            saved = png;
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const ValueKey('wallpaper-aurora')));
+    await tester.tap(find.byKey(const ValueKey('wallpaper-aurora')));
+    for (
+      var i = 0;
+      i < 100 && find.text('Затемнение').evaluate().isEmpty;
+      i++
+    ) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      );
+      await tester.pump();
+    }
+    await tester.pumpAndSettle();
+
+    expect(find.text('Только для меня'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('wallpaper-both')));
+    await tester.pumpAndSettle();
+
+    expect(saved, isNotNull);
+    expect(saved, isNotEmpty);
+    expect(find.byType(WallpaperPage), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   test('built-in wallpapers render as distinct PNG images', () async {
     final images = <String>[];
     for (final preset in WallpaperPreset.values) {

@@ -336,7 +336,7 @@ class PeerMessageStore {
         if (now.millisecondsSinceEpoch >= expiry) {
           final row = await _find(db, peer, id, outgoing: false);
           if (row != null) {
-            await _eraseRow(db, peer, id, row, outgoing: false);
+            await _eraseRow(db, peer, id, row, outgoing: false, keepRead: true);
             await _queue(db, peer, 'expire', id, outgoing: false);
           }
           return null;
@@ -436,7 +436,7 @@ class PeerMessageStore {
         where: 'sequence = ?',
         whereArgs: [row['sequence']],
       );
-      await _eraseRow(db, peer, id, row, outgoing: false);
+      await _eraseRow(db, peer, id, row, outgoing: false, keepRead: true);
       await _queue(db, peer, 'expire', id, outgoing: false);
       return true;
     });
@@ -745,6 +745,7 @@ class PeerMessageStore {
     Map<String, Object?> row, {
     required bool outgoing,
     bool forPeer = false,
+    bool keepRead = false,
   }) async {
     _opened.remove(row['sequence']);
     await db.update(
@@ -763,7 +764,9 @@ class PeerMessageStore {
     );
     await db.delete(
       'peer_control',
-      where: 'peer = ? AND message_id = ? AND outgoing = ?',
+      where: keepRead
+          ? "peer = ? AND message_id = ? AND outgoing = ? AND kind != 'read'"
+          : 'peer = ? AND message_id = ? AND outgoing = ?',
       whereArgs: [_id(peer), id, outgoing ? 1 : 0],
     );
     if (forPeer && outgoing) {
