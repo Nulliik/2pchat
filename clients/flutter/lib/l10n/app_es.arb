@@ -515,7 +515,7 @@
   "groupAdminsOnly": "Solo escriben los administradores",
   "groupTorOnly": "Solo por Tor",
   "groupTorOnlyHint": "Todo en este grupo va solo por Tor, también entre contactos. No se puede desactivar. Los miembros sin Tor no reciben nada, ni este cambio.",
-  "groupMuted": "Silenciar",
+  "groupSound": "Sonido",
   "groupReceipts": "Mostrar a los miembros lo que leí",
   "groupWaitingKey": "espera la clave del grupo",
   "groupPoll": "Encuesta",

@@ -363,7 +363,6 @@ void main() {
         'group details after local wallpaper',
         GroupDetailsPage(hub: hub, group: group, notifications: notifications),
       );
-      await tapKey('group-more-actions');
       await tapKey('group-open-settings');
       expect(
         find.byKey(const ValueKey('group-settings-notification-preview')),
