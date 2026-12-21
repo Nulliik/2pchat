@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'dart:math';
 import 'dart:typed_data';
 
-import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/foundation.dart' show listEquals, visibleForTesting;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart'
     show ConflictAlgorithm, DatabaseExecutor;
 
@@ -72,6 +72,7 @@ typedef PeerPage = ({List<PeerMessage> messages, bool hasMore});
 class PeerMessageStore {
   PeerMessageStore._(
     this._history,
+    this._cipher,
     this._owner,
     this._hasMessages,
     Map<String, ({String peer, Uint8List sealed})> index,
@@ -82,14 +83,17 @@ class PeerMessageStore {
     }
   }
 
-  static const _cipher = HistoryCipher();
   static const _pageSize = 40;
+
+  /// `is_read` of a one-time message shown sealed in an open conversation.
+  static const _seen = 2;
   static const _maxText = 16000;
   static final _random = Random.secure();
   static const _maxReactions = 8;
   // This client uses 32 hex digits, the Kotlin client UUIDs.
   static final _messageId = RegExp(r'^[A-Za-z0-9_:-]{1,64}$');
   final PeerHistoryDatabase _history;
+  final HistoryCipher _cipher;
   String? _owner;
   bool _hasMessages;
 
@@ -128,13 +132,16 @@ class PeerMessageStore {
     _index[peer] = (id: id, sealed: sealed);
   }
 
-  static Future<PeerMessageStore> open(PreviewProfile profile) async {
+  static Future<PeerMessageStore> open(
+    PreviewProfile profile, {
+    @visibleForTesting HistoryCipher cipher = const HistoryCipher(),
+  }) async {
     final history = await PeerHistoryDatabase.open(profile);
     try {
       final db = history.database;
       final rows = await db.query('profile_owner', limit: 1);
       final owner = switch (rows.firstOrNull?['sealed']) {
-        final Uint8List sealed => await _cipher.open(profileOwnerScope, sealed),
+        final Uint8List sealed => await cipher.open(profileOwnerScope, sealed),
         _ => null,
       };
       final hasMessages = (await db.query(
@@ -150,10 +157,10 @@ class PeerMessageStore {
       for (final row in await db.query('peer_index')) {
         final id = row['id'] as String;
         final sealed = row['sealed'] as Uint8List;
-        final peer = await _cipher.open(peerIndexScope(id), sealed);
+        final peer = await cipher.open(peerIndexScope(id), sealed);
         index[id] = (peer: peer, sealed: sealed);
       }
-      return PeerMessageStore._(history, owner, hasMessages, index);
+      return PeerMessageStore._(history, cipher, owner, hasMessages, index);
     } catch (_) {
       await history.close();
       rethrow;
@@ -664,7 +671,9 @@ class PeerMessageStore {
         return true;
       });
 
-  /// Marks the peer's messages read and queues a receipt for each.
+  /// Marks the peer's messages read and queues a receipt for each. One-time
+  /// messages are only marked seen: they no longer count as unread, but are
+  /// read, with a receipt, when they are opened.
   Future<bool> readAll(String peer) =>
       _history.database.transaction((db) async {
         final rows = await db.query(
@@ -684,14 +693,13 @@ class PeerMessageStore {
             outgoing: false,
           );
         }
-        if (rows.isEmpty) return false;
-        await db.update(
-          'peer_message',
-          {'is_read': 1},
-          where: 'peer = ? AND outgoing = 0 AND is_read = 0 AND one_time = 0',
-          whereArgs: [_id(peer)],
+        final marked = await db.rawUpdate(
+          'UPDATE peer_message '
+          'SET is_read = CASE one_time WHEN 1 THEN $_seen ELSE 1 END '
+          'WHERE peer = ? AND outgoing = 0 AND is_read = 0',
+          [_id(peer)],
         );
-        return true;
+        return marked != 0;
       });
 
   /// Replaces the text of a message. [outgoing] names its author, so a peer

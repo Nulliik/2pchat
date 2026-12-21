@@ -100,6 +100,7 @@ class _ContactChatPageState extends State<ContactChatPage> {
   final _openingOneTimeTexts = <String>{};
   final _restoringOneTimeTexts = <String>{};
   bool _awayFromLatest = false;
+  bool _covered = false;
   int? _historyAnchor;
   int _navigation = 0;
   String? _beforeEditing;
@@ -131,6 +132,15 @@ class _ContactChatPageState extends State<ContactChatPage> {
         }
       }),
     );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Messages that came while a sheet or another page covered the chat.
+    final covered = ModalRoute.of(context)?.isCurrent == false;
+    if (_covered && !covered) _markRead();
+    _covered = covered;
   }
 
   void _notice(String text) {

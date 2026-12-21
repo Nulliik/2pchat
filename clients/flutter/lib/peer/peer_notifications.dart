@@ -239,6 +239,16 @@ class PeerNotifications extends ChangeNotifier {
     }
   }
 
+  /// Takes back the notification that is shown, if any.
+  Future<void> clear() async {
+    if (!_enabled) return;
+    try {
+      await _platform.invokeMethod<void>('clear');
+    } catch (_) {
+      // It stays until the user dismisses it.
+    }
+  }
+
   void close() {
     if (_replyHandlerInstalled) {
       _replyPlatform.setMethodCallHandler(null);

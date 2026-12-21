@@ -1,3 +1,5 @@
+import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:twopchat_preview/l10n/app_localizations.dart';
@@ -6,103 +8,181 @@ import 'package:twopchat_preview/messenger/contact_composer.dart';
 import 'package:twopchat_preview/messenger/messenger_hub.dart';
 
 void main() {
-  testWidgets('holding send sends one-time text on release', (tester) async {
-    final draft = TextEditingController(text: 'Secret');
-    final focus = FocusNode();
-    final voice = VoiceComposer(_UnusedHub(), 'peer');
-    var regularSends = 0;
-    var oneTimeSends = 0;
+  const send = ValueKey('contact-send');
+  const once = ValueKey('contact-send-once');
+  late TextEditingController draft;
+  late FocusNode focus;
+  late VoiceComposer voice;
+  late int regularSends;
+  late int oneTimeSends;
 
+  Future<void> pump(WidgetTester tester, {bool oneTime = true}) async {
+    tester.view
+      ..physicalSize = const Size(320, 720)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    draft = TextEditingController(text: 'Secret');
+    focus = FocusNode();
+    voice = VoiceComposer(_UnusedHub(), 'peer');
+    regularSends = oneTimeSends = 0;
     await tester.pumpWidget(
       MaterialApp(
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
         home: Scaffold(
-          body: ContactComposer(
-            draft: draft,
-            focus: focus,
-            voice: voice,
-            editing: false,
-            onChanged: (_) {},
-            onSend: () => regularSends++,
-            onSendOneTime: () => oneTimeSends++,
-            onVoiceError: (_) {},
-            onVoiceShort: () {},
+          body: Align(
+            alignment: Alignment.bottomCenter,
+            child: ContactComposer(
+              draft: draft,
+              focus: focus,
+              voice: voice,
+              editing: false,
+              onChanged: (_) {},
+              onSend: () => regularSends++,
+              onSendOneTime: oneTime ? () => oneTimeSends++ : null,
+              onVoiceError: (_) {},
+              onVoiceShort: () {},
+            ),
           ),
         ),
       ),
     );
-
-    final button = find.byKey(const ValueKey('contact-send'));
-    final gesture = await tester.startGesture(tester.getCenter(button));
-    await tester.pump(const Duration(milliseconds: 800));
-    expect(find.byIcon(Icons.timer_10_rounded), findsOneWidget);
-    await gesture.up();
     await tester.pumpAndSettle();
+  }
 
-    expect(oneTimeSends, 1);
-    expect(regularSends, 0);
-
+  Future<void> close() async {
     await voice.close();
     draft.dispose();
     focus.dispose();
-  });
+  }
 
-  testWidgets('send options expose one-time sending on a phone width', (
+  testWidgets('a tap sends at once and there is no options button', (
     tester,
   ) async {
-    await tester.binding.setSurfaceSize(const Size(320, 720));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
-    final draft = TextEditingController(text: 'Hello');
-    final focus = FocusNode();
-    final voice = VoiceComposer(_UnusedHub(), 'peer');
-    var regularSends = 0;
-    var oneTimeSends = 0;
-
-    await tester.pumpWidget(
-      MaterialApp(
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        supportedLocales: AppLocalizations.supportedLocales,
-        home: Scaffold(
-          body: ContactComposer(
-            draft: draft,
-            focus: focus,
-            voice: voice,
-            editing: false,
-            onChanged: (_) {},
-            onSend: () => regularSends++,
-            onSendOneTime: () => oneTimeSends++,
-            onVoiceError: (_) {},
-            onVoiceShort: () {},
-          ),
-        ),
-      ),
-    );
+    await pump(tester);
+    expect(find.byIcon(Icons.more_horiz_rounded), findsNothing);
+    expect(tester.getSize(find.byKey(send)), const Size(48, 48));
+    await tester.tap(find.byKey(send));
     await tester.pumpAndSettle();
-    expect(tester.takeException(), isNull);
-    expect(find.byTooltip('Other send options'), findsOneWidget);
+    expect((regularSends, oneTimeSends), (1, 0));
+    expect(find.byKey(once), findsNothing);
+    await close();
+  });
+
+  testWidgets('holding opens the options above and sends nothing itself', (
+    tester,
+  ) async {
+    await pump(tester);
+    focus.requestFocus();
+    await tester.pump();
+    await tester.longPress(find.byKey(send));
+    await tester.pumpAndSettle();
+    expect((regularSends, oneTimeSends), (0, 0));
+    // A phone keeps its keyboard open.
+    expect(focus.hasFocus, isTrue);
+    final item = tester.getRect(find.byKey(once));
     expect(
-      tester.getSize(find.byKey(const ValueKey('contact-send-options'))),
-      const Size(48, 48),
+      item.bottom,
+      lessThanOrEqualTo(tester.getTopLeft(find.byKey(send)).dy),
     );
-
-    await tester.tap(find.byKey(const ValueKey('contact-send')));
+    expect(item.left, greaterThanOrEqualTo(8));
+    expect(item.right, tester.getRect(find.byKey(send)).right);
+    await tester.tap(find.byKey(once));
     await tester.pumpAndSettle();
+    expect((regularSends, oneTimeSends), (0, 1));
+    expect(find.byKey(once), findsNothing);
+    await close();
+  });
 
-    expect(regularSends, 1);
+  testWidgets('sliding to an option and lifting the finger chooses it', (
+    tester,
+  ) async {
+    await pump(tester);
+    final finger = await tester.startGesture(
+      tester.getCenter(find.byKey(send)),
+    );
+    await tester.pump(const Duration(milliseconds: 800));
+    await tester.pumpAndSettle();
+    await finger.moveTo(tester.getCenter(find.byKey(once)));
+    await tester.pump();
     expect(oneTimeSends, 0);
-
-    await tester.tap(find.byKey(const ValueKey('contact-send-options')));
+    await finger.up();
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('contact-send-once')), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('contact-send-once')));
-    await tester.pumpAndSettle();
-    expect(regularSends, 1);
-    expect(oneTimeSends, 1);
+    expect((regularSends, oneTimeSends), (0, 1));
+    expect(find.byKey(once), findsNothing);
+    await close();
+  });
 
-    await voice.close();
-    draft.dispose();
-    focus.dispose();
+  testWidgets('sliding off an option does not choose it', (tester) async {
+    await pump(tester);
+    final finger = await tester.startGesture(
+      tester.getCenter(find.byKey(send)),
+    );
+    await tester.pump(const Duration(milliseconds: 800));
+    await tester.pumpAndSettle();
+    await finger.moveTo(tester.getCenter(find.byKey(once)));
+    await tester.pump();
+    await finger.moveTo(const Offset(20, 20));
+    await tester.pump();
+    await finger.up();
+    await tester.pumpAndSettle();
+    expect((regularSends, oneTimeSends), (0, 0));
+    await close();
+  });
+
+  testWidgets('a right click opens the options and keeps the draft focused', (
+    tester,
+  ) async {
+    await pump(tester);
+    focus.requestFocus();
+    await tester.pump();
+    await tester.tap(
+      find.byKey(send),
+      buttons: kSecondaryButton,
+      kind: PointerDeviceKind.mouse,
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(once), findsOneWidget);
+    expect(focus.hasFocus, isTrue);
+    await tester.tapAt(const Offset(20, 20));
+    await tester.pumpAndSettle();
+    expect(find.byKey(once), findsNothing);
+    expect((regularSends, oneTimeSends), (0, 0));
+    await close();
+  });
+
+  testWidgets('the keyboard sends and opens the options', (tester) async {
+    await pump(tester);
+    final node = Focus.of(tester.element(find.byKey(send)));
+    node.requestFocus();
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect((regularSends, oneTimeSends), (1, 0));
+    await tester.sendKeyEvent(LogicalKeyboardKey.contextMenu);
+    await tester.pumpAndSettle();
+    expect(find.byKey(once), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.byKey(once), findsNothing);
+    expect(node.hasFocus, isTrue);
+    await tester.sendKeyEvent(LogicalKeyboardKey.contextMenu);
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect((regularSends, oneTimeSends), (1, 1));
+    await close();
+  });
+
+  testWidgets('without other ways to send, holding opens nothing', (
+    tester,
+  ) async {
+    await pump(tester, oneTime: false);
+    await tester.longPress(find.byKey(send));
+    await tester.pumpAndSettle();
+    expect(find.byKey(once), findsNothing);
+    expect(oneTimeSends, 0);
+    await close();
   });
 }
 

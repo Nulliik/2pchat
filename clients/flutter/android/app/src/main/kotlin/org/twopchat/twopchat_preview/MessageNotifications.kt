@@ -28,7 +28,7 @@ internal class MessageNotifications(private val context: Context, messenger: Bin
         channel.setMethodCallHandler { call, result ->
             when (call.method) {
                 "enable" -> enable(result)
-                "disable" -> {
+                "clear", "disable" -> {
                     manager.cancel(NOTICE)
                     result.success(null)
                 }

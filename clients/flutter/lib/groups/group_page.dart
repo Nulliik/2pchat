@@ -109,6 +109,7 @@ class _GroupPageState extends State<GroupPage> {
   int _reloads = 0;
   bool _reloading = false;
   bool _reloadAgain = false;
+  bool _covered = false;
 
   /// A message in the middle of what is shown, or null at the end.
   String? _anchor;
@@ -128,6 +129,15 @@ class _GroupPageState extends State<GroupPage> {
     _scroll.addListener(_onScroll);
     unawaited(_restoreDraft());
     unawaited(_reload());
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Messages that came while a sheet or another page covered the chat.
+    final covered = ModalRoute.of(context)?.isCurrent == false;
+    if (_covered && !covered) _markRead();
+    _covered = covered;
   }
 
   @override

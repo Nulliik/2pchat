@@ -30,7 +30,7 @@ MessageNotifications::MessageNotifications(HWND window,
     const auto& method = call.method_name();
     if (method == "enable") {
       result->Success(flutter::EncodableValue(true));
-    } else if (method == "disable") {
+    } else if (method == "clear" || method == "disable") {
       RemoveIcon();
       result->Success();
     } else if (method == "show") {
