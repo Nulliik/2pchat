@@ -168,8 +168,10 @@ void main() {
     ];
     expect(found('❤'), ['love!', 'one!']);
     expect(found('Привет 😂'), ['laugh']);
-    expect(found('pan'), ['panda!']);
+    expect(found('pan'), isEmpty);
     expect(found('pa'), isEmpty);
+    expect(found('😏'), contains('smug_cat!'));
+    expect(found('cry'), ['crying_cat!']);
     expect(found('   '), isEmpty);
     expect(found('no stickers here'), isEmpty);
     expect(

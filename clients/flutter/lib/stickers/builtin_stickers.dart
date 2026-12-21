@@ -3,60 +3,359 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/painting.dart';
 
-/// A sticker that is drawn, not stored: an emoji on a colored tile.
-typedef BuiltinSticker = ({String pack, String id, String emoji, int color});
+import 'funny_animals.dart';
 
-const builtinPackTitles = {'moods': '2P Moods', 'animals': '2P Animals'};
+/// A sticker that is drawn, not stored: an emoji on a colored tile or a
+/// transparent illustration.
+typedef BuiltinSticker = ({
+  String pack,
+  String id,
+  String emoji,
+  int color,
+  bool illustrated,
+});
 
-/// The packs of the Kotlin client, with the same names.
+const builtinPackTitles = {
+  'moods': '2P Moods',
+  'funny_animals': 'funny animals',
+};
+
+/// Emoji stickers and the illustrated animal pack bundled with the app.
 const builtinStickers = <BuiltinSticker>[
-  (pack: 'moods', id: 'love', emoji: '❤️', color: 0xFFFFD9E2),
-  (pack: 'moods', id: 'laugh', emoji: '😂', color: 0xFFFFE8A3),
-  (pack: 'moods', id: 'cool', emoji: '😎', color: 0xFFCFE8FF),
-  (pack: 'moods', id: 'party', emoji: '🥳', color: 0xFFE4D5FF),
-  (pack: 'moods', id: 'fire', emoji: '🔥', color: 0xFFFFD2B8),
-  (pack: 'moods', id: 'hello', emoji: '👋', color: 0xFFD9F3DF),
-  (pack: 'moods', id: 'wow', emoji: '🤯', color: 0xFFFFE0B2),
-  (pack: 'moods', id: 'thanks', emoji: '🙏', color: 0xFFDCE5FF),
-  (pack: 'moods', id: 'thumbsup', emoji: '👍', color: 0xFFC8E6C9),
-  (pack: 'moods', id: 'thumbsdown', emoji: '👎', color: 0xFFFFCDD2),
-  (pack: 'moods', id: 'sob', emoji: '😭', color: 0xFFBBDEFB),
-  (pack: 'moods', id: 'scream', emoji: '😱', color: 0xFFE1BEE7),
-  (pack: 'moods', id: 'poo', emoji: '💩', color: 0xFFD7CCC8),
-  (pack: 'moods', id: 'clown', emoji: '🤡', color: 0xFFFFF9C4),
-  (pack: 'moods', id: 'hundred', emoji: '💯', color: 0xFFFFCCBC),
-  (pack: 'moods', id: 'tada', emoji: '🎉', color: 0xFFF8BBD0),
-  (pack: 'moods', id: 'loved', emoji: '🥰', color: 0xFFFFCDD2),
-  (pack: 'moods', id: 'devil', emoji: '😈', color: 0xFFE1BEE7),
-  (pack: 'moods', id: 'sleepy', emoji: '😴', color: 0xFFC5CAE9),
-  (pack: 'moods', id: 'thinking', emoji: '🤔', color: 0xFFFFF59D),
-  (pack: 'moods', id: 'point_laugh', emoji: '🫵😂', color: 0xFFFFE8A3),
-  (pack: 'moods', id: 'pointing', emoji: '🫵', color: 0xFFFFE082),
-  (pack: 'moods', id: 'stare', emoji: '😳', color: 0xFFFFE0B2),
-  (pack: 'moods', id: 'sus', emoji: '🤨', color: 0xFFFFF59D),
-  (pack: 'moods', id: 'monocle', emoji: '🧐', color: 0xFFE0F2F1),
-  (pack: 'moods', id: 'melting', emoji: '🫠', color: 0xFFFFD54F),
-  (pack: 'moods', id: 'skull', emoji: '💀', color: 0xFFECEFF1),
-  (pack: 'moods', id: 'shh', emoji: '🤫', color: 0xFFB2DFDB),
-  (pack: 'moods', id: 'salute', emoji: '🫡', color: 0xFFDCEDC8),
-  (pack: 'moods', id: 'rocket', emoji: '🚀', color: 0xFFB3E5FC),
-  (pack: 'moods', id: 'star', emoji: '⭐', color: 0xFFFFF176),
-  (pack: 'animals', id: 'fox', emoji: '🦊', color: 0xFFFFE0B2),
-  (pack: 'animals', id: 'cat', emoji: '🐱', color: 0xFFFFF9C4),
-  (pack: 'animals', id: 'dog', emoji: '🐶', color: 0xFFFFECB3),
-  (pack: 'animals', id: 'panda', emoji: '🐼', color: 0xFFE0E0E0),
-  (pack: 'animals', id: 'lion', emoji: '🦁', color: 0xFFFFE082),
-  (pack: 'animals', id: 'tiger', emoji: '🐯', color: 0xFFFFCC80),
-  (pack: 'animals', id: 'frog', emoji: '🐸', color: 0xFFC8E6C9),
-  (pack: 'animals', id: 'unicorn', emoji: '🦄', color: 0xFFF8BBD0),
-  (pack: 'animals', id: 'monkey', emoji: '🐵', color: 0xFFD7CCC8),
-  (pack: 'animals', id: 'bunny', emoji: '🐰', color: 0xFFF5F5F5),
-  (pack: 'animals', id: 'owl', emoji: '🦉', color: 0xFFD7CCC8),
-  (pack: 'animals', id: 'penguin', emoji: '🐧', color: 0xFFCFD8DC),
+  (
+    pack: 'moods',
+    id: 'love',
+    emoji: '❤️',
+    color: 0xFFFFD9E2,
+    illustrated: false,
+  ),
+  (
+    pack: 'moods',
+    id: 'laugh',
+    emoji: '😂',
+    color: 0xFFFFE8A3,
+    illustrated: false,
+  ),
+  (
+    pack: 'moods',
+    id: 'cool',
+    emoji: '😎',
+    color: 0xFFCFE8FF,
+    illustrated: false,
+  ),
+  (
+    pack: 'moods',
+    id: 'party',
+    emoji: '🥳',
+    color: 0xFFE4D5FF,
+    illustrated: false,
+  ),
+  (
+    pack: 'moods',
+    id: 'fire',
+    emoji: '🔥',
+    color: 0xFFFFD2B8,
+    illustrated: false,
+  ),
+  (
+    pack: 'moods',
+    id: 'hello',
+    emoji: '👋',
+    color: 0xFFD9F3DF,
+    illustrated: false,
+  ),
+  (
+    pack: 'moods',
+    id: 'wow',
+    emoji: '🤯',
+    color: 0xFFFFE0B2,
+    illustrated: false,
+  ),
+  (
+    pack: 'moods',
+    id: 'thanks',
+    emoji: '🙏',
+    color: 0xFFDCE5FF,
+    illustrated: false,
+  ),
+  (
+    pack: 'moods',
+    id: 'thumbsup',
+    emoji: '👍',
+    color: 0xFFC8E6C9,
+    illustrated: false,
+  ),
+  (
+    pack: 'moods',
+    id: 'thumbsdown',
+    emoji: '👎',
+    color: 0xFFFFCDD2,
+    illustrated: false,
+  ),
+  (
+    pack: 'moods',
+    id: 'sob',
+    emoji: '😭',
+    color: 0xFFBBDEFB,
+    illustrated: false,
+  ),
+  (
+    pack: 'moods',
+    id: 'scream',
+    emoji: '😱',
+    color: 0xFFE1BEE7,
+    illustrated: false,
+  ),
+  (
+    pack: 'moods',
+    id: 'poo',
+    emoji: '💩',
+    color: 0xFFD7CCC8,
+    illustrated: false,
+  ),
+  (
+    pack: 'moods',
+    id: 'clown',
+    emoji: '🤡',
+    color: 0xFFFFF9C4,
+    illustrated: false,
+  ),
+  (
+    pack: 'moods',
+    id: 'hundred',
+    emoji: '💯',
+    color: 0xFFFFCCBC,
+    illustrated: false,
+  ),
+  (
+    pack: 'moods',
+    id: 'tada',
+    emoji: '🎉',
+    color: 0xFFF8BBD0,
+    illustrated: false,
+  ),
+  (
+    pack: 'moods',
+    id: 'loved',
+    emoji: '🥰',
+    color: 0xFFFFCDD2,
+    illustrated: false,
+  ),
+  (
+    pack: 'moods',
+    id: 'devil',
+    emoji: '😈',
+    color: 0xFFE1BEE7,
+    illustrated: false,
+  ),
+  (
+    pack: 'moods',
+    id: 'sleepy',
+    emoji: '😴',
+    color: 0xFFC5CAE9,
+    illustrated: false,
+  ),
+  (
+    pack: 'moods',
+    id: 'thinking',
+    emoji: '🤔',
+    color: 0xFFFFF59D,
+    illustrated: false,
+  ),
+  (
+    pack: 'moods',
+    id: 'point_laugh',
+    emoji: '🫵😂',
+    color: 0xFFFFE8A3,
+    illustrated: false,
+  ),
+  (
+    pack: 'moods',
+    id: 'pointing',
+    emoji: '🫵',
+    color: 0xFFFFE082,
+    illustrated: false,
+  ),
+  (
+    pack: 'moods',
+    id: 'stare',
+    emoji: '😳',
+    color: 0xFFFFE0B2,
+    illustrated: false,
+  ),
+  (
+    pack: 'moods',
+    id: 'sus',
+    emoji: '🤨',
+    color: 0xFFFFF59D,
+    illustrated: false,
+  ),
+  (
+    pack: 'moods',
+    id: 'monocle',
+    emoji: '🧐',
+    color: 0xFFE0F2F1,
+    illustrated: false,
+  ),
+  (
+    pack: 'moods',
+    id: 'melting',
+    emoji: '🫠',
+    color: 0xFFFFD54F,
+    illustrated: false,
+  ),
+  (
+    pack: 'moods',
+    id: 'skull',
+    emoji: '💀',
+    color: 0xFFECEFF1,
+    illustrated: false,
+  ),
+  (
+    pack: 'moods',
+    id: 'shh',
+    emoji: '🤫',
+    color: 0xFFB2DFDB,
+    illustrated: false,
+  ),
+  (
+    pack: 'moods',
+    id: 'salute',
+    emoji: '🫡',
+    color: 0xFFDCEDC8,
+    illustrated: false,
+  ),
+  (
+    pack: 'moods',
+    id: 'rocket',
+    emoji: '🚀',
+    color: 0xFFB3E5FC,
+    illustrated: false,
+  ),
+  (
+    pack: 'moods',
+    id: 'star',
+    emoji: '⭐',
+    color: 0xFFFFF176,
+    illustrated: false,
+  ),
+  (
+    pack: 'funny_animals',
+    id: 'smug_cat',
+    emoji: '😏',
+    color: 0,
+    illustrated: true,
+  ),
+  (
+    pack: 'funny_animals',
+    id: 'startled_hamster',
+    emoji: '😱',
+    color: 0,
+    illustrated: true,
+  ),
+  (
+    pack: 'funny_animals',
+    id: 'orange_capybara',
+    emoji: '😌',
+    color: 0,
+    illustrated: true,
+  ),
+  (
+    pack: 'funny_animals',
+    id: 'scheming_raccoon',
+    emoji: '😈',
+    color: 0,
+    illustrated: true,
+  ),
+  (
+    pack: 'funny_animals',
+    id: 'smug_shiba',
+    emoji: '😏',
+    color: 0,
+    illustrated: true,
+  ),
+  (
+    pack: 'funny_animals',
+    id: 'peace_sloth',
+    emoji: '✌️',
+    color: 0,
+    illustrated: true,
+  ),
+  (
+    pack: 'funny_animals',
+    id: 'crying_cat',
+    emoji: '😭',
+    color: 0,
+    illustrated: true,
+  ),
+  (
+    pack: 'funny_animals',
+    id: 'grumpy_bunny',
+    emoji: '😠',
+    color: 0,
+    illustrated: true,
+  ),
+  (
+    pack: 'funny_animals',
+    id: 'cool_duck',
+    emoji: '😎',
+    color: 0,
+    illustrated: true,
+  ),
+  (
+    pack: 'funny_animals',
+    id: 'silly_opossum',
+    emoji: '😜',
+    color: 0,
+    illustrated: true,
+  ),
+  (
+    pack: 'funny_animals',
+    id: 'bashful_otter',
+    emoji: '🥰',
+    color: 0,
+    illustrated: true,
+  ),
+  (
+    pack: 'funny_animals',
+    id: 'facepalm_fox',
+    emoji: '🤦',
+    color: 0,
+    illustrated: true,
+  ),
+  (
+    pack: 'funny_animals',
+    id: 'sleepy_frog',
+    emoji: '😴',
+    color: 0,
+    illustrated: true,
+  ),
+  (
+    pack: 'funny_animals',
+    id: 'surprised_red_panda',
+    emoji: '😮',
+    color: 0,
+    illustrated: true,
+  ),
+  (
+    pack: 'funny_animals',
+    id: 'sleepy_bear',
+    emoji: '🥱',
+    color: 0,
+    illustrated: true,
+  ),
 ];
 
 /// Paints [sticker] into a square of [side].
-void paintBuiltinSticker(ui.Canvas canvas, double side, BuiltinSticker sticker) {
+void paintBuiltinSticker(
+  ui.Canvas canvas,
+  double side,
+  BuiltinSticker sticker,
+) {
+  if (sticker.illustrated) {
+    paintFunnyAnimal(canvas, side, sticker.id);
+    return;
+  }
   final tile = RRect.fromRectAndRadius(
     Rect.fromLTRB(side * .07, side * .07, side * .93, side * .93),
     Radius.circular(side / 4),
@@ -69,10 +368,7 @@ void paintBuiltinSticker(ui.Canvas canvas, double side, BuiltinSticker sticker) 
     text.dispose();
     text = _emoji(sticker.emoji, size);
   }
-  text.paint(
-    canvas,
-    Offset((side - text.width) / 2, (side - text.height) / 2),
-  );
+  text.paint(canvas, Offset((side - text.width) / 2, (side - text.height) / 2));
   text.dispose();
 }
 

@@ -31,9 +31,8 @@ Future<Uint8List> _photo(int width, int height) async {
       ).createShader(const Rect.fromLTWH(0, 0, 500, 500)),
   );
   final image = await recorder.endRecording().toImage(width, height);
-  return (await image.toByteData(
-    format: ui.ImageByteFormat.png,
-  ))!.buffer.asUint8List();
+  return (await image.toByteData(format: ui.ImageByteFormat.png))!.buffer
+      .asUint8List();
 }
 
 void main() {
@@ -53,7 +52,11 @@ void main() {
     await hub.saveContact(friend, 'Friend');
 
     // The system decoder reads what the engine's WebP encoder wrote.
-    for (final sticker in builtinStickers.take(3)) {
+    final encodedStickers = [
+      ...builtinStickers.take(3),
+      builtinStickers.firstWhere((sticker) => sticker.illustrated),
+    ];
+    for (final sticker in encodedStickers) {
       final png = await drawBuiltinSticker(sticker);
       final webp = await hub.engine.encodePicture(png, PictureFormat.sticker);
       final (want, got) = (await _rgba(png), await _rgba(webp));
@@ -77,7 +80,10 @@ void main() {
     final notice = (await hub.page(friend)).messages.single;
     expect((notice.notice, notice.text), (true, noticeWallpaperSet));
     expect((notice.outgoing, notice.read), (true, true));
-    expect((first.dim, first.blur, first.own, first.unsent), (45, true, false, true));
+    expect(
+      (first.dim, first.blur, first.own, first.unsent),
+      (45, true, false, true),
+    );
     expect(await hub.wallpapers.picture(friend), isNotNull);
 
     // A GIF and a video become animated stickers.
@@ -170,16 +176,28 @@ void main() {
     expect(hub.stickers.sharedPack(friend, pack.id), isNull);
     await hub.sendSticker(friend, pack, pack.stickers.first);
     await hub.sendBuiltinSticker(friend, builtinStickers.first);
-    await hub.sendPicture(friend, await _photo(300, 200), 'a.jpg', caption: 'look');
+    final animal = builtinStickers.firstWhere((sticker) => sticker.illustrated);
+    await hub.sendBuiltinSticker(friend, animal);
+    await hub.sendPicture(
+      friend,
+      await _photo(300, 200),
+      'a.jpg',
+      caption: 'look',
+    );
     expect(hub.stickers.sharedPack(friend, pack.id)?.key, key);
     final other = base64Encode(List.filled(32, 4));
     expect(hub.stickers.sharedPack(other, pack.id), isNull);
     final messages = (await hub.page(friend)).messages;
     expect(messages[0].file!.name, 'a.jpg');
     expect((messages[0].text, messages[0].file!.label), ('look', 'look'));
-    expect(messages[2].file!.label, '😎');
-    expect(messages[1].file!.name, '2psticker_moods--love.webp');
-    expect(stickerPackId(messages[2].file!.name), pack.id);
+    expect(messages[3].file!.label, '😎');
+    expect(
+      messages[1].file!.name,
+      '2psticker_funny_animals--${animal.id}.webp',
+    );
+    expect(messages[1].file!.label, animal.emoji);
+    expect(messages[2].file!.name, '2psticker_moods--love.webp');
+    expect(stickerPackId(messages[3].file!.name), pack.id);
     for (final message in messages) {
       if (message.notice) continue;
       expect(
@@ -210,7 +228,11 @@ void main() {
       if (entry is! File) continue;
       final text = latin1.decode(await entry.readAsBytes());
       for (final clear in ['WEBPVP8L', 'JFIF', 'Cats', 'file_key']) {
-        expect(text.contains(clear), isFalse, reason: '$clear in ${entry.path}');
+        expect(
+          text.contains(clear),
+          isFalse,
+          reason: '$clear in ${entry.path}',
+        );
       }
     }
     hub = await MessengerHub.open(profile);
@@ -218,7 +240,10 @@ void main() {
     expect((again.meta, again.dim, again.unsent), (first.meta, 45, true));
     expect(await hub.wallpapers.picture(friend), isNotNull);
     expect(hub.stickers.packs.map((p) => p.key), order);
-    expect(await hub.stickers.picture(hub.stickers.packs.last.stickers.last), isNotNull);
+    expect(
+      await hub.stickers.picture(hub.stickers.packs.last.stickers.last),
+      isNotNull,
+    );
 
     // One chosen for this device only is not replaced by the contact's.
     await hub.wallpapers.set(friend, dim: 10, blur: false, forBoth: false);

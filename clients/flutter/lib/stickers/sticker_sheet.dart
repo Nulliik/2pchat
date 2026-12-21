@@ -222,7 +222,7 @@ class _StickerSheetState extends State<StickerSheet> {
                 ? null
                 : _StickerLook(
                     key: ValueKey('sticker-peek-${_id(choice)}'),
-                    emoji: choice.builtin == null ? choice.sticker!.emoji : '',
+                    emoji: choice.builtin?.emoji ?? choice.sticker!.emoji,
                     picture: _bigPicture(choice),
                   ),
           ),
@@ -359,7 +359,7 @@ class _StickerSheetState extends State<StickerSheet> {
       ),
     );
     if (sure != true) return;
-    if (mounted) setState(() => _open = builtinPackTitles.keys.first);
+    if (mounted) setState(() => _open = 'moods');
     await _packs.remove(pack.key);
   }
 

@@ -33,14 +33,15 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    final open = builtinPackTitles.keys.first;
+    final open = 'funny_animals';
     final [first, second, ...] = [
       for (final sticker in builtinStickers)
         if (sticker.pack == open) sticker,
     ];
-    Finder tile(BuiltinSticker s) => find.byKey(ValueKey('sticker-${s.id}'));
+    Finder tile(BuiltinSticker s) =>
+        find.byKey(ValueKey('sticker-builtin-${s.pack}-${s.id}'));
     Finder peek(BuiltinSticker s) =>
-        find.byKey(ValueKey('sticker-peek-${s.id}'));
+        find.byKey(ValueKey('sticker-peek-builtin-${s.pack}-${s.id}'));
 
     final gesture = await tester.startGesture(tester.getCenter(tile(first)));
     await tester.pump(const Duration(milliseconds: 600));
