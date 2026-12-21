@@ -264,10 +264,7 @@ class _StickerSheetState extends State<StickerSheet> {
   }
 
   Widget _bigPicture(StickerChoice choice) => switch (choice.builtin) {
-    final builtin? => CustomPaint(
-      size: const Size.square(_StickerLook.side),
-      painter: _BuiltinPainter(builtin),
-    ),
+    final builtin? => BuiltinStickerPicture(builtin, side: _StickerLook.side),
     null => StickerPicture(
       load: _packs.picture(choice.sticker!),
       side: _StickerLook.side,
@@ -615,7 +612,7 @@ class _StickerSheetState extends State<StickerSheet> {
         _ => null,
       },
       child: switch (choice.builtin) {
-        final builtin? => CustomPaint(painter: _BuiltinPainter(builtin)),
+        final builtin? => BuiltinStickerPicture(builtin),
         null => StickerPicture(
           key: ValueKey(choice.sticker!.meta),
           load: _packs.picture(choice.sticker!),
@@ -652,7 +649,7 @@ class _StickerSheetState extends State<StickerSheet> {
     if (builtin != null) {
       return SizedBox.square(
         dimension: _packCoverSide,
-        child: CustomPaint(painter: _BuiltinPainter(builtin)),
+        child: BuiltinStickerPicture(builtin),
       );
     }
     return const SizedBox.square(
@@ -664,7 +661,7 @@ class _StickerSheetState extends State<StickerSheet> {
   Widget _coverChoice(StickerChoice choice) => switch (choice.builtin) {
     final builtin? => SizedBox.square(
       dimension: _packCoverSide,
-      child: CustomPaint(painter: _BuiltinPainter(builtin)),
+      child: BuiltinStickerPicture(builtin),
     ),
     null => PackCover(
       load: _packs.picture(choice.sticker!),
@@ -920,9 +917,9 @@ class StickerSuggestions extends StatelessWidget {
                   child: Padding(
                     padding: const EdgeInsets.all(4),
                     child: switch (choice.builtin) {
-                      final builtin? => CustomPaint(
-                        size: const Size.square(56),
-                        painter: _BuiltinPainter(builtin),
+                      final builtin? => BuiltinStickerPicture(
+                        builtin,
+                        side: 56,
                       ),
                       null => StickerPicture(
                         key: ValueKey(choice.sticker!.meta),
@@ -1038,26 +1035,6 @@ class _StickerLook extends StatelessWidget {
       ),
     );
   }
-}
-
-class _BuiltinPainter extends CustomPainter {
-  const _BuiltinPainter(this.sticker);
-
-  final BuiltinSticker sticker;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    canvas.save();
-    canvas.translate(
-      (size.width - size.shortestSide) / 2,
-      (size.height - size.shortestSide) / 2,
-    );
-    paintBuiltinSticker(canvas, size.shortestSide, sticker);
-    canvas.restore();
-  }
-
-  @override
-  bool shouldRepaint(_BuiltinPainter old) => old.sticker != sticker;
 }
 
 /// Chooses a pack to add a sticker to, or makes a new one. Returns its key.
