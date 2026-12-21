@@ -360,10 +360,7 @@ class _ChatThreadState extends State<ChatThread> {
                 return IconButton(
                   tooltip: sticker.emoji,
                   onPressed: _saving ? null : () => _saveSticker(sticker),
-                  icon: CustomPaint(
-                    size: const Size.square(44),
-                    painter: _LocalBuiltinStickerPainter(sticker),
-                  ),
+                  icon: BuiltinStickerPicture(sticker, side: 44),
                 );
               },
             ),
@@ -647,19 +644,6 @@ class _ChatThreadState extends State<ChatThread> {
       },
     );
   }
-}
-
-class _LocalBuiltinStickerPainter extends CustomPainter {
-  const _LocalBuiltinStickerPainter(this.sticker);
-
-  final BuiltinSticker sticker;
-
-  @override
-  void paint(Canvas canvas, Size size) =>
-      paintBuiltinSticker(canvas, size.shortestSide, sticker);
-
-  @override
-  bool shouldRepaint(_LocalBuiltinStickerPainter old) => old.sticker != sticker;
 }
 
 /// A sealed picture, decoded at the size it is shown.

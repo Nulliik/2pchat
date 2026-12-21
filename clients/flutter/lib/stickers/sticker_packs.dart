@@ -311,10 +311,12 @@ class StickerPacks extends ChangeNotifier {
 
   Future<String> prepareBuiltin(BuiltinSticker sticker, String id) async =>
       _engine.prepareData(
-        await _engine.encodePicture(
-          await drawBuiltinSticker(sticker),
-          PictureFormat.sticker,
-        ),
+        sticker.illustrated
+            ? await loadIllustratedSticker(sticker)
+            : await _engine.encodePicture(
+                await drawBuiltinSticker(sticker),
+                PictureFormat.sticker,
+              ),
         '2psticker_${sticker.pack}--${sticker.id}.webp',
         id,
         emoji: sticker.emoji,

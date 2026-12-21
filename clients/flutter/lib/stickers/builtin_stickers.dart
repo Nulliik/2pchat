@@ -1,12 +1,10 @@
-import 'dart:typed_data';
 import 'dart:ui' as ui;
 
-import 'package:flutter/painting.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 
-import 'funny_animals.dart';
-
-/// A sticker that is drawn, not stored: an emoji on a colored tile or a
-/// transparent illustration.
+/// A sticker of the app: an emoji drawn on a colored tile, or, if
+/// [illustrated], a bundled picture with a transparent background.
 typedef BuiltinSticker = ({
   String pack,
   String id,
@@ -270,7 +268,7 @@ const builtinStickers = <BuiltinSticker>[
   (
     pack: 'funny_animals',
     id: 'smug_shiba',
-    emoji: '😏',
+    emoji: '🤨',
     color: 0,
     illustrated: true,
   ),
@@ -291,7 +289,7 @@ const builtinStickers = <BuiltinSticker>[
   (
     pack: 'funny_animals',
     id: 'grumpy_bunny',
-    emoji: '😠',
+    emoji: '😒',
     color: 0,
     illustrated: true,
   ),
@@ -305,14 +303,14 @@ const builtinStickers = <BuiltinSticker>[
   (
     pack: 'funny_animals',
     id: 'silly_opossum',
-    emoji: '😜',
+    emoji: '🤪',
     color: 0,
     illustrated: true,
   ),
   (
     pack: 'funny_animals',
     id: 'bashful_otter',
-    emoji: '🥰',
+    emoji: '😉',
     color: 0,
     illustrated: true,
   ),
@@ -326,36 +324,80 @@ const builtinStickers = <BuiltinSticker>[
   (
     pack: 'funny_animals',
     id: 'sleepy_frog',
-    emoji: '😴',
+    emoji: '😑',
     color: 0,
     illustrated: true,
   ),
   (
     pack: 'funny_animals',
     id: 'surprised_red_panda',
-    emoji: '😮',
+    emoji: '😡',
     color: 0,
     illustrated: true,
   ),
   (
     pack: 'funny_animals',
     id: 'sleepy_bear',
-    emoji: '🥱',
+    emoji: '😴',
     color: 0,
     illustrated: true,
   ),
 ];
 
-/// Paints [sticker] into a square of [side].
-void paintBuiltinSticker(
-  ui.Canvas canvas,
-  double side,
-  BuiltinSticker sticker,
-) {
-  if (sticker.illustrated) {
-    paintFunnyAnimal(canvas, side, sticker.id);
-    return;
+String _asset(BuiltinSticker sticker) =>
+    'assets/stickers/${sticker.pack}/${sticker.id}.webp';
+
+/// The WebP file of an illustrated sticker, within the sticker limits.
+Future<Uint8List> loadIllustratedSticker(BuiltinSticker sticker) async {
+  final data = await rootBundle.load(_asset(sticker));
+  return data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
+}
+
+/// Shows [sticker] in the given space, or in a square of [side].
+class BuiltinStickerPicture extends StatelessWidget {
+  const BuiltinStickerPicture(this.sticker, {super.key, this.side});
+
+  final BuiltinSticker sticker;
+  final double? side;
+
+  @override
+  Widget build(BuildContext context) => sticker.illustrated
+      ? Image.asset(
+          _asset(sticker),
+          width: side,
+          height: side,
+          fit: BoxFit.contain,
+          filterQuality: FilterQuality.medium,
+          excludeFromSemantics: true,
+        )
+      : CustomPaint(
+          size: side == null ? Size.zero : Size.square(side!),
+          painter: _EmojiPainter(sticker),
+        );
+}
+
+class _EmojiPainter extends CustomPainter {
+  const _EmojiPainter(this.sticker);
+
+  final BuiltinSticker sticker;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.save();
+    canvas.translate(
+      (size.width - size.shortestSide) / 2,
+      (size.height - size.shortestSide) / 2,
+    );
+    _paintEmojiSticker(canvas, size.shortestSide, sticker);
+    canvas.restore();
   }
+
+  @override
+  bool shouldRepaint(_EmojiPainter old) => old.sticker != sticker;
+}
+
+/// Paints an emoji sticker into a square of [side].
+void _paintEmojiSticker(ui.Canvas canvas, double side, BuiltinSticker sticker) {
   final tile = RRect.fromRectAndRadius(
     Rect.fromLTRB(side * .07, side * .07, side * .93, side * .93),
     Radius.circular(side / 4),
@@ -386,7 +428,24 @@ Future<Uint8List> drawBuiltinSticker(
   int side = 512,
 }) async {
   final recorder = ui.PictureRecorder();
-  paintBuiltinSticker(ui.Canvas(recorder), side.toDouble(), sticker);
+  final canvas = ui.Canvas(recorder);
+  if (sticker.illustrated) {
+    final codec = await ui.instantiateImageCodec(
+      await loadIllustratedSticker(sticker),
+    );
+    final image = (await codec.getNextFrame()).image;
+    codec.dispose();
+    paintImage(
+      canvas: canvas,
+      rect: Offset.zero & Size.square(side.toDouble()),
+      image: image,
+      fit: BoxFit.contain,
+      filterQuality: FilterQuality.medium,
+    );
+    image.dispose();
+  } else {
+    _paintEmojiSticker(canvas, side.toDouble(), sticker);
+  }
   final picture = recorder.endRecording();
   final image = await picture.toImage(side, side);
   picture.dispose();
