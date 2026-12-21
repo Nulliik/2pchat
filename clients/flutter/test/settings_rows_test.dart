@@ -73,6 +73,9 @@ void main() {
     expect(find.text('Язык'), findsOneWidget);
     expect(find.byKey(const ValueKey('settings-language-ru')), findsOneWidget);
     expect(find.byKey(const ValueKey('settings-language-en')), findsOneWidget);
+    for (final language in ['de', 'es', 'fr', 'pt']) {
+      expect(find.byKey(ValueKey('settings-language-$language')), findsNothing);
+    }
     expect(find.byIcon(Icons.check_rounded), findsOneWidget);
   });
 

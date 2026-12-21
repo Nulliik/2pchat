@@ -79,6 +79,8 @@
   "renewAddressTitle": "Mudar o endereço?",
   "renewAddressHint": "Os contatos conectados recebem o novo endereço. Os demais só poderão encontrar você quando você se conectar a eles.",
   "peerSend": "Enviar mensagem",
+  "sendOptions": "Mais opções de envio",
+  "sendOnce": "Enviar mensagem para visualização única",
   "peerFingerprintError": "Confira a impressão digital do contato.",
   "peerConnectError": "Falha ao conectar ou autenticar o contato.",
   "peerSendError": "Não foi possível colocar a mensagem na fila. O texto continua aqui.",

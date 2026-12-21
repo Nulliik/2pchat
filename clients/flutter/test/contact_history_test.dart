@@ -1,10 +1,59 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:twopchat_preview/l10n/app_localizations.dart';
-import 'package:twopchat_preview/messenger/pinned_message_banner.dart';
 import 'package:twopchat_preview/messenger/contact_history.dart';
+import 'package:twopchat_preview/messenger/pinned_message_banner.dart';
+import 'package:twopchat_preview/theme/twopchat_theme.dart';
 
 void main() {
+  for (final brightness in Brightness.values) {
+    testWidgets('empty chat hint stays legible in $brightness theme', (
+      tester,
+    ) async {
+      final controller = ScrollController();
+      addTearDown(controller.dispose);
+      final theme = brightness == Brightness.dark
+          ? twopchatTheme(Brightness.dark, amoled: true)
+          : twopchatTheme(Brightness.light);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: twopchatTheme(Brightness.light),
+          darkTheme: theme,
+          themeMode: brightness == Brightness.dark
+              ? ThemeMode.dark
+              : ThemeMode.light,
+          locale: const Locale('en'),
+          localizationsDelegates: const [
+            AppLocalizations.delegate,
+            ...GlobalMaterialLocalizations.delegates,
+          ],
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: ColoredBox(
+              color: const Color(0xfff4bd25),
+              child: ContactHistory(
+                controller: controller,
+                itemCount: 0,
+                itemBuilder: (_, _) => const SizedBox.shrink(),
+                hasMore: false,
+                onOlder: null,
+              ),
+            ),
+          ),
+        ),
+      );
+
+      final surface = tester.widget<Material>(
+        find.byKey(const ValueKey('contact-empty-hint-surface')),
+      );
+      expect(surface.color, theme.colorScheme.surface);
+      final hint = tester.widget<Text>(
+        find.text('Write your first message below.'),
+      );
+      expect(hint.style?.color, theme.colorScheme.onSurface);
+    });
+  }
+
   testWidgets('latest-message button has a large circular touch target', (
     tester,
   ) async {

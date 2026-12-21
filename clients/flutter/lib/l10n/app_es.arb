@@ -79,6 +79,8 @@
   "renewAddressTitle": "¿Cambiar la dirección?",
   "renewAddressHint": "Los contactos conectados reciben la nueva dirección. Los demás solo podrán localizarte cuando te conectes con ellos.",
   "peerSend": "Enviar mensaje",
+  "sendOptions": "Más opciones de envío",
+  "sendOnce": "Enviar mensaje de una sola visualización",
   "peerFingerprintError": "Comprueba la huella del contacto.",
   "peerConnectError": "No se pudo conectar o autenticar al contacto.",
   "peerSendError": "No se pudo poner el mensaje en cola. El texto sigue aquí.",

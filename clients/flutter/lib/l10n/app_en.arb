@@ -115,6 +115,8 @@
   "renewAddressTitle": "Change the address?",
   "renewAddressHint": "Contacts you are connected to receive the new address. Others can reach you only after you connect to them.",
   "peerSend": "Send message",
+  "sendOptions": "Other send options",
+  "sendOnce": "Send view-once message",
   "peerFingerprintError": "Check the peer fingerprint.",
   "peerConnectError": "Could not reach or authenticate the peer.",
   "peerSendError": "Couldn’t queue the message. Your text is still here.",

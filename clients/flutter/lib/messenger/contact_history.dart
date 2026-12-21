@@ -30,7 +30,31 @@ class ContactHistory extends StatelessWidget {
       children: [
         Positioned.fill(
           child: itemCount == 0
-              ? Center(child: Text(strings.emptyThreadHint))
+              ? Center(
+                  child: Material(
+                    key: const ValueKey('contact-empty-hint-surface'),
+                    color: Theme.of(context).colorScheme.surface,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(18),
+                      side: BorderSide(
+                        color: Theme.of(context).colorScheme.outlineVariant,
+                      ),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 20,
+                        vertical: 14,
+                      ),
+                      child: Text(
+                        strings.emptyThreadHint,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.onSurface,
+                        ),
+                      ),
+                    ),
+                  ),
+                )
               : ListView.builder(
                   key: const ValueKey('contact-history'),
                   controller: controller,

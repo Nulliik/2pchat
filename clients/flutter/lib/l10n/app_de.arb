@@ -79,6 +79,8 @@
   "renewAddressTitle": "Adresse ändern?",
   "renewAddressHint": "Verbundene Kontakte erhalten die neue Adresse. Andere erreichen dich erst, wenn du dich mit ihnen verbindest.",
   "peerSend": "Nachricht senden",
+  "sendOptions": "Weitere Sendeoptionen",
+  "sendOnce": "Nachricht zur einmaligen Ansicht senden",
   "peerFingerprintError": "Prüfe den Fingerabdruck.",
   "peerConnectError": "Verbindung oder Authentifizierung fehlgeschlagen.",
   "peerSendError": "Die Nachricht konnte nicht eingereiht werden. Dein Text ist noch da.",

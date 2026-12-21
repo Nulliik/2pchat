@@ -48,7 +48,11 @@ void main() {
     focus.dispose();
   });
 
-  testWidgets('tapping send keeps ordinary text behavior', (tester) async {
+  testWidgets('send options expose one-time sending on a phone width', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(320, 720));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
     final draft = TextEditingController(text: 'Hello');
     final focus = FocusNode();
     final voice = VoiceComposer(_UnusedHub(), 'peer');
@@ -74,12 +78,27 @@ void main() {
         ),
       ),
     );
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.byTooltip('Other send options'), findsOneWidget);
+    expect(
+      tester.getSize(find.byKey(const ValueKey('contact-send-options'))),
+      const Size(48, 48),
+    );
 
     await tester.tap(find.byKey(const ValueKey('contact-send')));
     await tester.pumpAndSettle();
 
     expect(regularSends, 1);
     expect(oneTimeSends, 0);
+
+    await tester.tap(find.byKey(const ValueKey('contact-send-options')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('contact-send-once')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('contact-send-once')));
+    await tester.pumpAndSettle();
+    expect(regularSends, 1);
+    expect(oneTimeSends, 1);
 
     await voice.close();
     draft.dispose();

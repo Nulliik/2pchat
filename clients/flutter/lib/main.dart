@@ -11,6 +11,7 @@ import 'chat/chat_workspace.dart';
 import 'chat/sqlite_chat_store.dart';
 import 'engine/engine_startup_error.dart';
 import 'l10n/app_localizations.dart';
+import 'l10n/app_locale.dart';
 import 'lock/app_lock.dart';
 import 'lock/lock_screen.dart';
 import 'keyboard_privacy.dart';
@@ -22,23 +23,6 @@ import 'profile/erase_profile.dart';
 import 'profile/preview_profile.dart';
 import 'theme/twopchat_theme.dart';
 import 'update/update_service.dart';
-
-Locale resolveAppLocale({
-  required Locale? preference,
-  required List<Locale> platformLocales,
-}) {
-  const fallback = Locale('en');
-  final selected = preference ?? platformLocales.firstOrNull;
-  if (selected == null ||
-      !AppLocalizations.supportedLocales.any(
-        (locale) => locale.languageCode == selected.languageCode,
-      )) {
-    return fallback;
-  }
-  return basicLocaleListResolution([
-    selected,
-  ], AppLocalizations.supportedLocales);
-}
 
 void main(List<String> args) {
   final option = args.where((arg) => arg.startsWith('--profile=')).firstOrNull;
@@ -172,7 +156,7 @@ class _TwopchatAppState extends State<TwopchatApp> {
       AppLocalizations.delegate,
       ...GlobalMaterialLocalizations.delegates,
     ],
-    supportedLocales: AppLocalizations.supportedLocales,
+    supportedLocales: appSupportedLocales,
     locale: _activeLocale,
     themeMode: _themeMode,
     theme: twopchatTheme(Brightness.light, accent: _accent),

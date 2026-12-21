@@ -79,6 +79,8 @@
   "renewAddressTitle": "Changer l’adresse ?",
   "renewAddressHint": "Les contacts connectés reçoivent la nouvelle adresse. Les autres ne pourront vous joindre que lorsque vous vous connecterez à eux.",
   "peerSend": "Envoyer le message",
+  "sendOptions": "Autres options d’envoi",
+  "sendOnce": "Envoyer en lecture unique",
   "peerFingerprintError": "Vérifiez l’empreinte du contact.",
   "peerConnectError": "La connexion ou l’authentification a échoué.",
   "peerSendError": "Impossible de mettre le message en file d’attente. Ton texte est toujours là.",

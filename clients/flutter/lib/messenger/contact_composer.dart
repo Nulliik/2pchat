@@ -257,7 +257,6 @@ class _ContactComposerState extends State<ContactComposer> {
                     ComposerSlot(
                       child: widget.editing || hasText
                           ? _SendButton(
-                              key: const ValueKey('contact-send'),
                               enabled: hasText,
                               onSend: widget.onSend,
                               onSendOneTime: widget.onSendOneTime,
@@ -282,7 +281,6 @@ class _ContactComposerState extends State<ContactComposer> {
 
 class _SendButton extends StatefulWidget {
   const _SendButton({
-    super.key,
     required this.enabled,
     required this.onSend,
     required this.onSendOneTime,
@@ -305,92 +303,115 @@ class _SendButtonState extends State<_SendButton> {
         ? Duration.zero
         : const Duration(milliseconds: 180);
     final strings = AppLocalizations.of(context);
-    return Tooltip(
-      message: strings.peerSend,
-      child: Semantics(
-        button: true,
-        onTap: widget.enabled ? widget.onSend : null,
-        customSemanticsActions: {
-          if (widget.enabled && widget.onSendOneTime != null)
-            CustomSemanticsAction(label: strings.attachmentViewOnce):
-                widget.onSendOneTime!,
-        },
-        child: GestureDetector(
-          onTap: widget.enabled ? widget.onSend : null,
-          onLongPressStart: widget.enabled && widget.onSendOneTime != null
-              ? (_) {
-                  setState(() => _holding = true);
-                  Haptics.press();
-                }
-              : null,
-          onLongPressCancel: _resetHold,
-          onLongPressEnd: widget.onSendOneTime == null
-              ? null
-              : (_) {
-                  _resetHold();
-                  if (widget.enabled) widget.onSendOneTime!();
-                },
-          child: Stack(
-            clipBehavior: Clip.none,
-            children: [
-              if (_holding)
-                Positioned(
-                  right: 0,
-                  bottom: 52,
-                  child: TweenAnimationBuilder<double>(
-                    tween: Tween(begin: 0.85, end: 1),
-                    duration: duration,
-                    builder: (context, scale, child) =>
-                        Transform.scale(scale: scale, child: child),
-                    child: Material(
-                      color: Theme.of(context).colorScheme.inverseSurface,
-                      borderRadius: BorderRadius.circular(16),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 8,
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Tooltip(
+          message: strings.peerSend,
+          child: Semantics(
+            button: true,
+            onTap: widget.enabled ? widget.onSend : null,
+            customSemanticsActions: {
+              if (widget.enabled && widget.onSendOneTime != null)
+                CustomSemanticsAction(label: strings.sendOnce):
+                    widget.onSendOneTime!,
+            },
+            child: GestureDetector(
+              key: const ValueKey('contact-send'),
+              onTap: widget.enabled ? widget.onSend : null,
+              onLongPressStart: widget.enabled && widget.onSendOneTime != null
+                  ? (_) {
+                      setState(() => _holding = true);
+                      Haptics.press();
+                    }
+                  : null,
+              onLongPressCancel: _resetHold,
+              onLongPressEnd: widget.onSendOneTime == null
+                  ? null
+                  : (_) {
+                      _resetHold();
+                      if (widget.enabled) widget.onSendOneTime!();
+                    },
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  if (_holding)
+                    Positioned(
+                      right: 0,
+                      bottom: 52,
+                      child: TweenAnimationBuilder<double>(
+                        tween: Tween(begin: 0.85, end: 1),
+                        duration: duration,
+                        builder: (context, scale, child) =>
+                            Transform.scale(scale: scale, child: child),
+                        child: Material(
+                          color: Theme.of(context).colorScheme.inverseSurface,
+                          borderRadius: BorderRadius.circular(16),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 8,
+                            ),
+                            child: Text(
+                              strings.attachmentViewOnce,
+                              style: TextStyle(
+                                color: Theme.of(context)
+                                    .colorScheme
+                                    .onInverseSurface,
+                              ),
+                            ),
+                          ),
                         ),
-                        child: Text(
-                          strings.attachmentViewOnce,
-                          style: TextStyle(
-                            color: Theme.of(context)
-                                .colorScheme
-                                .onInverseSurface,
+                      ),
+                    ),
+                  AnimatedScale(
+                    scale: _holding ? 1.12 : 1,
+                    duration: duration,
+                    curve: Curves.easeOutCubic,
+                    child: Material(
+                      color: Theme.of(context).colorScheme.primary,
+                      shape: const CircleBorder(),
+                      clipBehavior: Clip.antiAlias,
+                      child: SizedBox.square(
+                        dimension: 44,
+                        child: Center(
+                          child: AnimatedSwitcher(
+                            duration: duration,
+                            child: Icon(
+                              _holding
+                                  ? Icons.timer_10_rounded
+                                  : Icons.arrow_upward_rounded,
+                              key: ValueKey(_holding),
+                              color: Theme.of(context).colorScheme.onPrimary,
+                            ),
                           ),
                         ),
                       ),
                     ),
                   ),
-                ),
-              AnimatedScale(
-                scale: _holding ? 1.12 : 1,
-                duration: duration,
-                curve: Curves.easeOutCubic,
-                child: Material(
-                  color: Theme.of(context).colorScheme.primary,
-                  shape: const CircleBorder(),
-                  clipBehavior: Clip.antiAlias,
-                  child: SizedBox.square(
-                    dimension: 44,
-                    child: Center(
-                      child: AnimatedSwitcher(
-                        duration: duration,
-                        child: Icon(
-                          _holding
-                              ? Icons.timer_10_rounded
-                              : Icons.arrow_upward_rounded,
-                          key: ValueKey(_holding),
-                          color: Theme.of(context).colorScheme.onPrimary,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
+                ],
               ),
-            ],
+            ),
           ),
         ),
-      ),
+        if (widget.onSendOneTime != null)
+          MenuAnchor(
+            menuChildren: [
+              MenuItemButton(
+                key: const ValueKey('contact-send-once'),
+                onPressed: widget.enabled ? widget.onSendOneTime : null,
+                leadingIcon: const Icon(Icons.timer_10_outlined),
+                child: Text(strings.sendOnce),
+              ),
+            ],
+            builder: (context, controller, child) => IconButton(
+              key: const ValueKey('contact-send-options'),
+              tooltip: strings.sendOptions,
+              onPressed: widget.enabled ? controller.open : null,
+              icon: const Icon(Icons.more_horiz_rounded),
+            ),
+          ),
+      ],
     );
   }
 

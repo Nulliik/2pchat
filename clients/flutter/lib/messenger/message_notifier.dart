@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 
 import '../groups/group_text.dart';
 import '../l10n/app_localizations.dart';
+import '../l10n/app_locale.dart';
 import '../peer/peer_notifications.dart';
 import 'messenger_hub.dart';
 
@@ -64,9 +65,9 @@ class MessageNotifier {
     try {
       final post = await _hub.groups.post(group, event);
       if (post != null && !post.deleted) {
-        final locale = basicLocaleListResolution(
-          WidgetsBinding.instance.platformDispatcher.locales,
-          AppLocalizations.supportedLocales,
+        final locale = resolveAppLocale(
+          preference: null,
+          platformLocales: WidgetsBinding.instance.platformDispatcher.locales,
         );
         message = groupPreview(
           lookupAppLocalizations(locale),
@@ -92,9 +93,9 @@ class MessageNotifier {
     String conversation = '',
   }) {
     if (inForeground(WidgetsBinding.instance.lifecycleState)) return;
-    final locale = basicLocaleListResolution(
-      WidgetsBinding.instance.platformDispatcher.locales,
-      AppLocalizations.supportedLocales,
+    final locale = resolveAppLocale(
+      preference: null,
+      platformLocales: WidgetsBinding.instance.platformDispatcher.locales,
     );
     unawaited(
       settings.show(
