@@ -186,6 +186,45 @@ void main() {
     expect(sent.single['showText'], isFalse);
   });
 
+  test('a reply typed in a notification is sent only when allowed', () async {
+    final directory = Directory.systemTemp.createTempSync(
+      '2pchat-notification-reply-',
+    );
+    addTearDown(() => directory.deleteSync(recursive: true));
+    final settings = PeerNotifications(_TestProfile(directory));
+    addTearDown(settings.close);
+    await settings.load();
+    final sent = <(String, String)>[];
+    settings.replyHandler = (peer, text) async {
+      sent.add((peer, text));
+      return true;
+    };
+    // As MessageNotifications.kt calls it.
+    Future<Object?> reply() async {
+      const codec = StandardMethodCodec();
+      final answer = await TestDefaultBinaryMessengerBinding
+          .instance
+          .defaultBinaryMessenger
+          .handlePlatformMessage(
+            replyChannel.name,
+            codec.encodeMethodCall(
+              const MethodCall('notificationReply', {
+                'peer': 'peer',
+                'text': ' hello ',
+              }),
+            ),
+            null,
+          );
+      return codec.decodeEnvelope(answer!);
+    }
+
+    expect(await reply(), isFalse);
+    expect(sent, isEmpty);
+    await settings.setQuickReply(true);
+    expect(await reply(), isTrue);
+    expect(sent, [('peer', 'hello')]);
+  });
+
   testWidgets('returning to the application takes its notification back', (
     tester,
   ) async {

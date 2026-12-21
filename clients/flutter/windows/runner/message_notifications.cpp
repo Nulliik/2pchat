@@ -2,7 +2,8 @@
 
 #include <shellapi.h>
 
-#include <iterator>
+#include <algorithm>
+#include <string>
 
 #include "resource.h"
 
@@ -16,6 +17,35 @@ NOTIFYICONDATAW IconData(HWND window) {
   data.hWnd = window;
   data.uID = kNoticeId;
   return data;
+}
+
+std::wstring TextOf(const flutter::EncodableMap& notice, const char* key) {
+  const auto entry = notice.find(flutter::EncodableValue(key));
+  if (entry == notice.end()) {
+    return {};
+  }
+  const auto* text = std::get_if<std::string>(&entry->second);
+  if (!text || text->empty()) {
+    return {};
+  }
+  const int size = static_cast<int>(text->size());
+  std::wstring wide(
+      MultiByteToWideChar(CP_UTF8, 0, text->data(), size, nullptr, 0), L'\0');
+  MultiByteToWideChar(CP_UTF8, 0, text->data(), size, wide.data(),
+                      static_cast<int>(wide.size()));
+  return wide;
+}
+
+// Copies as much of the text as fits, without half of a surrogate pair.
+template <size_t N>
+void CopyText(const std::wstring& text, wchar_t (&field)[N]) {
+  size_t length = std::min(text.size(), N - 1);
+  if (length < text.size() && length > 0 &&
+      IS_HIGH_SURROGATE(text[length - 1])) {
+    --length;
+  }
+  std::copy_n(text.data(), length, field);
+  field[length] = L'\0';
 }
 }  // namespace
 
@@ -34,8 +64,9 @@ MessageNotifications::MessageNotifications(HWND window,
       RemoveIcon();
       result->Success();
     } else if (method == "show") {
-      if (const auto* text = std::get_if<std::string>(call.arguments())) {
-        Show(*text);
+      if (const auto* notice =
+              std::get_if<flutter::EncodableMap>(call.arguments())) {
+        Show(*notice);
       }
       result->Success();
     } else {
@@ -64,16 +95,15 @@ MessageNotifications::~MessageNotifications() {
   RemoveIcon();
 }
 
-void MessageNotifications::Show(const std::string& text) {
-  if (text.empty() || text.size() > 512) {
+void MessageNotifications::Show(const flutter::EncodableMap& arguments) {
+  const std::wstring message = TextOf(arguments, "message");
+  if (message.empty()) {
     return;
   }
+  const std::wstring title = TextOf(arguments, "title");
   auto notice = IconData(window_);
-  if (!MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text.c_str(), -1,
-                           notice.szInfo,
-                           static_cast<int>(std::size(notice.szInfo)))) {
-    return;
-  }
+  CopyText(message, notice.szInfo);
+  CopyText(title.empty() ? L"2PChat" : title, notice.szInfoTitle);
   if (!icon_added_) {
     auto icon = IconData(window_);
     icon.uFlags = NIF_ICON | NIF_TIP | NIF_MESSAGE;
@@ -89,7 +119,6 @@ void MessageNotifications::Show(const std::string& text) {
 
   notice.uFlags = NIF_INFO;
   notice.dwInfoFlags = NIIF_INFO | NIIF_RESPECT_QUIET_TIME;
-  wcscpy_s(notice.szInfoTitle, L"2PChat");
   if (!Shell_NotifyIconW(NIM_MODIFY, &notice)) {
     RemoveIcon();
   }
