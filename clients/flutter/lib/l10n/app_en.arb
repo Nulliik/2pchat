@@ -730,7 +730,7 @@
   "groupAdminsOnly": "Only administrators write",
   "groupTorOnly": "Only over Tor",
   "groupTorOnlyHint": "Everything of this group goes over Tor only, also between contacts. This cannot be turned off again. Members without Tor get nothing, not even this change.",
-  "groupMuted": "Mute notifications",
+  "groupSound": "Sound",
   "groupReceipts": "Show members what I have read",
   "groupWaitingKey": "waiting for the group key",
   "groupPoll": "Poll",

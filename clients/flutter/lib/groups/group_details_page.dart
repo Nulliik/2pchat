@@ -408,20 +408,23 @@ class _GroupDetailsPageState extends State<GroupDetailsPage> {
     final running = details.row.open;
     return Scaffold(
       appBar: AppBar(
-        title: Text(strings.groupInfo),
+        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
         actions: [
+          if (active && details.canInfo)
+            IconButton(
+              key: const ValueKey('group-edit'),
+              tooltip: strings.messageEdit,
+              onPressed: _busy ? null : _edit,
+              icon: const Icon(Icons.edit_outlined),
+            ),
           PopupMenuButton<String>(
             key: const ValueKey('group-more-actions'),
             tooltip: strings.groupMoreActions,
             enabled: !_busy,
             onSelected: (action) {
               switch (action) {
-                case 'edit':
-                  unawaited(_edit());
                 case 'log':
                   unawaited(_log());
-                case 'settings':
-                  _settings();
                 case 'again':
                   unawaited(_again());
                 case 'forget':
@@ -433,23 +436,6 @@ class _GroupDetailsPageState extends State<GroupDetailsPage> {
               }
             },
             itemBuilder: (context) => [
-              if (active && details.canInfo)
-                PopupMenuItem(
-                  key: const ValueKey('group-edit'),
-                  value: 'edit',
-                  child: _ActionMenuLabel(
-                    icon: Icons.edit_outlined,
-                    label: strings.messageEdit,
-                  ),
-                ),
-              PopupMenuItem(
-                key: const ValueKey('group-open-settings'),
-                value: 'settings',
-                child: _ActionMenuLabel(
-                  icon: Icons.settings_outlined,
-                  label: strings.settings,
-                ),
-              ),
               PopupMenuItem(
                 key: const ValueKey('group-log'),
                 value: 'log',
@@ -513,56 +499,52 @@ class _GroupDetailsPageState extends State<GroupDetailsPage> {
                           _GroupProfileHeader(
                             groups: _groups,
                             details: details,
-                            onInvite: active && details.canInvite && !_busy
-                                ? _invite
-                                : null,
-                            onWallpaper: active && !_busy ? _wallpaper : null,
+                          ),
+                          const SizedBox(height: 16),
+                          _GroupActions(
+                            children: [
+                              if (active && details.canInvite)
+                                _GroupAction(
+                                  key: const ValueKey('group-add'),
+                                  icon: Icons.person_add_alt_rounded,
+                                  label: strings.groupInvite,
+                                  onTap: _busy ? null : _invite,
+                                ),
+                              _GroupAction(
+                                key: const ValueKey('group-mute'),
+                                icon: details.row.muted
+                                    ? Icons.notifications_off_outlined
+                                    : Icons.notifications_outlined,
+                                label: strings.groupSound,
+                                tooltip: details.row.muted
+                                    ? strings.contactUnmute
+                                    : strings.contactMute,
+                                toggled: !details.row.muted,
+                                onTap: _busy
+                                    ? null
+                                    : () => _run('mute', {
+                                        'on': !details.row.muted,
+                                      }),
+                              ),
+                              if (active)
+                                _GroupAction(
+                                  key: const ValueKey('group-wallpaper'),
+                                  icon: Icons.wallpaper_outlined,
+                                  label: strings.wallpaper,
+                                  onTap: _busy ? null : _wallpaper,
+                                ),
+                              _GroupAction(
+                                key: const ValueKey('group-open-settings'),
+                                icon: Icons.settings_outlined,
+                                label: strings.settings,
+                                onTap: _busy ? null : _settings,
+                              ),
+                            ],
                           ),
                           if (details.about.isNotEmpty) ...[
                             const SizedBox(height: 8),
-                            Card(
-                              clipBehavior: Clip.antiAlias,
-                              child: ExpansionTile(
-                                key: const ValueKey('group-about'),
-                                title: Text(strings.groupAbout),
-                                subtitle: Text(
-                                  details.about,
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                                childrenPadding: const EdgeInsets.fromLTRB(
-                                  16,
-                                  0,
-                                  16,
-                                  16,
-                                ),
-                                children: [
-                                  SelectableText(
-                                    details.about,
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .bodyMedium,
-                                  ),
-                                ],
-                              ),
-                            ),
+                            _GroupAbout(about: details.about),
                           ],
-                          const SizedBox(height: 8),
-                          Card(
-                            clipBehavior: Clip.antiAlias,
-                            child: Column(
-                              children: [
-                                SwitchListTile(
-                                  key: const ValueKey('group-mute'),
-                                  value: details.row.muted,
-                                  title: Text(strings.groupMuted),
-                                  onChanged: _busy
-                                      ? null
-                                      : (on) => _run('mute', {'on': on}),
-                                ),
-                              ],
-                            ),
-                          ),
                         ],
                       ),
                     ),
@@ -575,6 +557,10 @@ class _GroupDetailsPageState extends State<GroupDetailsPage> {
                         isScrollable: true,
                         tabAlignment: TabAlignment.start,
                         tabs: [
+                          Tab(
+                            key: const ValueKey('group-tab-people'),
+                            text: strings.groupPeople,
+                          ),
                           Tab(
                             key: const ValueKey('group-tab-media'),
                             text: strings.sharedMedia,
@@ -591,10 +577,6 @@ class _GroupDetailsPageState extends State<GroupDetailsPage> {
                             key: const ValueKey('group-tab-voice'),
                             text: strings.sharedVoice,
                           ),
-                          Tab(
-                            key: const ValueKey('group-tab-people'),
-                            text: strings.groupPeople,
-                          ),
                         ],
                       ),
                     ),
@@ -602,6 +584,12 @@ class _GroupDetailsPageState extends State<GroupDetailsPage> {
                 ],
                 body: TabBarView(
                   children: [
+                    _GroupPeopleList(
+                      hub: widget.hub,
+                      people: details.people,
+                      busy: _busy,
+                      onPerson: _person,
+                    ),
                     for (final kind in SharedKind.values)
                       GroupSharedList(
                         key: ValueKey('group-shared-${kind.name}'),
@@ -610,12 +598,6 @@ class _GroupDetailsPageState extends State<GroupDetailsPage> {
                         kind: kind,
                         onSelect: (event) => _close(OpenPost(event)),
                       ),
-                    _GroupPeopleList(
-                      hub: widget.hub,
-                      people: details.people,
-                      busy: _busy,
-                      onPerson: _person,
-                    ),
                   ],
                 ),
               ),
@@ -628,85 +610,220 @@ class _GroupDetailsPageState extends State<GroupDetailsPage> {
 }
 
 class _GroupProfileHeader extends StatelessWidget {
-  const _GroupProfileHeader({
-    required this.groups,
-    required this.details,
-    required this.onInvite,
-    required this.onWallpaper,
-  });
+  const _GroupProfileHeader({required this.groups, required this.details});
 
   final Groups groups;
   final GroupDetails details;
-  final VoidCallback? onInvite;
-  final VoidCallback? onWallpaper;
 
   @override
   Widget build(BuildContext context) {
     final strings = AppLocalizations.of(context);
     final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
-      decoration: BoxDecoration(
-        color: colors.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: colors.outlineVariant),
-      ),
-      child: Column(
-        children: [
-          GroupAvatar(groups: groups, row: details.row, radius: 38),
-          const SizedBox(height: 8),
-          Text(
-            key: const ValueKey('group-profile-title'),
-            details.row.title,
-            textAlign: TextAlign.center,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: theme.textTheme.headlineSmall?.copyWith(
-              fontWeight: FontWeight.w700,
-            ),
+    return Column(
+      children: [
+        GroupAvatar(groups: groups, row: details.row, radius: 48),
+        const SizedBox(height: 12),
+        Text(
+          key: const ValueKey('group-profile-title'),
+          details.row.title,
+          textAlign: TextAlign.center,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: theme.textTheme.headlineSmall?.copyWith(
+            fontWeight: FontWeight.w700,
           ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          strings.groupMembers(details.row.members),
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+        if (details.waiting > 0) ...[
           const SizedBox(height: 4),
           Text(
-            strings.groupMembers(details.row.members),
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: colors.onSurfaceVariant,
-            ),
+            strings.groupWaiting(details.waiting),
+            textAlign: TextAlign.center,
+            style: theme.textTheme.bodySmall,
           ),
-          if (details.waiting > 0) ...[
-            const SizedBox(height: 4),
-            Text(
-              strings.groupWaiting(details.waiting),
-              textAlign: TextAlign.center,
-              style: theme.textTheme.bodySmall,
-            ),
-          ],
-          if (onInvite != null || onWallpaper != null) ...[
-            const SizedBox(height: 8),
-            Wrap(
-              alignment: WrapAlignment.center,
-              spacing: 8,
-              runSpacing: 8,
+        ],
+      ],
+    );
+  }
+}
+
+/// Buttons of equal width in one row, or in two columns where labels would
+/// not fit.
+class _GroupActions extends StatelessWidget {
+  const _GroupActions({required this.children});
+
+  static const _gap = 6.0;
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final least = MediaQuery.textScalerOf(context).scale(68);
+      final fits =
+          (constraints.maxWidth + _gap) / (least + _gap) >= children.length;
+      final columns = fits ? children.length : 2;
+      return Column(
+        children: [
+          for (var start = 0; start < children.length; start += columns) ...[
+            if (start > 0) const SizedBox(height: _gap),
+            Row(
               children: [
-                if (onInvite != null)
-                  FilledButton.tonalIcon(
-                    key: const ValueKey('group-add'),
-                    onPressed: onInvite,
-                    icon: const Icon(Icons.person_add_alt_rounded),
-                    label: Text(strings.groupInvite),
-                  ),
-                if (onWallpaper != null)
-                  OutlinedButton.icon(
-                    key: const ValueKey('group-wallpaper'),
-                    onPressed: onWallpaper,
-                    icon: const Icon(Icons.wallpaper_outlined),
-                    label: Text(strings.wallpaper),
-                  ),
+                for (final (index, child)
+                    in children.skip(start).take(columns).indexed) ...[
+                  if (index > 0) const SizedBox(width: _gap),
+                  Expanded(child: child),
+                ],
               ],
             ),
           ],
         ],
+      );
+    },
+  );
+}
+
+class _GroupAction extends StatelessWidget {
+  const _GroupAction({
+    super.key,
+    required this.icon,
+    required this.label,
+    required this.onTap,
+    this.tooltip,
+    this.toggled,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback? onTap;
+  final String? tooltip;
+  final bool? toggled;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return Semantics(
+      button: true,
+      enabled: onTap != null,
+      toggled: toggled,
+      child: Tooltip(
+        message: tooltip ?? label,
+        excludeFromSemantics: true,
+        child: Material(
+          color: colors.surfaceContainerHigh,
+          borderRadius: BorderRadius.circular(14),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 10),
+              child: Column(
+                children: [
+                  Icon(icon, color: colors.primary),
+                  const SizedBox(height: 4),
+                  // One height, also for a label that is scaled down.
+                  SizedBox(
+                    height: MediaQuery.textScalerOf(context).scale(18),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        label,
+                        maxLines: 1,
+                        style: theme.textTheme.labelMedium,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The description. A long one is cut until it is opened.
+class _GroupAbout extends StatefulWidget {
+  const _GroupAbout({required this.about});
+
+  final String about;
+
+  @override
+  State<_GroupAbout> createState() => _GroupAboutState();
+}
+
+class _GroupAboutState extends State<_GroupAbout> {
+  static const _lines = 4;
+
+  bool _open = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    final style = theme.textTheme.bodyLarge;
+    return Card(
+      key: const ValueKey('group-about'),
+      clipBehavior: Clip.antiAlias,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final painter = TextPainter(
+            text: TextSpan(text: widget.about, style: style),
+            textDirection: Directionality.of(context),
+            textScaler: MediaQuery.textScalerOf(context),
+            maxLines: _lines,
+          )..layout(maxWidth: constraints.maxWidth - 32);
+          final long = painter.didExceedMaxLines;
+          painter.dispose();
+          return InkWell(
+            onTap: long ? () => setState(() => _open = !_open) : null,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (long && !_open)
+                    Text(
+                      widget.about,
+                      maxLines: _lines,
+                      overflow: TextOverflow.ellipsis,
+                      style: style,
+                    )
+                  else
+                    SelectableText(widget.about, style: style),
+                  const SizedBox(height: 2),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          strings.groupAbout,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                      if (long)
+                        Icon(
+                          _open
+                              ? Icons.expand_less_rounded
+                              : Icons.expand_more_rounded,
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
       ),
     );
   }

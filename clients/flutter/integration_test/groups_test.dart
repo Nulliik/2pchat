@@ -602,7 +602,6 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byType(BackButton).last);
     await tester.pumpAndSettle();
-    await tap(key('group-more-actions'));
     await tap(key('group-open-settings'));
     await tap(key('group-settings-connections'));
     await tap(key('group-contacts'));
