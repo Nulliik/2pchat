@@ -479,6 +479,7 @@
   "groupsOff": "Os grupos estão desativados: a chave não pode ser lida.",
   "groupsDamaged": "Alguns grupos não podem ser lidos.",
   "groupInfo": "Info do grupo",
+  "groupMoreActions": "Mais ações do grupo",
   "groupInvite": "Convidar",
   "groupLeave": "Sair do grupo",
   "groupLeaveHint": "O grupo some deste aparelho. O dono remove você quando souber.",

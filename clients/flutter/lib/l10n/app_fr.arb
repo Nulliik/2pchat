@@ -479,6 +479,7 @@
   "groupsOff": "Les groupes sont désactivés : leur clé est illisible.",
   "groupsDamaged": "Certains groupes sont illisibles.",
   "groupInfo": "Infos du groupe",
+  "groupMoreActions": "Autres actions du groupe",
   "groupInvite": "Inviter",
   "groupLeave": "Quitter le groupe",
   "groupLeaveHint": "Le groupe disparaît de cet appareil. Le propriétaire vous retirera quand il l’apprendra.",

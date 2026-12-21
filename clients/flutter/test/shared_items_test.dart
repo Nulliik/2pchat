@@ -53,6 +53,14 @@ class _Groups extends Fake implements Groups {
   }) async => (posts: items, more: false);
 
   @override
+  Future<Uint8List?> file(
+    String group,
+    String event,
+    int index, {
+    bool sticker = false,
+  }) async => null;
+
+  @override
   String nameOf(String fingerprint, String inGroup) => inGroup;
 }
 
@@ -240,10 +248,48 @@ void main() {
       GroupSharedList(groups: groups, group: 'group', kind: SharedKind.media),
     );
 
-    await tester.longPress(find.byKey(const ValueKey('shared-g1-0-clip.mp4')));
+    await tester.longPress(find.byKey(const ValueKey('group-media-g1-0')));
     await tester.pumpAndSettle();
 
     expect(result.value, 'g1');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('group media selection can stay on the profile route', (
+    tester,
+  ) async {
+    final post = GroupPost({
+      'id': 'g1',
+      'from': 'member',
+      'name': 'Member',
+      'kind': 'message',
+      'time': 0,
+      'files': [
+        {'name': 'photo.jpg', 'size': 128, 'have': 128},
+      ],
+    });
+    final selected = <String>[];
+    await tester.pumpWidget(
+      _app(
+        Scaffold(
+          body: GroupSharedList(
+            groups: _Groups([post]),
+            group: 'group',
+            kind: SharedKind.media,
+            onSelect: selected.add,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final tile = find.byKey(const ValueKey('group-media-g1-0'));
+    expect(tile, findsOneWidget);
+    await tester.longPress(tile);
+    await tester.pumpAndSettle();
+
+    expect(selected, ['g1']);
+    expect(find.byType(Scaffold), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

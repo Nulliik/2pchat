@@ -9,6 +9,7 @@ import '../keyboard_privacy.dart';
 import '../messenger/file_transfer_files.dart';
 import '../messenger/messenger_hub.dart';
 import '../messenger/profile_dialog.dart';
+import '../messenger/shared_items.dart';
 import '../peer/peer_notifications.dart';
 import '../profile/user_profile.dart';
 import '../wallpaper/chat_wallpapers.dart';
@@ -43,6 +44,7 @@ class _GroupDetailsPageState extends State<GroupDetailsPage> {
   StreamSubscription<String>? _changes;
   GroupDetails? _details;
   bool _busy = false;
+  bool _loadFailed = false;
 
   @override
   void initState() {
@@ -60,11 +62,19 @@ class _GroupDetailsPageState extends State<GroupDetailsPage> {
   }
 
   Future<void> _load() async {
+    if (mounted && _details == null && _loadFailed) {
+      setState(() => _loadFailed = false);
+    }
     try {
       final details = await _groups.details(widget.group);
-      if (mounted) setState(() => _details = details);
+      if (mounted) {
+        setState(() {
+          _details = details;
+          _loadFailed = false;
+        });
+      }
     } catch (_) {
-      // What is shown stays.
+      if (mounted && _details == null) setState(() => _loadFailed = true);
     }
   }
 
@@ -230,10 +240,23 @@ class _GroupDetailsPageState extends State<GroupDetailsPage> {
     if (mounted) Navigator.pop<GroupDetailsResult>(context, result);
   }
 
-  Future<void> _shared() async {
-    final event = await showGroupShared(context, _groups, widget.group);
-    if (event != null) _close(OpenPost(event));
-  }
+  void _settings() => Navigator.push<void>(
+    context,
+    MaterialPageRoute(
+      builder: (_) => _GroupSettingsPage(
+        hub: widget.hub,
+        group: widget.group,
+        initial: _details!,
+        onPicture: _picture,
+        onWallpaper: _wallpaper,
+        onConnections: _connections,
+        onAdminsOnly: (on) async {
+          await _run('update', {'adminsOnly': on}, asks: true);
+        },
+        onTorOnly: _torOnly,
+      ),
+    ),
+  );
 
   /// Where the owner is lost, or the group frozen, people go on in another one.
   Future<void> _again() async {
@@ -332,205 +355,583 @@ class _GroupDetailsPageState extends State<GroupDetailsPage> {
     if (details == null) {
       return Scaffold(
         appBar: AppBar(title: Text(strings.groupInfo)),
-        body: const Center(child: CircularProgressIndicator()),
+        body: Center(
+          child: _loadFailed
+              ? Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(strings.groupActionError),
+                    const SizedBox(height: 8),
+                    TextButton.icon(
+                      onPressed: _load,
+                      icon: const Icon(Icons.refresh_rounded),
+                      label: Text(strings.retry),
+                    ),
+                  ],
+                )
+              : const CircularProgressIndicator(),
+        ),
       );
     }
     final active = details.row.state == GroupState.active;
     final running = details.row.open;
+    final conversation = PeerNotifications.groupConversation(widget.group);
     return Scaffold(
       appBar: AppBar(
         title: Text(strings.groupInfo),
         actions: [
-          if (active && details.canInfo)
-            IconButton(
-              key: const ValueKey('group-edit'),
-              tooltip: strings.messageEdit,
-              onPressed: _busy ? null : _edit,
-              icon: const Icon(Icons.edit_rounded),
-            ),
+          PopupMenuButton<String>(
+            key: const ValueKey('group-more-actions'),
+            tooltip: strings.groupMoreActions,
+            enabled: !_busy,
+            onSelected: (action) {
+              switch (action) {
+                case 'edit':
+                  unawaited(_edit());
+                case 'log':
+                  unawaited(_log());
+                case 'settings':
+                  _settings();
+                case 'again':
+                  unawaited(_again());
+                case 'forget':
+                  unawaited(_forget());
+                case 'leave':
+                  unawaited(_leave());
+                case 'end':
+                  unawaited(_end());
+              }
+            },
+            itemBuilder: (context) => [
+              if (active && details.canInfo)
+                PopupMenuItem(
+                  key: const ValueKey('group-edit'),
+                  value: 'edit',
+                  child: _ActionMenuLabel(
+                    icon: Icons.edit_outlined,
+                    label: strings.messageEdit,
+                  ),
+                ),
+              PopupMenuItem(
+                key: const ValueKey('group-open-settings'),
+                value: 'settings',
+                child: _ActionMenuLabel(
+                  icon: Icons.settings_outlined,
+                  label: strings.settings,
+                ),
+              ),
+              PopupMenuItem(
+                key: const ValueKey('group-log'),
+                value: 'log',
+                child: _ActionMenuLabel(
+                  icon: Icons.history_rounded,
+                  label: strings.groupLog,
+                ),
+              ),
+              if (!(active && details.isOwner))
+                PopupMenuItem(
+                  key: const ValueKey('group-again'),
+                  value: 'again',
+                  child: _ActionMenuLabel(
+                    icon: Icons.group_add_outlined,
+                    label: strings.groupAgain,
+                  ),
+                ),
+              PopupMenuItem(
+                value: 'forget',
+                child: _ActionMenuLabel(
+                  icon: Icons.cleaning_services_outlined,
+                  label: strings.contactClear,
+                ),
+              ),
+              PopupMenuItem(
+                key: const ValueKey('group-leave'),
+                value: 'leave',
+                child: _ActionMenuLabel(
+                  icon: Icons.logout_rounded,
+                  label: running ? strings.groupLeave : strings.groupGone,
+                ),
+              ),
+              if (active && details.isOwner)
+                PopupMenuItem(
+                  key: const ValueKey('group-end'),
+                  value: 'end',
+                  child: _ActionMenuLabel(
+                    icon: Icons.delete_forever_outlined,
+                    label: strings.groupEnd,
+                    color: Theme.of(context).colorScheme.error,
+                  ),
+                ),
+            ],
+            icon: const Icon(Icons.more_vert_rounded),
+          ),
         ],
       ),
       body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 760),
-            child: ListView(
-              children: [
-                ListTile(
-                  contentPadding: const EdgeInsets.all(16),
-                  leading: GroupAvatar(
-                    groups: _groups,
-                    row: details.row,
-                    radius: 28,
-                  ),
-                  title: Text(details.row.title),
-                  subtitle: details.about.isEmpty
-                      ? null
-                      : SelectableText(details.about),
-                ),
-                if (details.waiting > 0)
-                  ListTile(
-                    leading: const Icon(Icons.hourglass_empty_rounded),
-                    title: Text(strings.groupWaiting(details.waiting)),
-                  ),
-                SwitchListTile(
-                  key: const ValueKey('group-mute'),
-                  value: details.row.muted,
-                  title: Text(strings.groupMuted),
-                  onChanged: _busy ? null : (on) => _run('mute', {'on': on}),
-                ),
-                if (widget.notifications case final notifications?)
-                  ListenableBuilder(
-                    listenable: notifications,
-                    builder: (context, _) {
-                      final conversation = PeerNotifications.groupConversation(
-                        widget.group,
-                      );
-                      final messenger = ScaffoldMessenger.of(context);
-                      return SwitchListTile(
-                        key: const ValueKey('group-notification-preview'),
-                        value: notifications.showMessageTextFor(conversation),
-                        title: Text(strings.notificationShowText),
-                        subtitle: Text(strings.notificationPrivacyHint),
-                        onChanged: (show) => unawaited(
-                          notifications
-                              .setShowMessageTextFor(conversation, show)
-                              .catchError((Object _) {
-                                if (!messenger.mounted) return;
-                                messenger.showSnackBar(
-                                  SnackBar(
-                                    content: Text(
-                                      strings.notificationSettingsError,
-                                    ),
+        child: DefaultTabController(
+          length: SharedKind.values.length + 1,
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 760),
+              child: NestedScrollView(
+                headerSliverBuilder: (context, _) => [
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+                      child: Column(
+                        children: [
+                          _GroupProfileHeader(
+                            groups: _groups,
+                            details: details,
+                            onInvite: active && details.canInvite && !_busy
+                                ? _invite
+                                : null,
+                          ),
+                          if (details.about.isNotEmpty) ...[
+                            const SizedBox(height: 8),
+                            Card(
+                              clipBehavior: Clip.antiAlias,
+                              child: ExpansionTile(
+                                key: const ValueKey('group-about'),
+                                title: Text(strings.groupAbout),
+                                subtitle: Text(
+                                  details.about,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                                childrenPadding: const EdgeInsets.fromLTRB(
+                                  16,
+                                  0,
+                                  16,
+                                  16,
+                                ),
+                                children: [
+                                  SelectableText(
+                                    details.about,
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .bodyMedium,
                                   ),
-                                );
-                              }),
-                        ),
-                      );
-                    },
-                  ),
-                ListenableBuilder(
-                  listenable: _groups,
-                  builder: (context, _) => SwitchListTile(
-                    value: _groups.receipts,
-                    title: Text(strings.groupReceipts),
-                    onChanged: (on) => unawaited(
-                      _groups.setReceipts(on).catchError((Object _) {}),
+                                ],
+                              ),
+                            ),
+                          ],
+                          const SizedBox(height: 8),
+                          Card(
+                            clipBehavior: Clip.antiAlias,
+                            child: Column(
+                              children: [
+                                SwitchListTile(
+                                  key: const ValueKey('group-mute'),
+                                  value: details.row.muted,
+                                  title: Text(strings.groupMuted),
+                                  onChanged: _busy
+                                      ? null
+                                      : (on) => _run('mute', {'on': on}),
+                                ),
+                                if (widget.notifications
+                                    case final notifications?)
+                                  ListenableBuilder(
+                                    listenable: notifications,
+                                    builder: (context, _) {
+                                      final messenger = ScaffoldMessenger.of(
+                                        context,
+                                      );
+                                      return SwitchListTile(
+                                        key: const ValueKey(
+                                          'group-notification-preview',
+                                        ),
+                                        value: notifications.showMessageTextFor(
+                                          conversation,
+                                        ),
+                                        title: Text(
+                                          strings.notificationShowText,
+                                        ),
+                                        subtitle: Text(
+                                          strings.notificationPrivacyHint,
+                                        ),
+                                        onChanged: (show) => unawaited(
+                                          notifications
+                                              .setShowMessageTextFor(
+                                                conversation,
+                                                show,
+                                              )
+                                              .catchError((Object _) {
+                                                if (!messenger.mounted) return;
+                                                messenger.showSnackBar(
+                                                  SnackBar(
+                                                    content: Text(
+                                                      strings
+                                                          .notificationSettingsError,
+                                                    ),
+                                                  ),
+                                                );
+                                              }),
+                                        ),
+                                      );
+                                    },
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
-                ),
-                if (active)
-                  ListTile(
-                    key: const ValueKey('group-connections'),
-                    leading: const Icon(Icons.hub_outlined),
-                    title: Text(strings.groupConnections),
-                    subtitle: Text(
-                      details.tor
-                          ? strings.groupViaTor
-                          : strings.groupViaContacts,
+                  SliverPersistentHeader(
+                    pinned: true,
+                    delegate: _GroupTabsDelegate(
+                      color: Theme.of(context).colorScheme.surface,
+                      tabBar: TabBar(
+                        isScrollable: true,
+                        tabAlignment: TabAlignment.start,
+                        tabs: [
+                          Tab(
+                            key: const ValueKey('group-tab-media'),
+                            text: strings.sharedMedia,
+                          ),
+                          Tab(
+                            key: const ValueKey('group-tab-files'),
+                            text: strings.sharedFiles,
+                          ),
+                          Tab(
+                            key: const ValueKey('group-tab-links'),
+                            text: strings.sharedLinks,
+                          ),
+                          Tab(
+                            key: const ValueKey('group-tab-voice'),
+                            text: strings.sharedVoice,
+                          ),
+                          Tab(
+                            key: const ValueKey('group-tab-people'),
+                            text: strings.groupPeople,
+                          ),
+                        ],
+                      ),
                     ),
-                    onTap: _busy ? null : _connections,
                   ),
-                if (active && details.canInfo) ...[
-                  ListTile(
-                    leading: const Icon(Icons.image_outlined),
-                    title: Text(strings.profilePicture),
-                    onTap: _busy ? null : _picture,
-                  ),
-                  ListTile(
-                    leading: const Icon(Icons.wallpaper_rounded),
-                    title: Text(strings.wallpaper),
-                    onTap: _busy ? null : _wallpaper,
-                  ),
-                  SwitchListTile(
-                    value: details.adminsOnly,
-                    title: Text(strings.groupAdminsOnly),
-                    onChanged: _busy
-                        ? null
-                        : (on) =>
-                              _run('update', {'adminsOnly': on}, asks: true),
-                  ),
-                  SwitchListTile(
-                    value: details.torOnly,
-                    title: Text(strings.groupTorOnly),
-                    onChanged: _busy || details.torOnly
-                        ? null
-                        : (_) => _torOnly(),
-                  ),
-                ] else if (details.torOnly)
-                  ListTile(
-                    leading: const Icon(Icons.shield_outlined),
-                    title: Text(strings.groupTorOnly),
-                  ),
-                const Divider(),
-                ListTile(
-                  title: Text(
-                    strings.groupMembers(details.row.members),
-                    style: Theme.of(context).textTheme.titleSmall,
-                  ),
-                  trailing: active && details.canInvite
-                      ? TextButton.icon(
-                          key: const ValueKey('group-add'),
-                          onPressed: _busy ? null : _invite,
-                          icon: const Icon(Icons.person_add_alt_rounded),
-                          label: Text(strings.groupInvite),
-                        )
-                      : null,
-                ),
-                for (final person in details.people)
-                  _PersonRow(
-                    hub: widget.hub,
-                    person: person,
-                    onTap: _busy || person.me ? null : () => _person(person),
-                  ),
-                const Divider(),
-                ListTile(
-                  key: const ValueKey('group-shared'),
-                  leading: const Icon(Icons.perm_media_outlined),
-                  title: Text(strings.groupShared),
-                  onTap: _shared,
-                ),
-                ListTile(
-                  key: const ValueKey('group-log'),
-                  leading: const Icon(Icons.history_rounded),
-                  title: Text(strings.groupLog),
-                  onTap: _log,
-                ),
-                if (!(active && details.isOwner))
-                  ListTile(
-                    key: const ValueKey('group-again'),
-                    leading: const Icon(Icons.group_add_outlined),
-                    title: Text(strings.groupAgain),
-                    onTap: _busy ? null : _again,
-                  ),
-                ListTile(
-                  leading: const Icon(Icons.cleaning_services_outlined),
-                  title: Text(strings.contactClear),
-                  onTap: _busy ? null : _forget,
-                ),
-                ListTile(
-                  key: const ValueKey('group-leave'),
-                  leading: const Icon(Icons.logout_rounded),
-                  title: Text(running ? strings.groupLeave : strings.groupGone),
-                  onTap: _busy ? null : _leave,
-                ),
-                if (active && details.isOwner)
-                  ListTile(
-                    key: const ValueKey('group-end'),
-                    leading: Icon(
-                      Icons.delete_forever_outlined,
-                      color: Theme.of(context).colorScheme.error,
+                ],
+                body: TabBarView(
+                  children: [
+                    for (final kind in SharedKind.values)
+                      GroupSharedList(
+                        key: ValueKey('group-shared-${kind.name}'),
+                        groups: _groups,
+                        group: widget.group,
+                        kind: kind,
+                        onSelect: (event) => _close(OpenPost(event)),
+                      ),
+                    _GroupPeopleList(
+                      hub: widget.hub,
+                      people: details.people,
+                      busy: _busy,
+                      onPerson: _person,
                     ),
-                    title: Text(strings.groupEnd),
-                    onTap: _busy ? null : _end,
-                  ),
-              ],
+                  ],
+                ),
+              ),
             ),
           ),
         ),
       ),
     );
   }
+}
+
+class _GroupProfileHeader extends StatelessWidget {
+  const _GroupProfileHeader({
+    required this.groups,
+    required this.details,
+    required this.onInvite,
+  });
+
+  final Groups groups;
+  final GroupDetails details;
+  final VoidCallback? onInvite;
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
+      decoration: BoxDecoration(
+        color: colors.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: colors.outlineVariant),
+      ),
+      child: Column(
+        children: [
+          GroupAvatar(groups: groups, row: details.row, radius: 38),
+          const SizedBox(height: 8),
+          Text(
+            details.row.title,
+            textAlign: TextAlign.center,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.headlineSmall?.copyWith(
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            strings.groupMembers(details.row.members),
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: colors.onSurfaceVariant,
+            ),
+          ),
+          if (details.waiting > 0) ...[
+            const SizedBox(height: 4),
+            Text(
+              strings.groupWaiting(details.waiting),
+              textAlign: TextAlign.center,
+              style: theme.textTheme.bodySmall,
+            ),
+          ],
+          if (onInvite != null) ...[
+            const SizedBox(height: 8),
+            FilledButton.tonalIcon(
+              key: const ValueKey('group-add'),
+              onPressed: onInvite,
+              icon: const Icon(Icons.person_add_alt_rounded),
+              label: Text(strings.groupInvite),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _GroupTabsDelegate extends SliverPersistentHeaderDelegate {
+  const _GroupTabsDelegate({required this.color, required this.tabBar});
+
+  final Color color;
+  final TabBar tabBar;
+
+  @override
+  double get minExtent => tabBar.preferredSize.height;
+
+  @override
+  double get maxExtent => tabBar.preferredSize.height;
+
+  @override
+  Widget build(
+    BuildContext context,
+    double shrinkOffset,
+    bool overlapsContent,
+  ) => Material(color: color, child: tabBar);
+
+  @override
+  bool shouldRebuild(covariant _GroupTabsDelegate oldDelegate) =>
+      color != oldDelegate.color || tabBar != oldDelegate.tabBar;
+}
+
+class _GroupPeopleList extends StatelessWidget {
+  const _GroupPeopleList({
+    required this.hub,
+    required this.people,
+    required this.busy,
+    required this.onPerson,
+  });
+
+  final MessengerHub hub;
+  final List<GroupPerson> people;
+  final bool busy;
+  final ValueChanged<GroupPerson> onPerson;
+
+  @override
+  Widget build(BuildContext context) => ListView.builder(
+    padding: const EdgeInsets.symmetric(vertical: 8),
+    itemCount: people.length,
+    itemBuilder: (context, index) {
+      final person = people[index];
+      return _PersonRow(
+        hub: hub,
+        person: person,
+        onTap: busy || person.me ? null : () => onPerson(person),
+      );
+    },
+  );
+}
+
+class _GroupSettingsPage extends StatefulWidget {
+  const _GroupSettingsPage({
+    required this.hub,
+    required this.group,
+    required this.initial,
+    required this.onPicture,
+    required this.onWallpaper,
+    required this.onConnections,
+    required this.onAdminsOnly,
+    required this.onTorOnly,
+  });
+
+  final MessengerHub hub;
+  final String group;
+  final GroupDetails initial;
+  final Future<void> Function() onPicture;
+  final Future<void> Function() onWallpaper;
+  final Future<void> Function() onConnections;
+  final Future<void> Function(bool) onAdminsOnly;
+  final Future<void> Function() onTorOnly;
+
+  @override
+  State<_GroupSettingsPage> createState() => _GroupSettingsPageState();
+}
+
+class _GroupSettingsPageState extends State<_GroupSettingsPage> {
+  GroupDetails? _details;
+  bool _busy = false;
+
+  Groups get _groups => widget.hub.groups;
+
+  @override
+  void initState() {
+    super.initState();
+    _details = widget.initial;
+    unawaited(_load());
+  }
+
+  Future<void> _load() async {
+    try {
+      final details = await _groups.details(widget.group);
+      if (mounted) setState(() => _details = details);
+    } catch (_) {
+      // Keep the last loaded settings visible if a refresh fails.
+    }
+  }
+
+  Future<void> _perform(Future<void> Function() action) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      await action();
+      await _load();
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(AppLocalizations.of(context).groupActionError),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = AppLocalizations.of(context);
+    final details = _details;
+    if (details == null) {
+      return Scaffold(
+        appBar: AppBar(title: Text(strings.settings)),
+        body: const Center(child: CircularProgressIndicator()),
+      );
+    }
+    final active = details.row.state == GroupState.active;
+    return Scaffold(
+      appBar: AppBar(title: Text(strings.settings)),
+      body: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+          children: [
+            Card(
+              clipBehavior: Clip.antiAlias,
+              child: Column(
+                children: [
+                  if (active && details.canInfo) ...[
+                    ListTile(
+                      key: const ValueKey('group-settings-picture'),
+                      leading: const Icon(Icons.image_outlined),
+                      title: Text(strings.profilePicture),
+                      onTap: _busy ? null : () => _perform(widget.onPicture),
+                    ),
+                    ListTile(
+                      key: const ValueKey('group-settings-wallpaper'),
+                      leading: const Icon(Icons.wallpaper_rounded),
+                      title: Text(strings.wallpaper),
+                      onTap: _busy ? null : () => _perform(widget.onWallpaper),
+                    ),
+                  ],
+                  if (active)
+                    ListTile(
+                      key: const ValueKey('group-settings-connections'),
+                      leading: const Icon(Icons.hub_outlined),
+                      title: Text(strings.groupConnections),
+                      subtitle: Text(
+                        details.tor
+                            ? strings.groupViaTor
+                            : strings.groupViaContacts,
+                      ),
+                      onTap: _busy
+                          ? null
+                          : () => _perform(widget.onConnections),
+                    ),
+                  if (active && details.canInfo) ...[
+                    SwitchListTile(
+                      key: const ValueKey('group-settings-admins-only'),
+                      value: details.adminsOnly,
+                      title: Text(strings.groupAdminsOnly),
+                      onChanged: _busy
+                          ? null
+                          : (on) => _perform(() => widget.onAdminsOnly(on)),
+                    ),
+                    SwitchListTile(
+                      key: const ValueKey('group-settings-tor-only'),
+                      value: details.torOnly,
+                      title: Text(strings.groupTorOnly),
+                      onChanged: _busy || details.torOnly
+                          ? null
+                          : (_) => _perform(widget.onTorOnly),
+                    ),
+                  ] else if (details.torOnly)
+                    ListTile(
+                      leading: const Icon(Icons.shield_outlined),
+                      title: Text(strings.groupTorOnly),
+                    ),
+                  ListenableBuilder(
+                    listenable: _groups,
+                    builder: (context, _) => SwitchListTile(
+                      key: const ValueKey('group-settings-receipts'),
+                      value: _groups.receipts,
+                      title: Text(strings.groupReceipts),
+                      onChanged: _busy
+                          ? null
+                          : (on) => _perform(() => _groups.setReceipts(on)),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ActionMenuLabel extends StatelessWidget {
+  const _ActionMenuLabel({required this.icon, required this.label, this.color});
+
+  final IconData icon;
+  final String label;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    children: [
+      Icon(icon, color: color),
+      const SizedBox(width: 12),
+      Flexible(
+        child: Text(label, style: TextStyle(color: color)),
+      ),
+    ],
+  );
 }
 
 class _PersonRow extends StatelessWidget {

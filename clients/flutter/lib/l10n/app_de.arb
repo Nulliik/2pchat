@@ -479,6 +479,7 @@
   "groupsOff": "Gruppen sind aus: ihr Schlüssel ist nicht lesbar.",
   "groupsDamaged": "Manche Gruppen sind nicht lesbar.",
   "groupInfo": "Gruppeninfo",
+  "groupMoreActions": "Weitere Gruppenaktionen",
   "groupInvite": "Einladen",
   "groupLeave": "Gruppe verlassen",
   "groupLeaveHint": "Die Gruppe verschwindet von diesem Gerät. Der Eigentümer entfernt Sie, sobald er davon erfährt.",

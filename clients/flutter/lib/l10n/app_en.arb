@@ -685,6 +685,7 @@
   "groupsOff": "Groups are off: their key cannot be read.",
   "groupsDamaged": "Some groups cannot be read.",
   "groupInfo": "Group info",
+  "groupMoreActions": "More group actions",
   "groupInvite": "Invite",
   "groupLeave": "Leave group",
   "groupLeaveHint": "The group disappears from this device. The owner removes you when it learns of it.",

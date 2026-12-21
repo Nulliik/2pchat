@@ -105,6 +105,7 @@ class GroupSharedList extends StatefulWidget {
     required this.group,
     required this.kind,
     this.from,
+    this.onSelect,
   });
 
   final Groups groups;
@@ -113,6 +114,9 @@ class GroupSharedList extends StatefulWidget {
 
   /// Only what this member sent.
   final String? from;
+
+  /// Keeps the current route open and returns the selected post to its owner.
+  final ValueChanged<String>? onSelect;
 
   @override
   State<GroupSharedList> createState() => _GroupSharedListState();
@@ -135,12 +139,32 @@ class _GroupSharedListState extends State<GroupSharedList>
         ),
       ),
     );
-    if (mounted && selected is String) Navigator.pop(context, selected);
+    if (!mounted || selected is! String) return;
+    final onSelect = widget.onSelect;
+    if (onSelect != null) {
+      onSelect(selected);
+    } else {
+      Navigator.pop(context, selected);
+    }
+  }
+
+  bool _onScroll(ScrollNotification notification) {
+    if (notification.depth == 0 &&
+        notification.metrics.axis == Axis.vertical &&
+        notification.metrics.extentAfter <= 500) {
+      unawaited(_load());
+    }
+    return false;
   }
 
   void _jumpToPost(String id) {
     Haptics.select();
-    Navigator.pop(context, id);
+    final onSelect = widget.onSelect;
+    if (onSelect != null) {
+      onSelect(id);
+    } else {
+      Navigator.pop(context, id);
+    }
   }
 
   SharedMediaEntry _viewerItem(GroupSharedItem item) {
@@ -270,61 +294,185 @@ class _GroupSharedListState extends State<GroupSharedList>
     super.build(context);
     final strings = AppLocalizations.of(context);
     if (_items.isEmpty && !_more) {
-      return Center(child: Text(strings.sharedEmpty));
+      return SharedEmptyNote(kind: widget.kind);
     }
-    return ListView.builder(
-      padding: const EdgeInsets.symmetric(vertical: 8),
-      itemCount: _items.length + (_more ? 1 : 0),
-      itemBuilder: (context, at) {
-        if (at == _items.length) {
-          return Center(
-            child: _loading
-                ? const Padding(
-                    padding: EdgeInsets.all(16),
-                    child: CircularProgressIndicator(),
-                  )
-                : TextButton(
-                    onPressed: _load,
-                    child: Text(_failed ? strings.retry : strings.loadOlder),
-                  ),
-          );
-        }
-        final (:post, :index, :label, :icon) = _items[at];
-        final file = index < 0 ? null : post.files[index];
-        final thumbnail =
-            icon == Icons.image_outlined &&
-            file != null &&
-            file.complete &&
-            file.size <= 8 * 1024 * 1024;
-        final date = MaterialLocalizations.of(context)
-            .formatShortDate(post.time.toLocal());
-        return ListTile(
-          key: ValueKey('shared-${post.id}-$index-$label'),
-          leading: thumbnail
-              ? SharedPhoto(
-                  load: () => widget.groups.file(widget.group, post.id, index),
-                )
-              : Icon(icon),
-          title: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
-          subtitle: Text(
-            '${widget.groups.nameOf(post.from, post.name)} · $date',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
+    if (widget.kind == SharedKind.media) {
+      return NotificationListener<ScrollNotification>(
+        onNotification: _onScroll,
+        child: GridView.builder(
+          padding: const EdgeInsets.all(2),
+          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: 4,
+            crossAxisSpacing: 2,
+            mainAxisSpacing: 2,
           ),
-          trailing: file == null
-              ? IconButton(
-                  tooltip: MaterialLocalizations.of(context).copyButtonLabel,
-                  onPressed: () =>
-                      Clipboard.setData(ClipboardData(text: label)),
-                  icon: const Icon(Icons.copy_rounded),
-                )
-              : null,
-          onTap: widget.kind == SharedKind.media
-              ? () => _openMedia(at)
-              : () => _jumpToPost(post.id),
-          onLongPress: () => _jumpToPost(post.id),
-        );
-      },
+          itemCount: _items.length + (_more ? 1 : 0),
+          itemBuilder: (context, at) {
+            if (at == _items.length) {
+              return Center(
+                child: _loading
+                    ? const CircularProgressIndicator()
+                    : IconButton(
+                        tooltip: _failed ? strings.retry : strings.loadOlder,
+                        onPressed: _load,
+                        icon: const Icon(Icons.more_horiz_rounded),
+                      ),
+              );
+            }
+            final item = _items[at];
+            return _GroupMediaTile(
+              key: ValueKey('group-media-${item.post.id}-${item.index}'),
+              load: () => _viewerItem(item).load(),
+              label: item.label,
+              icon: item.icon,
+              video: _viewerItem(item).video,
+              onTap: () => _openMedia(at),
+              onLongPress: () => _jumpToPost(item.post.id),
+            );
+          },
+        ),
+      );
+    }
+    return NotificationListener<ScrollNotification>(
+      onNotification: _onScroll,
+      child: ListView.builder(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        itemCount: _items.length + (_more ? 1 : 0),
+        itemBuilder: (context, at) {
+          if (at == _items.length) {
+            return Center(
+              child: _loading
+                  ? const Padding(
+                      padding: EdgeInsets.all(16),
+                      child: CircularProgressIndicator(),
+                    )
+                  : TextButton(
+                      onPressed: _load,
+                      child: Text(_failed ? strings.retry : strings.loadOlder),
+                    ),
+            );
+          }
+          final (:post, :index, :label, :icon) = _items[at];
+          final file = index < 0 ? null : post.files[index];
+          final thumbnail =
+              icon == Icons.image_outlined &&
+              file != null &&
+              file.complete &&
+              file.size <= 8 * 1024 * 1024;
+          final date = MaterialLocalizations.of(context)
+              .formatShortDate(post.time.toLocal());
+          return ListTile(
+            key: ValueKey('shared-${post.id}-$index-$label'),
+            leading: thumbnail
+                ? SharedPhoto(
+                    load: () =>
+                        widget.groups.file(widget.group, post.id, index),
+                  )
+                : Icon(icon),
+            title: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
+            subtitle: Text(
+              '${widget.groups.nameOf(post.from, post.name)} · $date',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+            trailing: file == null
+                ? IconButton(
+                    tooltip: MaterialLocalizations.of(context).copyButtonLabel,
+                    onPressed: () =>
+                        Clipboard.setData(ClipboardData(text: label)),
+                    icon: const Icon(Icons.copy_rounded),
+                  )
+                : null,
+            onTap: widget.kind == SharedKind.media
+                ? () => _openMedia(at)
+                : () => _jumpToPost(post.id),
+            onLongPress: () => _jumpToPost(post.id),
+          );
+        },
+      ),
     );
   }
+}
+
+class _GroupMediaTile extends StatefulWidget {
+  const _GroupMediaTile({
+    super.key,
+    required this.load,
+    required this.label,
+    required this.icon,
+    required this.video,
+    required this.onTap,
+    required this.onLongPress,
+  });
+
+  final Future<Uint8List?> Function() load;
+  final String label;
+  final IconData icon;
+  final bool video;
+  final VoidCallback onTap;
+  final VoidCallback onLongPress;
+
+  @override
+  State<_GroupMediaTile> createState() => _GroupMediaTileState();
+}
+
+class _GroupMediaTileState extends State<_GroupMediaTile> {
+  late final Future<Uint8List?> _preview = widget.load();
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    label: widget.label,
+    button: true,
+    child: Material(
+      color: Theme.of(context).colorScheme.surfaceContainerLow,
+      child: InkWell(
+        onTap: widget.onTap,
+        onLongPress: widget.onLongPress,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            FutureBuilder<Uint8List?>(
+              future: _preview,
+              builder: (context, snapshot) {
+                final bytes = snapshot.data;
+                if (bytes != null) {
+                  return Image.memory(
+                    bytes,
+                    fit: BoxFit.cover,
+                    cacheWidth: 240,
+                    errorBuilder: (_, _, _) => Icon(widget.icon),
+                  );
+                }
+                if (snapshot.connectionState != ConnectionState.done) {
+                  return const Center(
+                    child: SizedBox.square(
+                      dimension: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
+                  );
+                }
+                return Icon(
+                  widget.icon,
+                  size: 36,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                );
+              },
+            ),
+            if (widget.video)
+              const Align(
+                alignment: Alignment.bottomRight,
+                child: Padding(
+                  padding: EdgeInsets.all(5),
+                  child: Icon(
+                    Icons.play_arrow_rounded,
+                    color: Colors.white,
+                    shadows: [Shadow(blurRadius: 4, color: Colors.black87)],
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    ),
+  );
 }

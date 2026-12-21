@@ -479,6 +479,7 @@
   "groupsOff": "Los grupos están desactivados: no se puede leer su clave.",
   "groupsDamaged": "Algunos grupos no se pueden leer.",
   "groupInfo": "Info del grupo",
+  "groupMoreActions": "Más acciones del grupo",
   "groupInvite": "Invitar",
   "groupLeave": "Salir del grupo",
   "groupLeaveHint": "El grupo desaparece de este dispositivo. El propietario le quitará al enterarse.",

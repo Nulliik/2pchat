@@ -213,7 +213,9 @@ void main() {
     await tap(key('group-create'));
     await eventually(
       'the group',
-      () => hub.groups.rows.isNotEmpty && key('group-title').evaluate().isNotEmpty,
+      () =>
+          hub.groups.rows.isNotEmpty &&
+          key('group-title').evaluate().isNotEmpty,
       tester: tester,
     );
     expect(find.text('Our group'), findsWidgets);
@@ -448,14 +450,14 @@ void main() {
 
     // All files of the group lead to their messages.
     await tap(key('group-info'));
-    await tap(key('group-shared'));
-    await tester.tap(find.text('Files'));
+    await tap(key('group-tab-files'));
     await appears(key('shared-$media-0-notes.txt'));
     await tap(key('shared-$media-0-notes.txt'));
     await appears(key('group-title'));
     expect(find.text('Media, files and links'), findsNothing);
     // And a member to the chat with it.
     await tap(key('group-info'));
+    await tap(key('group-tab-people'));
     await tap(key('person-${bot.fingerprint}'));
     expect(find.text('here.txt'), findsNothing); // a file is no media
     await tester.tap(find.text('Files'));
@@ -480,6 +482,7 @@ void main() {
     await appears(find.text('look'));
     await tap(key('group-$group'));
     await tap(key('group-info'));
+    await tap(key('group-tab-people'));
     await tap(key('person-${bot.fingerprint}'));
     await tap(key('person-chat'));
     expect(key('group-title'), findsNothing);
@@ -490,6 +493,7 @@ void main() {
     // Of someone who is no contact, what they sent in the group.
     await hub.removeContact(bot.fingerprint);
     await tap(key('group-info'));
+    await tap(key('group-tab-people'));
     await tap(key('person-${bot.fingerprint}'));
     expect(key('person-chat'), findsNothing);
     await tester.tap(find.text('Files'));
@@ -541,6 +545,7 @@ void main() {
 
     // Details: rights, log, choices; all fits a narrow window with large text.
     await tap(key('group-info'));
+    await tap(key('group-tab-people'));
     await tap(key('person-${bot.fingerprint}'));
     await tap(key('person-menu'));
     await tap(key('person-moderator'));
@@ -559,7 +564,9 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byType(BackButton).last);
     await tester.pumpAndSettle();
-    await tap(key('group-connections'));
+    await tap(key('group-more-actions'));
+    await tap(key('group-open-settings'));
+    await tap(key('group-settings-connections'));
     await tap(key('group-contacts'));
     await tap(key('group-connections-save'));
     await eventually(
@@ -567,6 +574,9 @@ void main() {
       () async => !(await hub.groups.details(group)).tor,
       tester: tester,
     );
+    await tester.tap(find.byType(BackButton).last);
+    await tester.pumpAndSettle();
+    await tap(key('group-more-actions'));
     await tap(key('group-log'));
     await appears(find.textContaining('Bot'));
     await tester.tap(find.byType(BackButton).last);
@@ -583,6 +593,7 @@ void main() {
     await tester.pumpAndSettle();
 
     // The owner cannot just leave; the group ends for everyone.
+    await tap(key('group-more-actions'));
     await tap(key('group-leave'));
     await appears(find.textContaining('owner first'));
     await eventually(
@@ -590,6 +601,7 @@ void main() {
       () => find.byType(SnackBar).evaluate().isEmpty,
       tester: tester,
     );
+    await tap(key('group-more-actions'));
     await tap(key('group-end'));
     await tap(key('group-sure'));
     await eventually(
@@ -616,12 +628,12 @@ void main() {
       tester: tester,
     );
     await tester.pumpAndSettle();
-    expect(find.textContaining('Bot invites you'), findsOneWidget);
-    await tap(key('invite-${hub.groups.invites.single.id}'));
+    await appears(key('invite-${hub.groups.invites.single.id}'));
+    await tap(key('invite-accept'));
     expect(hub.groups.row(theirs), isNull);
     await tester.enterText(key('group-my-name'), 'Me');
     await tester.pumpAndSettle();
-    await tap(key('group-join'));
+    await tester.tap(key('group-join'));
     await eventually(
       'joined',
       () => hub.groups.row(theirs)?.state == GroupState.active,
@@ -635,6 +647,7 @@ void main() {
     }, tester: tester);
     await tap(key('group-info'));
     // People can go on in another group.
+    await tap(key('group-more-actions'));
     await tap(key('group-again'));
     expect(find.text('Theirs'), findsOneWidget);
     expect(
@@ -648,13 +661,16 @@ void main() {
     await tap(key('group-create'));
     await eventually(
       'the new group',
-      () => hub.groups.rows.length == 2 && key('group-title').evaluate().isNotEmpty,
+      () =>
+          hub.groups.rows.length == 2 &&
+          key('group-title').evaluate().isNotEmpty,
       tester: tester,
     );
     await tester.pumpAndSettle();
     expect(key('group-again'), findsNothing);
     await tap(key('group-$theirs'));
     await tap(key('group-info'));
+    await tap(key('group-more-actions'));
     await tap(key('group-leave'));
     await tap(key('group-sure'));
     await eventually(

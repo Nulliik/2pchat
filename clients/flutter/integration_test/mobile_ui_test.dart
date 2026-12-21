@@ -231,6 +231,12 @@ void main() {
         'group details',
         GroupDetailsPage(hub: hub, group: group, notifications: notifications),
       );
+      expect(find.text('Длинное название группы для проверки'), findsOneWidget);
+      expect(find.byKey(const ValueKey('group-tab-media')), findsOneWidget);
+      expect(find.byKey(const ValueKey('group-tab-files')), findsOneWidget);
+      expect(find.byKey(const ValueKey('group-tab-links')), findsOneWidget);
+      expect(find.byKey(const ValueKey('group-tab-voice')), findsOneWidget);
+      expect(find.byKey(const ValueKey('group-tab-people')), findsOneWidget);
       await tapKey('group-notification-preview');
       expect(
         notifications.showMessageTextFor(
@@ -238,6 +244,27 @@ void main() {
         ),
         isTrue,
       );
+      await tapKey('group-more-actions');
+      await tapKey('group-open-settings');
+      expect(
+        find.byKey(const ValueKey('group-settings-wallpaper')),
+        findsOneWidget,
+      );
+      expect(find.byKey(const ValueKey('group-connections')), findsNothing);
+      Navigator.of(
+        t.element(find.byKey(const ValueKey('group-settings-wallpaper'))),
+      ).pop();
+      await t.pump(const Duration(milliseconds: 350));
+      expect(find.byKey(const ValueKey('group-more-actions')), findsOneWidget);
+      final groupStrings = AppLocalizations.of(
+        t.element(find.byType(Scaffold).last),
+      );
+      await tapKey('group-more-actions');
+      expect(find.byKey(const ValueKey('group-log')), findsOneWidget);
+      await tapKey('group-log');
+      expect(find.text(groupStrings.groupLog), findsOneWidget);
+      Navigator.of(t.element(find.text(groupStrings.groupLog))).pop();
+      await t.pump(const Duration(milliseconds: 350));
       await check('pair', PairPage(hub: hub));
       await check(
         'profile',
