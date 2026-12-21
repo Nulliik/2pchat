@@ -16,7 +16,7 @@ class MessageNotifications {
   bool HandleMessage(UINT message, WPARAM wparam, LPARAM lparam) const;
 
  private:
-  void Show(const std::string& text);
+  void Show(const flutter::EncodableMap& arguments);
   void RemoveIcon();
 
   HWND window_;

@@ -4,7 +4,8 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.app.RemoteInput
-import io.flutter.plugin.common.MethodChannel
+import android.os.Handler
+import android.os.Looper
 
 class NotificationReplyReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -14,14 +15,25 @@ class NotificationReplyReceiver : BroadcastReceiver() {
         if (peer.isBlank() || text.isBlank()) return
         val app = context.applicationContext as? PreviewApplication ?: return
         val pending = goAsync()
-        app.notifications.reply(peer, text, object : MethodChannel.Result {
-                override fun success(result: Any?) { pending.finish() }
-                override fun error(code: String, message: String?, details: Any?) { pending.finish() }
-                override fun notImplemented() { pending.finish() }
-            })
+        // Also ended without an answer, when the messenger could not open: a
+        // broadcast that takes longer counts as the application hanging.
+        val handler = Handler(Looper.getMainLooper())
+        var open = true
+        val finish = Runnable {
+            if (open) {
+                open = false
+                pending.finish()
+            }
+        }
+        handler.postDelayed(finish, TIMEOUT_MS)
+        app.notifications.reply(peer, text) {
+            handler.removeCallbacks(finish)
+            finish.run()
+        }
     }
 
     companion object {
+        private const val TIMEOUT_MS = 8_000L
         const val PEER = "reply_peer"
         const val KEY_TEXT = "reply_text"
     }

@@ -279,6 +279,8 @@ class _ContactComposerState extends State<ContactComposer> {
   }
 }
 
+/// Sends on a tap. Holding it, or a right click, opens the other ways to send:
+/// one is chosen with a tap, or by sliding to it without lifting the finger.
 class _SendButton extends StatefulWidget {
   const _SendButton({
     required this.enabled,
@@ -295,7 +297,123 @@ class _SendButton extends StatefulWidget {
 }
 
 class _SendButtonState extends State<_SendButton> {
-  bool _holding = false;
+  final _menu = MenuController();
+  final _focus = FocusNode();
+  final _onceKey = GlobalKey();
+  final _onceFocus = FocusNode();
+  bool _open = false;
+  bool _focused = false;
+  bool _overOnce = false;
+
+  @override
+  void dispose() {
+    _focus.dispose();
+    _onceFocus.dispose();
+    super.dispose();
+  }
+
+  void _openFromKeyboard() {
+    _menu.open();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _menu.isOpen) _onceFocus.requestFocus();
+    });
+  }
+
+  void _hold() {
+    Haptics.press();
+    _menu.open();
+  }
+
+  bool _isOverOnce(Offset position) {
+    final box = _onceKey.currentContext?.findRenderObject();
+    return box is RenderBox &&
+        box.hasSize &&
+        (Offset.zero & box.size).contains(box.globalToLocal(position));
+  }
+
+  void _slide(Offset position) {
+    final over = _menu.isOpen && _isOverOnce(position);
+    if (over == _overOnce) return;
+    if (over) Haptics.select();
+    setState(() => _overOnce = over);
+  }
+
+  void _release() {
+    if (!_overOnce) return;
+    setState(() => _overOnce = false);
+    _sendOnce();
+  }
+
+  void _sendOnce() {
+    _menu.close();
+    if (widget.enabled) widget.onSendOneTime?.call();
+  }
+
+  void _cancelSlide() {
+    if (_overOnce) setState(() => _overOnce = false);
+  }
+
+  /// The menu, above the button and in line with its end.
+  Widget _options(
+    BuildContext context,
+    RawMenuOverlayInfo info,
+    Duration duration,
+  ) {
+    final strings = AppLocalizations.of(context);
+    final colors = Theme.of(context).colorScheme;
+    final rtl = Directionality.of(context) == TextDirection.rtl;
+    final width = info.overlaySize.width;
+    return Positioned(
+      left: rtl ? info.anchorRect.left : null,
+      right: rtl ? null : width - info.anchorRect.right,
+      bottom: info.overlaySize.height - info.anchorRect.top + 8,
+      child: TapRegion(
+        groupId: info.tapRegionGroupId,
+        onTapOutside: (_) => _menu.close(),
+        // The draft keeps the focus, and a phone its keyboard.
+        child: TextFieldTapRegion(
+          child: TweenAnimationBuilder<double>(
+            tween: Tween(begin: 0, end: 1),
+            duration: duration,
+            curve: Curves.easeOutCubic,
+            builder: (context, shown, child) => Opacity(
+              opacity: shown,
+              child: Transform.scale(
+                scale: 0.9 + 0.1 * shown,
+                alignment: rtl ? Alignment.bottomLeft : Alignment.bottomRight,
+                child: child,
+              ),
+            ),
+            child: Material(
+              key: _onceKey,
+              color: colors.surfaceContainerHigh,
+              elevation: 3,
+              borderRadius: BorderRadius.circular(16),
+              clipBehavior: Clip.antiAlias,
+              child: MenuItemButton(
+                key: const ValueKey('contact-send-once'),
+                focusNode: _onceFocus,
+                requestFocusOnHover: false,
+                closeOnActivate: false,
+                onPressed: widget.enabled ? _sendOnce : null,
+                style: MenuItemButton.styleFrom(
+                  minimumSize: const Size(0, 52),
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  backgroundColor: _overOnce ? colors.secondaryContainer : null,
+                ),
+                leadingIcon: const Icon(Icons.timer_10_outlined),
+                child: ConstrainedBox(
+                  // A long label wraps on a narrow phone.
+                  constraints: BoxConstraints(maxWidth: width - 120),
+                  child: Text(strings.sendOnce),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -303,119 +421,95 @@ class _SendButtonState extends State<_SendButton> {
         ? Duration.zero
         : const Duration(milliseconds: 180);
     final strings = AppLocalizations.of(context);
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Tooltip(
+    final colors = Theme.of(context).colorScheme;
+    final onSend = widget.enabled ? widget.onSend : null;
+    final onSendOneTime = widget.enabled ? widget.onSendOneTime : null;
+    final hasMenu = onSendOneTime != null;
+    return RawMenuAnchor(
+      controller: _menu,
+      onOpen: () => setState(() => _open = true),
+      onClose: () {
+        if (mounted) setState(() => _open = false);
+      },
+      overlayBuilder: (context, info) => _options(context, info, duration),
+      child: TextFieldTapRegion(
+        child: Tooltip(
           message: strings.peerSend,
+          // Holding opens the menu instead; a mouse still shows it.
+          triggerMode: TooltipTriggerMode.manual,
           child: Semantics(
             button: true,
-            onTap: widget.enabled ? widget.onSend : null,
+            onLongPressHint: hasMenu ? strings.sendOptions : null,
             customSemanticsActions: {
-              if (widget.enabled && widget.onSendOneTime != null)
-                CustomSemanticsAction(label: strings.sendOnce):
-                    widget.onSendOneTime!,
+              CustomSemanticsAction(label: strings.sendOnce): ?onSendOneTime,
             },
-            child: GestureDetector(
-              key: const ValueKey('contact-send'),
-              onTap: widget.enabled ? widget.onSend : null,
-              onLongPressStart: widget.enabled && widget.onSendOneTime != null
-                  ? (_) {
-                      setState(() => _holding = true);
-                      Haptics.press();
-                    }
-                  : null,
-              onLongPressCancel: _resetHold,
-              onLongPressEnd: widget.onSendOneTime == null
-                  ? null
-                  : (_) {
-                      _resetHold();
-                      if (widget.enabled) widget.onSendOneTime!();
-                    },
-              child: Stack(
-                clipBehavior: Clip.none,
-                children: [
-                  if (_holding)
-                    Positioned(
-                      right: 0,
-                      bottom: 52,
-                      child: TweenAnimationBuilder<double>(
-                        tween: Tween(begin: 0.85, end: 1),
-                        duration: duration,
-                        builder: (context, scale, child) =>
-                            Transform.scale(scale: scale, child: child),
-                        child: Material(
-                          color: Theme.of(context).colorScheme.inverseSurface,
-                          borderRadius: BorderRadius.circular(16),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 8,
-                            ),
-                            child: Text(
-                              strings.attachmentViewOnce,
-                              style: TextStyle(
-                                color: Theme.of(context)
-                                    .colorScheme
-                                    .onInverseSurface,
-                              ),
-                            ),
-                          ),
+            child: FocusableActionDetector(
+              enabled: widget.enabled,
+              focusNode: _focus,
+              onShowFocusHighlight: (focused) =>
+                  setState(() => _focused = focused),
+              shortcuts: {
+                if (hasMenu) ...const {
+                  SingleActivator(LogicalKeyboardKey.contextMenu):
+                      _MenuIntent(),
+                  SingleActivator(LogicalKeyboardKey.f10, shift: true):
+                      _MenuIntent(),
+                },
+              },
+              actions: {
+                ActivateIntent: CallbackAction<ActivateIntent>(
+                  onInvoke: (_) => onSend?.call(),
+                ),
+                _MenuIntent: CallbackAction<_MenuIntent>(
+                  onInvoke: (_) => _openFromKeyboard(),
+                ),
+              },
+              child: GestureDetector(
+                key: const ValueKey('contact-send'),
+                behavior: HitTestBehavior.opaque,
+                onTap: onSend,
+                onSecondaryTap: hasMenu ? _menu.open : null,
+                onLongPressStart: hasMenu ? (_) => _hold() : null,
+                onLongPressMoveUpdate: hasMenu
+                    ? (details) => _slide(details.globalPosition)
+                    : null,
+                onLongPressEnd: hasMenu ? (_) => _release() : null,
+                onLongPressCancel: hasMenu ? _cancelSlide : null,
+                child: SizedBox.square(
+                  dimension: 48,
+                  child: Center(
+                    child: AnimatedScale(
+                      scale: _open ? 1.12 : 1,
+                      duration: duration,
+                      curve: Curves.easeOutCubic,
+                      child: Material(
+                        color: colors.primary,
+                        shape: CircleBorder(
+                          side: _focused
+                              ? BorderSide(color: colors.onSurface, width: 2)
+                              : BorderSide.none,
                         ),
-                      ),
-                    ),
-                  AnimatedScale(
-                    scale: _holding ? 1.12 : 1,
-                    duration: duration,
-                    curve: Curves.easeOutCubic,
-                    child: Material(
-                      color: Theme.of(context).colorScheme.primary,
-                      shape: const CircleBorder(),
-                      clipBehavior: Clip.antiAlias,
-                      child: SizedBox.square(
-                        dimension: 44,
-                        child: Center(
-                          child: AnimatedSwitcher(
-                            duration: duration,
-                            child: Icon(
-                              _holding
-                                  ? Icons.timer_10_rounded
-                                  : Icons.arrow_upward_rounded,
-                              key: ValueKey(_holding),
-                              color: Theme.of(context).colorScheme.onPrimary,
-                            ),
+                        child: SizedBox.square(
+                          dimension: 44,
+                          child: Icon(
+                            Icons.arrow_upward_rounded,
+                            color: colors.onPrimary,
                           ),
                         ),
                       ),
                     ),
                   ),
-                ],
+                ),
               ),
             ),
           ),
         ),
-        if (widget.onSendOneTime != null)
-          MenuAnchor(
-            menuChildren: [
-              MenuItemButton(
-                key: const ValueKey('contact-send-once'),
-                onPressed: widget.enabled ? widget.onSendOneTime : null,
-                leadingIcon: const Icon(Icons.timer_10_outlined),
-                child: Text(strings.sendOnce),
-              ),
-            ],
-            builder: (context, controller, child) => IconButton(
-              key: const ValueKey('contact-send-options'),
-              tooltip: strings.sendOptions,
-              onPressed: widget.enabled ? controller.open : null,
-              icon: const Icon(Icons.more_horiz_rounded),
-            ),
-          ),
-      ],
+      ),
     );
   }
+}
 
-  void _resetHold() {
-    if (_holding && mounted) setState(() => _holding = false);
-  }
+/// Opens the other ways to send from the keyboard.
+class _MenuIntent extends Intent {
+  const _MenuIntent();
 }

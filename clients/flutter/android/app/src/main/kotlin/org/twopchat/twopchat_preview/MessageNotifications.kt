@@ -19,6 +19,7 @@ internal class MessageNotifications(private val context: Context, messenger: Bin
     private val channel = MethodChannel(messenger, "2pchat/preview_notifications")
     private val replyChannel = MethodChannel(messenger, "2pchat/notification_reply")
     private val manager = context.getSystemService(NotificationManager::class.java)
+    private var shown: Notification? = null
     private var permissionRequest: MethodChannel.Result? = null
 
     /** The visible activity, set while one is attached. */
@@ -28,7 +29,7 @@ internal class MessageNotifications(private val context: Context, messenger: Bin
         channel.setMethodCallHandler { call, result ->
             when (call.method) {
                 "enable" -> enable(result)
-                "disable" -> {
+                "clear", "disable" -> {
                     manager.cancel(NOTICE)
                     result.success(null)
                 }
@@ -42,9 +43,23 @@ internal class MessageNotifications(private val context: Context, messenger: Bin
         }
     }
 
-    fun reply(peer: String, text: String, result: MethodChannel.Result) {
+    /** Sends a reply typed in the notification, then calls [done]. */
+    fun reply(peer: String, text: String, done: () -> Unit) {
+        val answered = shown
+        fun finish(sent: Boolean) {
+            // The system shows the reply as being sent until the notification changes.
+            // A newer one, about another message, stays.
+            if (shown === answered) {
+                if (sent || answered == null) manager.cancel(NOTICE) else post(answered)
+            }
+            done()
+        }
         val arguments = mapOf("peer" to peer, "text" to text)
-        replyChannel.invokeMethod("reply", arguments, result)
+        replyChannel.invokeMethod("notificationReply", arguments, object : MethodChannel.Result {
+            override fun success(result: Any?) = finish(result == true)
+            override fun error(code: String, message: String?, details: Any?) = finish(false)
+            override fun notImplemented() = finish(false)
+        })
     }
 
     private fun enable(result: MethodChannel.Result) {
@@ -124,8 +139,13 @@ internal class MessageNotifications(private val context: Context, messenger: Bin
                     .build(),
             )
         }
+        post(builder.build())
+    }
+
+    private fun post(notification: Notification) {
+        shown = notification
         try {
-            manager.notify(NOTICE, builder.build())
+            manager.notify(NOTICE, notification)
         } catch (_: SecurityException) {
             // The user can revoke permission between the check and delivery.
         }

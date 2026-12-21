@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:twopchat_preview/groups/groups.dart';
 import 'package:twopchat_preview/l10n/app_localizations.dart';
 import 'package:twopchat_preview/messenger/message_notifier.dart';
 import 'package:twopchat_preview/messenger/messenger_hub.dart';
@@ -184,6 +185,115 @@ void main() {
     expect(sent.single['message'], 'New message');
     expect(sent.single['showText'], isFalse);
   });
+
+  test('a reply typed in a notification is sent only when allowed', () async {
+    final directory = Directory.systemTemp.createTempSync(
+      '2pchat-notification-reply-',
+    );
+    addTearDown(() => directory.deleteSync(recursive: true));
+    final settings = PeerNotifications(_TestProfile(directory));
+    addTearDown(settings.close);
+    await settings.load();
+    final sent = <(String, String)>[];
+    settings.replyHandler = (peer, text) async {
+      sent.add((peer, text));
+      return true;
+    };
+    // As MessageNotifications.kt calls it.
+    Future<Object?> reply() async {
+      const codec = StandardMethodCodec();
+      final answer = await TestDefaultBinaryMessengerBinding
+          .instance
+          .defaultBinaryMessenger
+          .handlePlatformMessage(
+            replyChannel.name,
+            codec.encodeMethodCall(
+              const MethodCall('notificationReply', {
+                'peer': 'peer',
+                'text': ' hello ',
+              }),
+            ),
+            null,
+          );
+      return codec.decodeEnvelope(answer!);
+    }
+
+    expect(await reply(), isFalse);
+    expect(sent, isEmpty);
+    await settings.setQuickReply(true);
+    expect(await reply(), isTrue);
+    expect(sent, [('peer', 'hello')]);
+  });
+
+  testWidgets('returning to the application takes its notification back', (
+    tester,
+  ) async {
+    final directory = Directory.systemTemp.createTempSync(
+      '2pchat-notification-clear-',
+    );
+    addTearDown(() => directory.deleteSync(recursive: true));
+    File('${directory.path}/peer-notifications-enabled').createSync();
+    final calls = <String>[];
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      calls.add(call.method);
+      return call.method == 'enable' ? true : null;
+    });
+    messenger.setMockMethodCallHandler(replyChannel, (_) async => null);
+    addTearDown(() {
+      messenger.setMockMethodCallHandler(channel, null);
+      messenger.setMockMethodCallHandler(replyChannel, null);
+    });
+    final hub = _NotifierHub(_TestProfile(directory));
+    final notifier = (await tester.runAsync(() => MessageNotifier.start(hub)))!;
+    addTearDown(notifier.close);
+    calls.clear();
+
+    for (final state in [
+      AppLifecycleState.inactive,
+      AppLifecycleState.hidden,
+      AppLifecycleState.paused,
+    ]) {
+      tester.binding.handleAppLifecycleStateChanged(state);
+    }
+    await tester.pump();
+    expect(calls, isEmpty);
+
+    for (final state in [
+      AppLifecycleState.hidden,
+      AppLifecycleState.inactive,
+      AppLifecycleState.resumed,
+    ]) {
+      tester.binding.handleAppLifecycleStateChanged(state);
+    }
+    await tester.pump();
+    expect(calls, ['clear']);
+  });
+}
+
+class _NotifierHub implements MessengerHub {
+  _NotifierHub(this.profile);
+
+  @override
+  final PreviewProfile profile;
+
+  @override
+  void Function(String peer)? onIncoming;
+
+  @override
+  late final Groups groups = Groups(this);
+
+  @override
+  bool isMuted(String peer) => false;
+
+  @override
+  HubThread? thread(String peer) => null;
+
+  @override
+  Future<void> nudge() async {}
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 class _TestProfile extends PreviewProfile {

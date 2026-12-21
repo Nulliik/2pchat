@@ -26,7 +26,10 @@ class MessageNotifier {
   static Future<MessageNotifier> start(MessengerHub hub) async {
     final settings = PeerNotifications(hub.profile);
     await settings.load();
-    return MessageNotifier._(hub, settings);
+    final notifier = MessageNotifier._(hub, settings);
+    // Opened from its icon, with one shown by the previous process.
+    if (notifier._foreground) unawaited(settings.clear());
+    return notifier;
   }
 
   final MessengerHub _hub;
@@ -36,7 +39,12 @@ class MessageNotifier {
 
   void _onState(AppLifecycleState state) {
     final foreground = inForeground(state);
-    if (foreground && !_foreground) unawaited(_hub.nudge());
+    if (foreground && !_foreground) {
+      unawaited(_hub.nudge());
+      // What it announced is in the application now. Left alone, it would look
+      // like a new message once the application is in the background again.
+      unawaited(settings.clear());
+    }
     _foreground = foreground;
   }
 

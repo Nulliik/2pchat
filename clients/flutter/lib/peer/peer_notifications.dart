@@ -23,17 +23,22 @@ class PeerNotifications extends ChangeNotifier {
   bool get enabled => _enabled;
   bool get showMessageText => _showMessageText;
   bool get quickReply => _quickReply;
-  Future<bool> Function(String peer, String text)? replyHandler;
+  Future<bool> Function(String peer, String text)? _replyHandler;
   bool _replyHandlerInstalled = false;
 
-  PeerNotifications(this._profile) {
+  PeerNotifications(this._profile);
+
+  /// Sends a reply typed in a notification. Set it after [load]: a reply can
+  /// start the process, and waits in the channel until there is a handler.
+  set replyHandler(Future<bool> Function(String peer, String text) handler) {
+    _replyHandler = handler;
     _replyPlatform.setMethodCallHandler((call) async {
       if (call.method != 'notificationReply') return null;
       final arguments = call.arguments as Map<dynamic, dynamic>?;
       final peer = arguments?['peer'] as String? ?? '';
       final text = (arguments?['text'] as String? ?? '').trim();
       if (!_quickReply || peer.isEmpty || text.isEmpty) return false;
-      return await replyHandler?.call(peer, text) ?? false;
+      return await _replyHandler?.call(peer, text) ?? false;
     });
     _replyHandlerInstalled = true;
   }
@@ -239,12 +244,22 @@ class PeerNotifications extends ChangeNotifier {
     }
   }
 
+  /// Takes back the notification that is shown, if any.
+  Future<void> clear() async {
+    if (!_enabled) return;
+    try {
+      await _platform.invokeMethod<void>('clear');
+    } catch (_) {
+      // It stays until the user dismisses it.
+    }
+  }
+
   void close() {
     if (_replyHandlerInstalled) {
       _replyPlatform.setMethodCallHandler(null);
       _replyHandlerInstalled = false;
     }
-    replyHandler = null;
+    _replyHandler = null;
     super.dispose();
   }
 
