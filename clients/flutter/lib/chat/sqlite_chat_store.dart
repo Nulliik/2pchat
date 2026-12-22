@@ -11,7 +11,7 @@ import 'chat_store.dart';
 /// the engine; this store keeps their metadata, which holds their keys.
 ///
 /// Each sealed value is bound to its row, so none can be moved to another.
-/// What stays in the clear is which message belongs to which chat, and when.
+/// Chat/message links and ordering stay clear; exact message times are sealed.
 class SqliteChatStore implements ChatStore {
   SqliteChatStore._(this._database, this._cipher);
 
@@ -28,7 +28,7 @@ class SqliteChatStore implements ChatStore {
     final database = await databaseFactoryFfi.openDatabase(
       path,
       options: OpenDatabaseOptions(
-        version: 3,
+        version: 4,
         onConfigure: (db) async {
           await db.execute('PRAGMA foreign_keys = ON');
           // Freed pages are overwritten: no earlier clear text stays in them.
@@ -64,6 +64,10 @@ class SqliteChatStore implements ChatStore {
             await _seal(db, cipher);
             sealed = true;
           }
+          if (oldVersion < 4) {
+            await _sealTimes(db, cipher);
+            sealed = true;
+          }
         },
         onCreate: (db, _) async {
           await db.execute('''
@@ -84,7 +88,8 @@ class SqliteChatStore implements ChatStore {
               attachment_mime TEXT,
               attachment_size INTEGER,
               sealed_body BLOB,
-              sealed_attachment BLOB
+              sealed_attachment BLOB,
+              sealed_time BLOB
             )
           ''');
           await db.execute('''
@@ -158,9 +163,34 @@ class SqliteChatStore implements ChatStore {
     }
   }
 
+  static Future<void> _sealTimes(
+    DatabaseExecutor db,
+    HistoryCipher cipher,
+  ) async {
+    await db.execute('ALTER TABLE message ADD COLUMN sealed_time BLOB');
+    final rows = await db.query('message', columns: ['id', 'time_ms']);
+    for (var i = 0; i < rows.length; i++) {
+      final id = rows[i]['id'] as int;
+      await db.update(
+        'message',
+        {
+          'time_ms': 0,
+          'sealed_time': await cipher.seal(
+            _timeScope(id),
+            (rows[i]['time_ms'] as int).toString(),
+            create: i == 0,
+          ),
+        },
+        where: 'id = ?',
+        whereArgs: [id],
+      );
+    }
+  }
+
   static String _titleScope(int id) => 'local/conversation/$id/title';
   static String _bodyScope(int id) => 'local/message/$id/body';
   static String _attachmentScope(int id) => 'local/message/$id/attachment';
+  static String _timeScope(int id) => 'local/message/$id/time';
 
   static Future<Uint8List?> _sealText(
     HistoryCipher cipher,
@@ -175,7 +205,8 @@ class SqliteChatStore implements ChatStore {
   Future<List<Conversation>> listConversations() async {
     final rows = await _database.rawQuery('''
       SELECT c.id, c.title, c.sealed_title, m.id AS message_id, m.body,
-             m.time_ms, m.attachment_path, m.sealed_body, m.sealed_attachment
+             m.time_ms, m.sealed_time, m.attachment_path,
+             m.sealed_body, m.sealed_attachment
       FROM conversation AS c
       LEFT JOIN message AS m ON m.id = (
         SELECT id FROM message WHERE conversation_id = c.id
@@ -295,11 +326,16 @@ class SqliteChatStore implements ChatStore {
     final id = await db.insert('message', {
       'conversation_id': conversationId,
       'body': '',
-      'time_ms': time.millisecondsSinceEpoch,
+      'time_ms': 0,
     });
     await db.update(
       'message',
       {
+        'sealed_time': await _cipher.seal(
+          _timeScope(id),
+          time.millisecondsSinceEpoch.toString(),
+          create: true,
+        ),
         'sealed_body': await _sealText(_cipher, _bodyScope(id), body),
         if (attachment != null)
           'sealed_attachment': await _sealText(
@@ -384,16 +420,17 @@ class SqliteChatStore implements ChatStore {
 
   Future<ChatMessage> _message(Map<String, Object?> row, int id) async {
     final attachment = await _attachment(id, row['sealed_attachment']);
+    final sealedTime = row['sealed_time'];
+    final timeMs = sealedTime is Uint8List
+        ? int.parse(await _cipher.open(_timeScope(id), sealedTime))
+        : row['time_ms'] as int;
     return ChatMessage(
       id: id,
       body:
           await _openText(_bodyScope(id), row['sealed_body']) ??
           row['body'] as String? ??
           '',
-      time: DateTime.fromMillisecondsSinceEpoch(
-        row['time_ms'] as int,
-        isUtc: true,
-      ),
+      time: DateTime.fromMillisecondsSinceEpoch(timeMs, isUtc: true),
       attachmentMeta: attachment?.meta,
       attachmentPath: row['attachment_path'] as String?,
       attachmentName: attachment?.name,

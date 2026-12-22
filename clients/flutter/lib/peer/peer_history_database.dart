@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:path/path.dart' as path;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -12,6 +13,8 @@ const _fileName = 'peer_history.sqlite3';
 
 const profileOwnerScope = 'profile-owner-v1';
 String peerIndexScope(String id) => 'peer-index-v1/$id';
+String peerMessageTimeScope(String peer, String id, bool outgoing) =>
+    'peer-time-v1/$peer/$id/${outgoing ? 'out' : 'in'}';
 
 class PeerHistoryDatabase {
   PeerHistoryDatabase._(this.database, this._lease, this._lockPath);
@@ -21,7 +24,10 @@ class PeerHistoryDatabase {
   final RandomAccessFile _lease;
   final String _lockPath;
 
-  static Future<PeerHistoryDatabase> open(PreviewProfile profile) async {
+  static Future<PeerHistoryDatabase> open(
+    PreviewProfile profile, {
+    HistoryCipher cipher = const HistoryCipher(),
+  }) async {
     final folder = (await profile.directory()).path;
     final lockPath = path.join(folder, 'peer_history.lock');
     if (!_opened.add(lockPath)) throw const PeerFailure('historyBusy');
@@ -38,7 +44,7 @@ class PeerHistoryDatabase {
       final db = await databaseFactoryFfi.openDatabase(
         path.join(folder, _fileName),
         options: OpenDatabaseOptions(
-          version: 7,
+          version: 8,
           singleInstance: false,
           onConfigure: (db) async {
             await db.execute('PRAGMA synchronous = FULL');
@@ -75,8 +81,9 @@ class PeerHistoryDatabase {
             await _upgradeToV3(db);
             await _upgradeToV4(db);
             await _upgradeToV5(db);
-            await _upgradeToV6(db);
+            await _upgradeToV6(db, cipher);
             await _upgradeToV7(db);
+            await _upgradeToV8(db, cipher);
           },
           onUpgrade: (db, from, _) async {
             if (from < 2) await _upgradeToV2(db);
@@ -84,10 +91,14 @@ class PeerHistoryDatabase {
             if (from < 4) await _upgradeToV4(db);
             if (from < 5) await _upgradeToV5(db);
             if (from < 6) {
-              await _upgradeToV6(db);
+              await _upgradeToV6(db, cipher);
               upgraded = true;
             }
             if (from < 7) await _upgradeToV7(db);
+            if (from < 8) {
+              await _upgradeToV8(db, cipher);
+              upgraded = true;
+            }
           },
         ),
       );
@@ -157,8 +168,10 @@ class PeerHistoryDatabase {
 
   /// Version 6: the rows name peers by random IDs, and who they are is sealed, as
   /// is the owner.
-  static Future<void> _upgradeToV6(DatabaseExecutor db) async {
-    const cipher = HistoryCipher();
+  static Future<void> _upgradeToV6(
+    DatabaseExecutor db,
+    HistoryCipher cipher,
+  ) async {
     await db.execute('''
       CREATE TABLE peer_index (
         id TEXT PRIMARY KEY NOT NULL,
@@ -225,6 +238,46 @@ class PeerHistoryDatabase {
     await db.execute(
       'ALTER TABLE peer_message ADD COLUMN expires_at_ms INTEGER',
     );
+  }
+
+  /// Version 8: message timestamps are sealed; the zero keeps the old column
+  /// usable by older queries during migration and never represents an actual time.
+  static Future<void> _upgradeToV8(
+    DatabaseExecutor db,
+    HistoryCipher cipher,
+  ) async {
+    await db.execute('ALTER TABLE peer_message ADD COLUMN sealed_time BLOB');
+    final peers = <String, String>{};
+    for (final row in await db.query('peer_index')) {
+      final id = row['id'] as String;
+      peers[id] = await cipher.open(
+        peerIndexScope(id),
+        row['sealed'] as Uint8List,
+      );
+    }
+    final rows = await db.query(
+      'peer_message',
+      columns: ['sequence', 'peer', 'message_id', 'outgoing', 'time_ms'],
+    );
+    for (var i = 0; i < rows.length; i++) {
+      final row = rows[i];
+      final peer = peers[row['peer']] ?? (throw const PeerFailure('history'));
+      final id = row['message_id'] as String;
+      final outgoing = row['outgoing'] == 1;
+      await db.update(
+        'peer_message',
+        {
+          'time_ms': 0,
+          'sealed_time': await cipher.seal(
+            peerMessageTimeScope(peer, id, outgoing),
+            (row['time_ms'] as int).toString(),
+            create: i == 0,
+          ),
+        },
+        where: 'sequence = ?',
+        whereArgs: [row['sequence']],
+      );
+    }
   }
 
   Future<void> close() async {

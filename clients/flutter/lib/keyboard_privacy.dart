@@ -1,5 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
+bool keyboardPrivacyPreference(Map<String, Object?> preferences) =>
+    preferences['incognitoKeyboard'] != false;
+
 class KeyboardPrivacyScope extends InheritedWidget {
   const KeyboardPrivacyScope({
     super.key,

@@ -136,7 +136,7 @@ class PeerMessageStore {
     PreviewProfile profile, {
     @visibleForTesting HistoryCipher cipher = const HistoryCipher(),
   }) async {
-    final history = await PeerHistoryDatabase.open(profile);
+    final history = await PeerHistoryDatabase.open(profile, cipher: cipher);
     try {
       final db = history.database;
       final rows = await db.query('profile_owner', limit: 1);
@@ -1124,20 +1124,25 @@ class PeerMessageStore {
   /// The newest message time and unread count of each peer, newest first.
   Future<List<PeerThread>> threads() async {
     final rows = await _history.database.rawQuery('''
-      SELECT peer, max(time_ms) AS time_ms,
+      SELECT peer,
+        max(sequence) AS activity,
         max(CASE WHEN deleted = 0 OR one_time = 1 THEN sequence END) AS last,
         sum(outgoing = 0 AND is_read = 0 AND deleted = 0) AS unread
       FROM peer_message GROUP BY peer ORDER BY max(sequence) DESC
     ''');
-    return [
-      for (final row in rows)
-        (
-          peer: _peers[row['peer']] ?? (throw const PeerFailure('history')),
-          time: DateTime.fromMillisecondsSinceEpoch(row['time_ms'] as int),
-          unread: row['unread'] as int,
-          last: await _last(row['last'] as int?),
-        ),
-    ];
+    return [for (final row in rows) await _thread(row)];
+  }
+
+  Future<PeerThread> _thread(Map<String, Object?> row) async {
+    final peerId = row['peer'] as String;
+    final peer = _peers[peerId] ?? (throw const PeerFailure('history'));
+    final activity = await _last(row['activity'] as int?);
+    return (
+      peer: peer,
+      time: activity?.time ?? DateTime.fromMillisecondsSinceEpoch(0),
+      unread: row['unread'] as int,
+      last: await _last(row['last'] as int?),
+    );
   }
 
   Future<PeerMessage?> _last(int? sequence) async {
@@ -1172,6 +1177,11 @@ class PeerMessageStore {
     final scope = _scope(peer, id, outgoing);
     final cipher = await _cipher.seal(scope, text, create: !_hasMessages);
     final time = DateTime.now();
+    final sealedTime = await _cipher.seal(
+      peerMessageTimeScope(peer, id, outgoing),
+      time.millisecondsSinceEpoch.toString(),
+      create: !_hasMessages,
+    );
     final sequence = await db.insert('peer_message', {
       'peer': await _idFor(db, peer),
       'message_id': id,
@@ -1179,7 +1189,8 @@ class PeerMessageStore {
       'delivered': notice && outgoing ? 1 : 0,
       if (notice) ...{'notice': 1, 'is_read': 1},
       'one_time': oneTime ? 1 : 0,
-      'time_ms': time.millisecondsSinceEpoch,
+      'time_ms': 0,
+      'sealed_time': sealedTime,
       'encrypted_body': cipher,
       if (reply != null)
         'sealed_reply': await _cipher.seal(
@@ -1251,6 +1262,15 @@ class PeerMessageStore {
     final id = row['message_id'] as String;
     final outgoing = row['outgoing'] == 1;
     final scope = _scope(peer, id, outgoing);
+    final sealedTime = row['sealed_time'];
+    final timeMs = sealedTime is Uint8List
+        ? int.parse(
+            await _cipher.open(
+              peerMessageTimeScope(peer, id, outgoing),
+              sealedTime,
+            ),
+          )
+        : row['time_ms'] as int;
     return (
       sequence: row['sequence'] as int,
       id: id,
@@ -1282,7 +1302,7 @@ class PeerMessageStore {
       },
       notice: row['notice'] == 1,
       oneTime: row['one_time'] == 1,
-      time: DateTime.fromMillisecondsSinceEpoch(row['time_ms'] as int),
+      time: DateTime.fromMillisecondsSinceEpoch(timeMs),
     );
   }
 

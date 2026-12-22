@@ -6,6 +6,12 @@ import 'package:twopchat_preview/keyboard_privacy.dart';
 import 'package:twopchat_preview/messenger/settings_page.dart';
 
 void main() {
+  test('incognito keyboard defaults on unless explicitly disabled', () {
+    expect(keyboardPrivacyPreference({}), isTrue);
+    expect(keyboardPrivacyPreference({'incognitoKeyboard': false}), isFalse);
+    expect(keyboardPrivacyPreference({'incognitoKeyboard': true}), isTrue);
+  });
+
   testWidgets('settings rows are as high as each other on a desktop', (
     tester,
   ) async {
@@ -119,7 +125,7 @@ void main() {
   testWidgets('keyboard privacy shares the privacy section with app lock', (
     tester,
   ) async {
-    var enabled = false;
+    var enabled = true;
     var lockOpened = false;
     await tester.pumpWidget(
       StatefulBuilder(
@@ -159,10 +165,10 @@ void main() {
     final row = find.byKey(const ValueKey('settings-incognito-keyboard'));
     expect(row, findsOneWidget);
     expect(find.byKey(const ValueKey('settings-lock')), findsOneWidget);
-    expect(tester.widget<SwitchListTile>(row).value, isFalse);
+    expect(tester.widget<SwitchListTile>(row).value, isTrue);
     await tester.tap(row);
     await tester.pumpAndSettle();
-    expect(tester.widget<SwitchListTile>(row).value, isTrue);
+    expect(tester.widget<SwitchListTile>(row).value, isFalse);
     await tester.tap(find.byKey(const ValueKey('settings-lock')));
     expect(lockOpened, isTrue);
   });

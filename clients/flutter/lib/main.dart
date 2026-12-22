@@ -73,7 +73,7 @@ class _TwopchatAppState extends State<TwopchatApp> {
   TwopchatAccent _accent = TwopchatAccent.mint;
   bool _amoled = false;
   bool _reduceMotion = false;
-  bool _incognitoKeyboard = false;
+  bool _incognitoKeyboard = true;
   Locale? _locale;
 
   @override
@@ -107,7 +107,7 @@ class _TwopchatAppState extends State<TwopchatApp> {
         );
         _amoled = data['amoled'] == true;
         _reduceMotion = data['reduceMotion'] == true;
-        _incognitoKeyboard = data['incognitoKeyboard'] == true;
+        _incognitoKeyboard = keyboardPrivacyPreference(data);
         final language = data['language'] as String?;
         _locale = language == null ? null : Locale(language);
       });

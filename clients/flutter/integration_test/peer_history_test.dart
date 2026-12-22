@@ -110,6 +110,22 @@ void main() {
     } finally {
       await reopened.close();
     }
+    final raw = await databaseFactoryFfi.openDatabase(
+      path.join(directory.path, 'peer_history.sqlite3'),
+    );
+    expect(
+      (await raw.rawQuery(
+        'SELECT count(*) AS count FROM peer_message WHERE time_ms != 0',
+      )).single['count'],
+      0,
+    );
+    expect(
+      (await raw.rawQuery(
+        'SELECT count(*) AS count FROM peer_message WHERE sealed_time IS NULL',
+      )).single['count'],
+      0,
+    );
+    await raw.close();
   });
 
   testWidgets('only the author changes a message and tombstones stay', (
@@ -350,6 +366,26 @@ void main() {
     // As version 5 left it.
     final db = await databaseFactoryFfi.openDatabase(file.path);
     await _openPeers(db, owner, peers);
+    for (final row in await db.query('peer_message')) {
+      await db.update(
+        'peer_message',
+        {
+          'time_ms': int.parse(
+            await const HistoryCipher().open(
+              peerMessageTimeScope(
+                row['peer'] as String,
+                row['message_id'] as String,
+                row['outgoing'] == 1,
+              ),
+              row['sealed_time'] as Uint8List,
+            ),
+          ),
+        },
+        where: 'sequence = ?',
+        whereArgs: [row['sequence']],
+      );
+    }
+    await db.execute('ALTER TABLE peer_message DROP COLUMN sealed_time');
     for (final column in ['one_time', 'expires_at_ms']) {
       await db.execute('ALTER TABLE peer_message DROP COLUMN $column');
     }
@@ -386,13 +422,32 @@ void main() {
     final id = 'd' * 32;
     var store = await PeerMessageStore.open(profile);
     await store.bindIdentity(owner);
-    await store.receive(peer, id, 'old');
+    final oldMessage = await store.receive(peer, id, 'old');
     await store.close();
     // Back to the version 1 layout.
     final db = await databaseFactoryFfi.openDatabase(
       path.join(directory.path, 'peer_history.sqlite3'),
     );
     await _openPeers(db, owner, {peer});
+    for (final row in await db.query('peer_message')) {
+      await db.update(
+        'peer_message',
+        {
+          'time_ms': int.parse(
+            await const HistoryCipher().open(
+              peerMessageTimeScope(
+                peer,
+                row['message_id'] as String,
+                row['outgoing'] == 1,
+              ),
+              row['sealed_time'] as Uint8List,
+            ),
+          ),
+        },
+        where: 'sequence = ?',
+        whereArgs: [row['sequence']],
+      );
+    }
     for (final column in [
       'is_read',
       'edited',
@@ -404,6 +459,7 @@ void main() {
       'notice',
       'one_time',
       'expires_at_ms',
+      'sealed_time',
     ]) {
       await db.execute('ALTER TABLE peer_message DROP COLUMN $column');
     }
@@ -416,6 +472,10 @@ void main() {
     addTearDown(store.close);
     final message = (await store.page(peer)).messages.single;
     expect(message.text, 'old');
+    expect(
+      message.time.millisecondsSinceEpoch,
+      oldMessage!.time.millisecondsSinceEpoch,
+    );
     expect((await store.threads()).single.unread, 0);
     expect(await store.readAll(peer), isFalse);
     expect(await store.delete(peer, id, outgoing: false), isTrue);

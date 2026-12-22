@@ -131,6 +131,44 @@ void main() {
     ]);
   });
 
+  test(
+    'seals message timestamps while preserving them across reopen',
+    () async {
+      final directory = await Directory.systemTemp.createTemp('2pchat-times-');
+      addTearDown(() => directory.delete(recursive: true));
+      final databasePath = path.join(directory.path, 'test.sqlite3');
+      final store = await _open(databasePath);
+      final conversationId = (await store.listConversations()).single.id;
+      final appended = await store.appendMessage(conversationId, 'timed text');
+      await store.close();
+
+      sqfliteFfiInit();
+      final raw = await databaseFactoryFfi.openDatabase(databasePath);
+      final row = (await raw.query('message')).single;
+      expect(row['time_ms'], 0);
+      expect(row['sealed_time'], isNotNull);
+      expect(
+        await const _TestCipher().open(
+          'local/message/${appended.id}/time',
+          row['sealed_time'] as Uint8List,
+        ),
+        appended.time.millisecondsSinceEpoch.toString(),
+      );
+      await raw.close();
+
+      final reopened = await _open(databasePath);
+      addTearDown(reopened.close);
+      expect(
+        (await reopened.readMessages(conversationId)).messages.single.time,
+        appended.time,
+      );
+      expect(
+        (await reopened.listConversations()).single.lastMessage?.time,
+        appended.time,
+      );
+    },
+  );
+
   test('a sealed value cannot be moved to another message', () async {
     final directory = await Directory.systemTemp.createTemp('2pchat-bind-');
     addTearDown(() => directory.delete(recursive: true));
@@ -210,6 +248,7 @@ void main() {
     expect(chats.map((chat) => chat.title), [null, 'Diary']);
     expect(chats.last.lastMessage?.body, 'dear diary');
     final photo = (await store.readMessages(1)).messages.single;
+    expect(photo.time, DateTime.fromMillisecondsSinceEpoch(2, isUtc: true));
     expect(photo.body, 'look');
     expect(photo.attachmentName, 'beach.png');
     expect(photo.attachmentPath, clear.path);
