@@ -316,7 +316,7 @@ class _OpenWorkspaceState extends State<_OpenWorkspace> {
         hubFailureCode: null,
         introduce: needsIntroduction || needsProfile,
       );
-    } catch (error) {
+    } catch (error, stack) {
       notifier?.close();
       try {
         await hub?.close();
@@ -324,7 +324,10 @@ class _OpenWorkspaceState extends State<_OpenWorkspace> {
         // Keep the local chat workspace available after a network startup error.
       }
       final code = engineFailureCode(error);
-      debugPrint('2PChat network engine failed: $code');
+      // Not the message, which may hold private data.
+      debugPrint(
+        '2PChat network engine failed: $code (${error.runtimeType})\n$stack',
+      );
       return (
         store: store,
         hub: null,
@@ -360,7 +363,8 @@ class _OpenWorkspaceState extends State<_OpenWorkspace> {
       _opening = next;
       _introduced = false;
     });
-    return next;
+    // Not the future itself: `catchError` would expect an _Opened.
+    return next.then((_) {});
   }
 
   static Future<void> _close(_Opened opened) async {

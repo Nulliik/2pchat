@@ -373,6 +373,21 @@ class EngineService extends ChangeNotifier {
     return _commands.call({'command': command, 'token': _token, ...args});
   }
 
+  /// Runs a command without a result. Handing out the future of [_call] as a
+  /// `Future<void>` would make `catchError((_) {})` throw an [ArgumentError]:
+  /// it still expects the reply.
+  Future<void> _run(
+    String command, [
+    Map<String, Object?> args = const {},
+  ]) async {
+    await _call(command, args);
+  }
+
+  /// The same for [_fileCall].
+  Future<void> _runFile(String command, Map<String, Object?> args) async {
+    await _fileCall(command, args);
+  }
+
   /// Whether this build knows the key that signs versions.
   Future<bool> get updateReady async =>
       (await _call('updateReady'))['more'] == true;
@@ -400,10 +415,10 @@ class EngineService extends ChangeNotifier {
   Future<int> updateProgress() async =>
       ((await _call('updateProgress'))['size'] as num? ?? 0).toInt();
 
-  Future<void> cancelUpdate() => _call('updateCancel');
+  Future<void> cancelUpdate() => _run('updateCancel');
 
   Future<void> unpackUpdate(String package, String folder) =>
-      _call('updateUnpack', {'path': package, 'meta': folder});
+      _run('updateUnpack', {'path': package, 'meta': folder});
 
   /// Runs a command of groups.
   Future<Map<String, Object?>> group(
@@ -426,14 +441,14 @@ class EngineService extends ChangeNotifier {
           .toInt();
 
   Future<void> stopRoute(PeerRoute route) =>
-      _call('stopRoute', {'route': route.name});
+      _run('stopRoute', {'route': route.name});
 
   /// Windows: ends the route's child process together with the engine.
   Future<void> superviseRoute(PeerRoute route, int pid) =>
-      _call('superviseRoute', {'route': route.name, 'pid': pid});
+      _run('superviseRoute', {'route': route.name, 'pid': pid});
 
   Future<void> setContacts(Iterable<EngineContact> contacts) =>
-      _call('contacts', {
+      _run('contacts', {
         'contacts': [
           for (final c in contacts)
             {
@@ -446,14 +461,14 @@ class EngineService extends ChangeNotifier {
       });
 
   /// Allows only these routes. The others stop and cannot start.
-  Future<void> setRoutes(Iterable<PeerRoute> routes) => _call('setRoutes', {
+  Future<void> setRoutes(Iterable<PeerRoute> routes) => _run('setRoutes', {
     'routes': [for (final route in routes) route.name],
   });
 
   /// Lets a fingerprint the user verified connect before it is saved.
-  Future<void> allowPairing(String peer) => _call('pair', {'peer': peer});
+  Future<void> allowPairing(String peer) => _run('pair', {'peer': peer});
 
-  Future<void> connect(String peer, PeerRoute route, String endpoint) => _call(
+  Future<void> connect(String peer, PeerRoute route, String endpoint) => _run(
     'connect',
     {'peer': peer, 'route': route.name, 'endpoint': endpoint},
   );
@@ -465,7 +480,7 @@ class EngineService extends ChangeNotifier {
     String? replyTo,
     String? replyText,
     bool oneTime = false,
-  }) => _call('send', {
+  }) => _run('send', {
     'peer': peer,
     'id': id,
     'text': text,
@@ -482,7 +497,7 @@ class EngineService extends ChangeNotifier {
     String control = '',
     int version = 0,
     bool own = false,
-  }) => _call('control', {
+  }) => _run('control', {
     'peer': peer,
     'kind': kind.name,
     'id': id,
@@ -549,24 +564,24 @@ class EngineService extends ChangeNotifier {
           as String;
 
   Future<void> sendFile(String peer, String meta) =>
-      _fileCall('fileSend', {'peer': peer, 'meta': meta});
+      _runFile('fileSend', {'peer': peer, 'meta': meta});
 
   Future<void> acceptFile(String peer, String meta) =>
-      _fileCall('fileAccept', {'peer': peer, 'meta': meta});
+      _runFile('fileAccept', {'peer': peer, 'meta': meta});
 
   Future<void> refuseFile(String peer, String id) =>
-      _fileCall('fileRefuse', {'peer': peer, 'id': id});
+      _runFile('fileRefuse', {'peer': peer, 'id': id});
 
   /// Ends a transfer on both sides and removes the stored file.
   Future<void> cancelFile(String peer, String meta, {required bool outgoing}) =>
-      _fileCall('fileCancel', {
+      _runFile('fileCancel', {
         'peer': peer,
         'meta': meta,
         'outgoing': outgoing,
       });
 
   Future<void> deleteFile(String peer, String meta, {required bool outgoing}) =>
-      _fileCall('fileDelete', {
+      _runFile('fileDelete', {
         'peer': peer,
         'meta': meta,
         'outgoing': outgoing,
@@ -576,7 +591,7 @@ class EngineService extends ChangeNotifier {
   /// Gives the offers of the prepared file [meta] a preview made with
   /// [PictureFormat.preview].
   Future<void> setFilePreview(String meta, Uint8List preview) =>
-      _fileCall('filePreviewSet', {'meta': meta, 'data': preview});
+      _runFile('filePreviewSet', {'meta': meta, 'data': preview});
 
   /// The preview of a file, or null if it has none.
   Future<Uint8List?> filePreview(
@@ -627,7 +642,7 @@ class EngineService extends ChangeNotifier {
     String meta,
     String destination, {
     required bool outgoing,
-  }) => _fileCall('fileExport', {
+  }) => _runFile('fileExport', {
     'peer': peer,
     'meta': meta,
     'path': destination,
@@ -682,7 +697,7 @@ class EngineService extends ChangeNotifier {
           as String;
 
   /// Begins an animated sticker; frames follow one by one.
-  Future<void> startAnimation() => _fileCall('animationStart', const {});
+  Future<void> startAnimation() => _runFile('animationStart', const {});
 
   /// Whether another frame may follow. The pixels are straight RGBA.
   Future<bool> addAnimationFrame(
@@ -709,7 +724,7 @@ class EngineService extends ChangeNotifier {
     String meta, {
     required int dim,
     required bool blur,
-  }) => _fileCall('wallpaperSend', {
+  }) => _runFile('wallpaperSend', {
     'peer': peer,
     'meta': meta,
     'dim': dim,
@@ -840,10 +855,10 @@ class EngineService extends ChangeNotifier {
 
   /// Asks an online contact to compare fingerprints, or answers.
   Future<void> sendVerification(String peer, VerificationState state) =>
-      _call('verification', {'peer': peer, 'kind': state.name});
+      _run('verification', {'peer': peer, 'kind': state.name});
 
   Future<void> askStickers(String peer, String pack) =>
-      _fileCall('stickerAsk', {'peer': peer, 'id': pack});
+      _runFile('stickerAsk', {'peer': peer, 'id': pack});
 
   Future<Map<String, Object?>> _fileCall(
     String command,
@@ -856,10 +871,10 @@ class EngineService extends ChangeNotifier {
   }
 
   Future<void> sendReceipt(String peer, String id) =>
-      _call('send', {'peer': peer, 'id': id, 'receipt': true});
+      _run('send', {'peer': peer, 'id': id, 'receipt': true});
 
   Future<void> setTyping(String peer, bool typing) =>
-      _call('typing', {'peer': peer, 'typing': typing});
+      _run('typing', {'peer': peer, 'typing': typing});
 
   Future<Map<String, Object?>> findTrackers(
     PeerRoute route,
@@ -908,7 +923,7 @@ class EngineService extends ChangeNotifier {
     List<String> trackers, {
     String local = '',
     String udpRelay = '',
-  }) => _call('discoverable', {
+  }) => _run('discoverable', {
     'route': route.name,
     'name': name,
     'trackers': trackers,
@@ -957,12 +972,11 @@ class EngineService extends ChangeNotifier {
 
   /// Ends a request and refuses the stranger for a day.
   Future<void> declineRequest(String peer) =>
-      _call('declineRequest', {'peer': peer});
+      _run('declineRequest', {'peer': peer});
 
   /// The SOCKS5 proxy of Direct connections outside the local network, or
   /// empty.
-  Future<void> setProxy(String address) =>
-      _call('setProxy', {'proxy': address});
+  Future<void> setProxy(String address) => _run('setProxy', {'proxy': address});
 
   /// What sessions carried since the engine started, by "route/purpose".
   Future<Map<String, TrafficCount>> traffic() async => {
@@ -979,7 +993,7 @@ class EngineService extends ChangeNotifier {
 
   /// Asks the router to forward the Direct port, or no longer does.
   Future<void> setPortMapping(bool on) =>
-      _call('setPortMapping', {'enabled': on});
+      _run('setPortMapping', {'enabled': on});
 
   Future<PortMapping> portMapping() async {
     final reply = await _call('portMapping');
@@ -994,7 +1008,7 @@ class EngineService extends ChangeNotifier {
   /// Asks public STUN servers for the internet address of this device from time
   /// to time, or no longer does.
   Future<void> setPublicLookup(bool on) =>
-      _call('setPublicLookup', {'enabled': on});
+      _run('setPublicLookup', {'enabled': on});
 
   /// The internet address with the Direct port, or empty while unknown.
   Future<String> publicEndpoint() async =>
@@ -1002,19 +1016,19 @@ class EngineService extends ChangeNotifier {
 
   /// Whether a Yggdrasil session may take direct addresses and move to them.
   Future<void> setUpgrades(bool allowed) =>
-      _call('setUpgrades', {'enabled': allowed});
+      _run('setUpgrades', {'enabled': allowed});
 
   /// Group messages whose files are each under [limitMiB] arrive by
   /// themselves; 0 leaves voice and stickers only.
   Future<void> setGroupAutoReceive(int limitMiB) =>
-      _call('setGroupAutoReceive', {'limit': limitMiB});
+      _run('setGroupAutoReceive', {'limit': limitMiB});
 
   /// Asks a contact for the profile this device does not have.
   Future<void> requestProfile(String peer) =>
-      _call('requestProfile', {'peer': peer});
+      _run('requestProfile', {'peer': peer});
 
   Future<void> stopFind(PeerRoute route, int searchId) =>
-      _call('stopFind', {'route': route.name, 'searchId': searchId});
+      _run('stopFind', {'route': route.name, 'searchId': searchId});
 
   Future<void> _loadProfile(String peer) async {
     try {
@@ -1039,10 +1053,10 @@ class EngineService extends ChangeNotifier {
 
   /// Tells a contact whether it may forward.
   Future<void> setForwarding(String peer, {required bool restricted}) =>
-      _call('setForwarding', {'peer': peer, 'restricted': restricted});
+      _run('setForwarding', {'peer': peer, 'restricted': restricted});
 
   /// Shows [profile] to contacts.
-  Future<void> setProfile(UserProfile profile) => _call('setProfile', {
+  Future<void> setProfile(UserProfile profile) => _run('setProfile', {
     'name': profile.name,
     'text': profile.about,
     'data': ?profile.avatar,
@@ -1051,7 +1065,7 @@ class EngineService extends ChangeNotifier {
   /// Own addresses to exchange with connected peers. A session on an overlay
   /// route carries only that route's address.
   Future<void> setLocalEndpoints(List<String> endpoints) =>
-      _call('localEndpoints', {'endpoints': endpoints});
+      _run('localEndpoints', {'endpoints': endpoints});
 
   /// The overlay key of [route] for a stored seed, or a new one without it.
   Future<RouteKeyMaterial> routeKey(PeerRoute route, String? seed) async {
@@ -1065,7 +1079,7 @@ class EngineService extends ChangeNotifier {
   }
 
   /// Retries disconnected contacts now, for example on return to foreground.
-  Future<void> nudge() => _call('nudge');
+  Future<void> nudge() => _run('nudge');
 
   Future<void> _resync() async {
     _pump?.stop();
