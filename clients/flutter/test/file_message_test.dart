@@ -53,6 +53,22 @@ Widget _message(
 );
 
 void main() {
+  testWidgets('an open view-once picture has the whole width', (tester) async {
+    for (final caption in ['', 'at the lake']) {
+      await tester.pumpWidget(
+        _app(
+          // Tight, as from showDialog.
+          SizedBox.expand(
+            child: OneTimePicture(bytes: _picture, caption: caption),
+          ),
+        ),
+      );
+      final area = tester.getSize(find.byType(InteractiveViewer));
+      expect(area.width, 800);
+      expect(area.height, greaterThan(400));
+    }
+  });
+
   testWidgets('an open view-once picture shows its caption', (tester) async {
     await tester.pumpWidget(
       _app(OneTimePicture(bytes: _picture, caption: 'at the lake')),
