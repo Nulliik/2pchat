@@ -73,10 +73,9 @@ void main() {
   test(
     'uses generic code for raw argument errors and unexpected exceptions',
     () {
-      expect(
-        engineFailureCode(ArgumentError('private details')),
-        'native-ffi-other',
-      );
+      // Not a failure to load the library: those are an EngineFailure.
+      expect(engineFailureCode(ArgumentError('private details')), 'unexpected');
+      expect(engineFailureCode(RangeError.index(1, [])), 'unexpected');
       expect(engineFailureCode(StateError('/private/path')), 'unexpected');
     },
   );
