@@ -27,6 +27,7 @@ import '../peer/peer_message_store.dart';
 import '../peer/peer_notifications.dart';
 import '../pictures/album_page.dart';
 import '../pictures/picture_editor.dart';
+import '../stickers/builtin_stickers.dart';
 import '../stickers/sticker_message.dart';
 import '../stickers/sticker_packs.dart';
 import '../stickers/sticker_sheet.dart';
@@ -99,6 +100,7 @@ class _ContactChatPageState extends State<ContactChatPage> {
   final _textExpiryTimers = <String, Timer>{};
   final _openingOneTimeTexts = <String>{};
   final _restoringOneTimeTexts = <String>{};
+  final _animatedStickerMessages = <String>{};
   bool _awayFromLatest = false;
   bool _covered = false;
   int? _historyAnchor;
@@ -1185,7 +1187,23 @@ class _ContactChatPageState extends State<ContactChatPage> {
       peer: widget.peer,
       message: message,
       file: body,
+      playEntrance: _claimStickerEntrance(message),
     );
+  }
+
+  bool _claimStickerEntrance(PeerMessage message) {
+    final file = message.file;
+    final time = message.time;
+    if (file == null ||
+        builtinEmojiStickerForFile(file.name) == null ||
+        DateTime.now().difference(time).abs() > const Duration(seconds: 2)) {
+      return false;
+    }
+    if (!_animatedStickerMessages.add(message.id)) return false;
+    if (_animatedStickerMessages.length > 100) {
+      _animatedStickerMessages.remove(_animatedStickerMessages.first);
+    }
+    return true;
   }
 
   Widget _historyItem(BuildContext context, int index, HubThread? thread) {

@@ -2,6 +2,7 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter/widgets.dart';
 import 'package:twopchat_preview/stickers/builtin_stickers.dart';
 
 void main() {
@@ -19,6 +20,114 @@ void main() {
     expect(animals.every((sticker) => sticker.emoji.isNotEmpty), isTrue);
     expect(animals.map((sticker) => sticker.id).toSet(), hasLength(15));
     expect(animals.map((sticker) => sticker.emoji).toSet(), hasLength(15));
+  });
+
+  test('only built-in mood stickers are identified for chat motion', () {
+    expect(
+      builtinEmojiStickerForFile('2psticker_moods--love.webp')?.id,
+      'love',
+    );
+    expect(
+      builtinEmojiStickerForFile('2psticker_funny_animals--smug_cat.webp'),
+      isNull,
+    );
+    expect(builtinEmojiStickerForFile('2psticker_moods--unknown.webp'), isNull);
+    expect(builtinEmojiStickerForFile('sticker.webp'), isNull);
+  });
+
+  testWidgets('emoji sticker plays once and stays at its final scale', (
+    tester,
+  ) async {
+    final binding = TestWidgetsFlutterBinding.ensureInitialized();
+    binding.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(
+          disableAnimations: false,
+          reduceMotion: false,
+        );
+    addTearDown(binding.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    final media = MediaQueryData(disableAnimations: false);
+    Widget app() => MediaQuery(
+      data: media,
+      child: const Directionality(
+        textDirection: TextDirection.ltr,
+        child: BuiltinStickerMotion(
+          playOnce: true,
+          child: SizedBox.square(dimension: 120),
+        ),
+      ),
+    );
+
+    await tester.pumpWidget(app());
+    await tester.pump();
+    final initial = tester.widget<Transform>(
+      find.byKey(const ValueKey('builtin-sticker-scale')),
+    );
+    expect(initial.transform.entry(0, 0), closeTo(.72, .01));
+
+    await tester.pump(const Duration(milliseconds: 620));
+    final finished = tester.widget<Transform>(
+      find.byKey(const ValueKey('builtin-sticker-scale')),
+    );
+    expect(finished.transform.entry(0, 0), closeTo(1, .001));
+
+    await tester.pumpWidget(app());
+    final rebuilt = tester.widget<Transform>(
+      find.byKey(const ValueKey('builtin-sticker-scale')),
+    );
+    expect(rebuilt.transform.entry(0, 0), closeTo(1, .001));
+  });
+
+  testWidgets('emoji sticker skips motion when animations are disabled', (
+    tester,
+  ) async {
+    final binding = TestWidgetsFlutterBinding.ensureInitialized();
+    binding.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(binding.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    await tester.pumpWidget(
+      MediaQuery(
+        data: const MediaQueryData(reduceMotion: true),
+        child: const Directionality(
+          textDirection: TextDirection.ltr,
+          child: BuiltinStickerMotion(
+            playOnce: true,
+            child: SizedBox.square(dimension: 120),
+          ),
+        ),
+      ),
+    );
+    final reduced = tester.widget<Transform>(
+      find.byKey(const ValueKey('builtin-sticker-scale')),
+    );
+    expect(reduced.transform.entry(0, 0), closeTo(1, .001));
+  });
+
+  testWidgets('emoji sticker skips motion for iOS reduce-motion setting', (
+    tester,
+  ) async {
+    final binding = TestWidgetsFlutterBinding.ensureInitialized();
+    binding.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(
+          disableAnimations: false,
+          reduceMotion: false,
+        );
+    addTearDown(binding.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    await tester.pumpWidget(
+      MediaQuery(
+        data: const MediaQueryData(reduceMotion: true),
+        child: const Directionality(
+          textDirection: TextDirection.ltr,
+          child: BuiltinStickerMotion(
+            playOnce: true,
+            child: SizedBox.square(dimension: 120),
+          ),
+        ),
+      ),
+    );
+    final reduced = tester.widget<Transform>(
+      find.byKey(const ValueKey('builtin-sticker-scale')),
+    );
+    expect(reduced.transform.entry(0, 0), closeTo(1, .001));
   });
 
   test('illustrated stickers are sent as files within the limits', () async {

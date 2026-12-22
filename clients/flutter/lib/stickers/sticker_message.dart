@@ -19,12 +19,14 @@ class StickerMessage extends StatefulWidget {
     required this.peer,
     required this.message,
     required this.file,
+    this.playEntrance = false,
   });
 
   final MessengerHub hub;
   final String peer;
   final PeerMessage message;
   final Widget file;
+  final bool playEntrance;
 
   @override
   State<StickerMessage> createState() => _StickerMessageState();
@@ -62,18 +64,25 @@ class _StickerMessageState extends State<StickerMessage> {
       }
       final bytes = snapshot.data;
       if (bytes == null) return widget.file;
+      final builtin = builtinEmojiStickerForFile(widget.message.file!.name);
+      final image = Image.memory(
+        bytes,
+        fit: BoxFit.contain,
+        gaplessPlayback: true,
+        errorBuilder: (_, _, _) => widget.file,
+      );
       return Semantics(
         label: messagePreview(AppLocalizations.of(context), widget.message),
         child: GestureDetector(
           onTap: () => _open(bytes),
           child: SizedBox.square(
             dimension: 160,
-            child: Image.memory(
-              bytes,
-              fit: BoxFit.contain,
-              gaplessPlayback: true,
-              errorBuilder: (_, _, _) => widget.file,
-            ),
+            child: builtin == null
+                ? image
+                : BuiltinStickerMotion(
+                    playOnce: widget.playEntrance,
+                    child: image,
+                  ),
           ),
         ),
       );

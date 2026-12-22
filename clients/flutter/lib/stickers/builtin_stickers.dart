@@ -344,6 +344,20 @@ const builtinStickers = <BuiltinSticker>[
   ),
 ];
 
+BuiltinSticker? builtinEmojiStickerForFile(String name) {
+  final match = RegExp(r'^2psticker_([a-z0-9_-]+)--([a-z0-9_-]+)\.webp$')
+      .firstMatch(name);
+  if (match?.group(1) != 'moods') return null;
+  for (final sticker in builtinStickers) {
+    if (sticker.pack == 'moods' &&
+        sticker.id == match?.group(2) &&
+        !sticker.illustrated) {
+      return sticker;
+    }
+  }
+  return null;
+}
+
 String _asset(BuiltinSticker sticker) =>
     'assets/stickers/${sticker.pack}/${sticker.id}.webp';
 
@@ -374,6 +388,88 @@ class BuiltinStickerPicture extends StatelessWidget {
           size: side == null ? Size.zero : Size.square(side!),
           painter: _EmojiPainter(sticker),
         );
+}
+
+/// Plays a short one-shot entrance around a sticker image.
+class BuiltinStickerMotion extends StatefulWidget {
+  const BuiltinStickerMotion({
+    super.key,
+    required this.playOnce,
+    required this.child,
+  });
+
+  final bool playOnce;
+  final Widget child;
+
+  @override
+  State<BuiltinStickerMotion> createState() => _BuiltinStickerMotionState();
+}
+
+class _BuiltinStickerMotionState extends State<BuiltinStickerMotion>
+    with SingleTickerProviderStateMixin {
+  late final _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 620),
+    value: widget.playOnce ? 0 : 1,
+  );
+  late final _pop = CurvedAnimation(
+    parent: _controller,
+    curve: Curves.easeOutBack,
+  );
+  var _scheduled = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_animationsDisabled(context)) {
+      _controller.value = 1;
+      _scheduled = true;
+      return;
+    }
+    if (_scheduled) return;
+    _scheduled = true;
+    if (!widget.playOnce) {
+      _controller.value = 1;
+      return;
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && !_animationsDisabled(context)) {
+        _controller.forward();
+      } else if (mounted) {
+        _controller.value = 1;
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _pop.dispose();
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _pop,
+      child: widget.child,
+      builder: (context, child) {
+        final progress = _animationsDisabled(context) ? 1.0 : _pop.value;
+        return Transform.rotate(
+          angle: -.08 * (1 - progress),
+          child: Transform.scale(
+            key: const ValueKey('builtin-sticker-scale'),
+            scale: .72 + .28 * progress,
+            child: child,
+          ),
+        );
+      },
+    );
+  }
+
+  bool _animationsDisabled(BuildContext context) =>
+      MediaQuery.disableAnimationsOf(context) ||
+      MediaQuery.of(context).reduceMotion;
 }
 
 class _EmojiPainter extends CustomPainter {
