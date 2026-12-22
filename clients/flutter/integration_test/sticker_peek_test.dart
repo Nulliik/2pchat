@@ -39,9 +39,23 @@ void main() {
     await tester.pumpAndSettle();
     const laugh = 'sticker-builtin-moods-laugh';
     expect(find.byKey(const ValueKey(laugh)), findsOneWidget);
-    await tester.tap(
+    expect(
       find.byKey(const ValueKey('favorite-builtin-moods-laugh')),
+      findsNothing,
     );
+    final favoriteGesture = await tester.startGesture(
+      tester.getCenter(find.byKey(const ValueKey(laugh))),
+    );
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(
+      find.byKey(const ValueKey('sticker-peek-builtin-moods-laugh')),
+      findsOneWidget,
+    );
+    expect(find.byTooltip('Send sticker'), findsOneWidget);
+    expect(find.byTooltip('Add to favorites'), findsOneWidget);
+    await favoriteGesture.up();
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('peek-favorite')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('pack-Favorites')));
     await tester.pumpAndSettle();

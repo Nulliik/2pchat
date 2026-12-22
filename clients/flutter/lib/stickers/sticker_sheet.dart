@@ -212,6 +212,7 @@ class _StickerSheetState extends State<StickerSheet> {
   void _startPeek(Offset position, List<StickerChoice> shown) {
     final choice = _under(position, shown);
     if (choice == null) return;
+    final strings = AppLocalizations.of(context);
     Haptics.press();
     _peekMoved = false;
     _peeked.value = choice;
@@ -227,6 +228,7 @@ class _StickerSheetState extends State<StickerSheet> {
                     key: ValueKey('sticker-peek-${_id(choice)}'),
                     emoji: choice.builtin?.emoji ?? choice.sticker!.emoji,
                     picture: _bigPicture(choice),
+                    actions: _peekActionHints(choice, strings),
                   ),
           ),
         ),
@@ -253,7 +255,7 @@ class _StickerSheetState extends State<StickerSheet> {
     final moved = _peekMoved;
     _endPeek();
     if (!moved && choice != null) {
-      _run(() => _stickerMenu(choice));
+      _run(() => _stickerActions(choice));
     }
   }
 
@@ -524,6 +526,84 @@ class _StickerSheetState extends State<StickerSheet> {
         )
       : null;
 
+  Future<void> _stickerActions(StickerChoice choice) async {
+    final strings = AppLocalizations.of(context);
+    final action = await showGeneralDialog<String>(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
+      barrierColor: Colors.black.withValues(alpha: .32),
+      transitionDuration: const Duration(milliseconds: 150),
+      pageBuilder: (context, _, _) => _StickerLook(
+        key: ValueKey('sticker-actions-${_id(choice)}'),
+        emoji: choice.builtin?.emoji ?? choice.sticker!.emoji,
+        picture: _bigPicture(choice),
+        actions: _peekActionButtons(choice, strings, context),
+      ),
+    );
+    switch (action) {
+      case 'send':
+        if (mounted) Navigator.pop<StickerChoice>(context, choice);
+      case 'favorite':
+        await _packs.toggleFavorite(choice);
+    }
+  }
+
+  List<Widget> _peekActionHints(
+    StickerChoice choice,
+    AppLocalizations strings,
+  ) {
+    final favorite = _packs.isFavorite(choice);
+    return [
+      _actionHint(Icons.send_rounded, strings.stickerSend),
+      _actionHint(
+        favorite ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+        favorite ? strings.stickerFavoriteRemove : strings.stickerFavoriteAdd,
+      ),
+    ];
+  }
+
+  Widget _actionHint(IconData icon, String label) => Tooltip(
+    message: label,
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 22),
+          const SizedBox(width: 8),
+          Text(label, style: Theme.of(context).textTheme.labelLarge),
+        ],
+      ),
+    ),
+  );
+
+  List<Widget> _peekActionButtons(
+    StickerChoice choice,
+    AppLocalizations strings,
+    BuildContext dialogContext,
+  ) {
+    final favorite = _packs.isFavorite(choice);
+    return [
+      TextButton.icon(
+        key: const ValueKey('peek-send'),
+        onPressed: () => Navigator.pop(dialogContext, 'send'),
+        icon: const Icon(Icons.send_rounded),
+        label: Text(strings.stickerSend),
+      ),
+      TextButton.icon(
+        key: const ValueKey('peek-favorite'),
+        onPressed: () => Navigator.pop(dialogContext, 'favorite'),
+        icon: Icon(
+          favorite ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+        ),
+        label: Text(
+          favorite ? strings.stickerFavoriteRemove : strings.stickerFavoriteAdd,
+        ),
+      ),
+    ];
+  }
+
   Future<void> _stickerMenu(StickerChoice choice) async {
     final strings = AppLocalizations.of(context);
     final pack = choice.pack;
@@ -552,15 +632,6 @@ class _StickerSheetState extends State<StickerSheet> {
           ),
           actions: [
             button('send', Icons.send_rounded, strings.stickerSend),
-            button(
-              'favorite',
-              _packs.isFavorite(choice)
-                  ? Icons.favorite_rounded
-                  : Icons.favorite_border_rounded,
-              _packs.isFavorite(choice)
-                  ? strings.stickerFavoriteRemove
-                  : strings.stickerFavoriteAdd,
-            ),
             if (editable) ...[
               button('left', Icons.arrow_back_rounded, strings.moveEarlier),
               button('right', Icons.arrow_forward_rounded, strings.moveLater),
@@ -585,8 +656,6 @@ class _StickerSheetState extends State<StickerSheet> {
     switch (action) {
       case 'send':
         if (mounted) Navigator.pop<StickerChoice>(context, choice);
-      case 'favorite':
-        await _packs.toggleFavorite(choice);
       case 'left':
         await _packs.moveSticker(pack!.key, sticker!, -1);
       case 'right':
@@ -615,67 +684,23 @@ class _StickerSheetState extends State<StickerSheet> {
     return still;
   }
 
-  Widget _tile(StickerChoice choice) {
-    final strings = AppLocalizations.of(context);
-    final favorite = _packs.isFavorite(choice);
-    final colors = Theme.of(context).colorScheme;
-    return Stack(
-      children: [
-        Semantics(
-          button: true,
-          label: choice.builtin?.emoji ?? choice.sticker!.emoji,
-          child: InkWell(
-            key: ValueKey('sticker-${_id(choice)}'),
-            borderRadius: BorderRadius.circular(16),
-            onTap: () => Navigator.pop<StickerChoice>(context, choice),
-            onSecondaryTap: () => _run(() => _stickerMenu(choice)),
-            child: switch (choice.builtin) {
-              final builtin? => BuiltinStickerPicture(builtin),
-              null => StickerPicture(
-                key: ValueKey(choice.sticker!.meta),
-                load: _packs.picture(choice.sticker!),
-              ),
-            },
-          ),
+  Widget _tile(StickerChoice choice) => Semantics(
+    button: true,
+    label: choice.builtin?.emoji ?? choice.sticker!.emoji,
+    child: InkWell(
+      key: ValueKey('sticker-${_id(choice)}'),
+      borderRadius: BorderRadius.circular(16),
+      onTap: () => Navigator.pop<StickerChoice>(context, choice),
+      onSecondaryTap: () => _run(() => _stickerMenu(choice)),
+      child: switch (choice.builtin) {
+        final builtin? => BuiltinStickerPicture(builtin),
+        null => StickerPicture(
+          key: ValueKey(choice.sticker!.meta),
+          load: _packs.picture(choice.sticker!),
         ),
-        PositionedDirectional(
-          top: 2,
-          end: 2,
-          child: Tooltip(
-            message: favorite
-                ? strings.stickerFavoriteRemove
-                : strings.stickerFavoriteAdd,
-            child: Semantics(
-              button: true,
-              toggled: favorite,
-              label: favorite
-                  ? strings.stickerFavoriteRemove
-                  : strings.stickerFavoriteAdd,
-              child: SizedBox.square(
-                dimension: 44,
-                child: Material(
-                  color: colors.surfaceContainerHighest,
-                  shape: const CircleBorder(),
-                  child: InkWell(
-                    key: ValueKey('favorite-${_id(choice)}'),
-                    customBorder: const CircleBorder(),
-                    onTap: () => _run(() => _packs.toggleFavorite(choice)),
-                    child: Icon(
-                      favorite
-                          ? Icons.favorite_rounded
-                          : Icons.favorite_border_rounded,
-                      size: 20,
-                      color: favorite ? colors.error : colors.onSurfaceVariant,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
+      },
+    ),
+  );
 
   /// Every pack tab is the same square, and its cover fills it whole.
   static const double _packTabSide = 56;
@@ -1124,8 +1149,10 @@ class _StickerLook extends StatelessWidget {
                   elevation: 2,
                   child: Padding(
                     padding: const EdgeInsets.all(4),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
+                    child: Wrap(
+                      alignment: WrapAlignment.center,
+                      spacing: 4,
+                      runSpacing: 4,
                       children: actions,
                     ),
                   ),
