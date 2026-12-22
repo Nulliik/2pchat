@@ -30,6 +30,21 @@ List<String> rememberStickerReference(
   ...current.where((item) => item != reference).take(limit - 1),
 ];
 
+List<String> toggleStickerReference(List<String> current, String reference) =>
+    current.contains(reference)
+    ? [
+        for (final item in current)
+          if (item != reference) item,
+      ]
+    : [...current, reference];
+
+String? stickerReference(StickerChoice choice) =>
+    switch ((choice.builtin, choice.pack, choice.sticker)) {
+      (final builtin?, _, _) => 'b:${builtin.pack}:${builtin.id}',
+      (null, final pack?, final sticker?) => 'p:${pack.key}:${sticker.id}',
+      _ => null,
+    };
+
 @immutable
 class StickerPack {
   const StickerPack({
@@ -111,6 +126,7 @@ class StickerPacks extends ChangeNotifier {
   final _pictures = <String, Future<Uint8List?>>{};
   List<StickerPack> _packs = const [];
   List<String> _recentReferences = const [];
+  List<String> _favoriteReferences = const [];
 
   /// In the order the user chose.
   Future<void> _order = Future.value();
@@ -118,8 +134,17 @@ class StickerPacks extends ChangeNotifier {
   List<StickerPack> get packs => _packs;
 
   List<StickerChoice> get recent => [
-    for (final reference in _recentReferences) ?_recentChoice(reference),
+    for (final reference in _recentReferences) ?_choiceFor(reference),
   ];
+
+  List<StickerChoice> get favorites => [
+    for (final reference in _favoriteReferences) ?_choiceFor(reference),
+  ];
+
+  bool isFavorite(StickerChoice choice) {
+    final reference = stickerReference(choice);
+    return reference != null && _favoriteReferences.contains(reference);
+  }
 
   StickerPack? pack(String key) =>
       _packs.where((pack) => pack.key == key).firstOrNull;
@@ -154,26 +179,14 @@ class StickerPacks extends ChangeNotifier {
         return byPlace == 0 ? a.key.compareTo(b.key) : byPlace;
       });
     final recent = await _recentFile(folder).load();
-    if (recent != null) {
-      try {
-        _recentReferences = (jsonDecode(recent) as List)
-            .whereType<String>()
-            .take(30)
-            .toList();
-      } catch (_) {
-        _recentReferences = const [];
-      }
-    }
+    _recentReferences = _decodeReferences(recent, limit: 30);
+    _favoriteReferences = _decodeReferences(await _favoriteFile(folder).load());
     notifyListeners();
   }
 
   /// Records a sticker sent in a conversation on this device.
   Future<void> remember(StickerChoice choice) => _inOrder(() async {
-    final reference = switch ((choice.builtin, choice.pack, choice.sticker)) {
-      (final builtin?, _, _) => 'b:${builtin.pack}:${builtin.id}',
-      (null, final pack?, final sticker?) => 'p:${pack.key}:${sticker.id}',
-      _ => null,
-    };
+    final reference = stickerReference(choice);
     if (reference == null) return;
     final recent = rememberStickerReference(_recentReferences, reference);
     await _recentFile(await _folder()).save(jsonEncode(recent));
@@ -181,7 +194,27 @@ class StickerPacks extends ChangeNotifier {
     notifyListeners();
   });
 
-  StickerChoice? _recentChoice(String reference) {
+  /// Adds or removes a sticker from this device's favorites.
+  Future<void> toggleFavorite(StickerChoice choice) => _inOrder(() async {
+    final reference = stickerReference(choice);
+    if (reference == null) return;
+    final favorites = toggleStickerReference(_favoriteReferences, reference);
+    await _favoriteFile(await _folder()).save(jsonEncode(favorites));
+    _favoriteReferences = favorites;
+    notifyListeners();
+  });
+
+  static List<String> _decodeReferences(String? text, {int? limit}) {
+    if (text == null) return const [];
+    try {
+      final values = (jsonDecode(text) as List).whereType<String>();
+      return limit == null ? values.toList() : values.take(limit).toList();
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  StickerChoice? _choiceFor(String reference) {
     if (reference.startsWith('b:')) {
       final parts = reference.split(':');
       if (parts.length != 3) return null;
@@ -526,9 +559,35 @@ class StickerPacks extends ChangeNotifier {
   SealedText _recentFile(Directory folder) =>
       SealedText(File(path.join(folder.path, 'recent')), 'stickers/recent');
 
+  SealedText _favoriteFile(Directory folder) => SealedText(
+    File(path.join(folder.path, 'favorites')),
+    'stickers/favorites',
+  );
+
   SealedText _sealed(Directory folder, String key) =>
       SealedText(File(path.join(folder.path, key)), 'stickers/$key');
 }
+
+/// Matches a typed emoji against built-in and user-pack stickers.
+List<StickerChoice> searchStickersByEmoji(
+  String query,
+  Iterable<StickerPack> packs,
+) {
+  final wanted = _normalizeStickerEmoji(query);
+  if (wanted.isEmpty) return const [];
+  bool matches(String emoji) => _normalizeStickerEmoji(emoji).contains(wanted);
+  return [
+    for (final sticker in builtinStickers)
+      if (matches(sticker.emoji)) (pack: null, sticker: null, builtin: sticker),
+    for (final pack in packs)
+      for (final sticker in pack.stickers)
+        if (matches(sticker.emoji))
+          (pack: pack, sticker: sticker, builtin: null),
+  ];
+}
+
+String _normalizeStickerEmoji(String value) =>
+    value.replaceAll('\uFE0E', '').replaceAll('\uFE0F', '').trim();
 
 final _stickerName = RegExp(
   r'^2psticker_([a-z0-9_-]{1,40}?)--([a-z0-9_-]{1,40})\.webp$',

@@ -38,6 +38,22 @@ void main() {
     ]);
   });
 
+  test('favorite sticker references toggle without changing their order', () {
+    expect(toggleStickerReference(['a', 'b'], 'c'), ['a', 'b', 'c']);
+    expect(toggleStickerReference(['a', 'b', 'c'], 'b'), ['a', 'c']);
+    const builtin = (
+      pack: 'moods',
+      id: 'love',
+      emoji: '❤️',
+      color: 0,
+      illustrated: false,
+    );
+    expect(
+      stickerReference((pack: null, sticker: null, builtin: builtin)),
+      'b:moods:love',
+    );
+  });
+
   testWidgets('cutting out removes what was asked for', (tester) async {
     await tester.runAsync(() async {
       final cutout = await Cutout.of(await _picture());
@@ -177,6 +193,34 @@ void main() {
     expect(
       suggestStickers('❤', [for (var i = 0; i < 99; i++) mine]),
       hasLength(24),
+    );
+  });
+
+  test('emoji search checks built-in and custom sticker metadata', () {
+    const custom = StickerPack(
+      key: 'k',
+      id: 'p',
+      title: 'T',
+      author: 'A',
+      stickers: [
+        (id: 'one', emoji: '❤️', meta: 'm'),
+        (id: 'two', emoji: '🐈', meta: 'n'),
+      ],
+    );
+    expect(
+      [
+        for (final choice in searchStickersByEmoji('❤', const [custom]))
+          choice.builtin?.id ?? choice.sticker!.id,
+      ],
+      ['love', 'one'],
+    );
+    expect(searchStickersByEmoji(' ', const [custom]), isEmpty);
+    expect(searchStickersByEmoji('🦊', const [custom]), isEmpty);
+    expect(
+      searchStickersByEmoji('❤︎', const [
+        custom,
+      ]).map((choice) => choice.builtin?.id ?? choice.sticker!.id),
+      ['love', 'one'],
     );
   });
 }

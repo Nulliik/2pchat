@@ -33,7 +33,24 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.access_time_rounded), findsOneWidget);
+
+    await tester.enterText(find.byKey(const ValueKey('sticker-search')), '😂');
+    await tester.pumpAndSettle();
+    const laugh = 'sticker-builtin-moods-laugh';
+    expect(find.byKey(const ValueKey(laugh)), findsOneWidget);
+    await tester.tap(
+      find.byKey(const ValueKey('favorite-builtin-moods-laugh')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('pack-Favorites')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Clear search'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey(laugh)), findsOneWidget);
     final open = 'funny_animals';
+    await tester.tap(find.byKey(const ValueKey('pack-funny animals')));
+    await tester.pumpAndSettle();
     final [first, second, ...] = [
       for (final sticker in builtinStickers)
         if (sticker.pack == open) sticker,

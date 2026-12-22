@@ -169,7 +169,9 @@ class _StickerSheetState extends State<StickerSheet> {
 
   /// A built-in pack's name, or the key of a pack.
   static const _recentTab = 'recent';
+  static const _favoritesTab = 'favorites';
   String _open = _recentTab;
+  final _search = TextEditingController();
   bool _busy = false;
   int _batchTotal = 0;
   int _batchDone = 0;
@@ -186,6 +188,7 @@ class _StickerSheetState extends State<StickerSheet> {
   void dispose() {
     _endPeek();
     _peeked.dispose();
+    _search.dispose();
     super.dispose();
   }
 
@@ -250,9 +253,7 @@ class _StickerSheetState extends State<StickerSheet> {
     final moved = _peekMoved;
     _endPeek();
     if (!moved && choice != null) {
-      if ((choice.pack, choice.sticker) case (final pack?, final sticker?)) {
-        _run(() => _stickerMenu(pack, sticker));
-      }
+      _run(() => _stickerMenu(choice));
     }
   }
 
@@ -523,11 +524,13 @@ class _StickerSheetState extends State<StickerSheet> {
         )
       : null;
 
-  Future<void> _stickerMenu(StickerPack pack, PackSticker sticker) async {
+  Future<void> _stickerMenu(StickerChoice choice) async {
     final strings = AppLocalizations.of(context);
-    final still = await _still(sticker);
+    final pack = choice.pack;
+    final sticker = choice.sticker;
+    final editable = pack != null && sticker != null;
+    final still = sticker == null ? false : await _still(sticker);
     if (!mounted) return;
-    final choice = (pack: pack, sticker: sticker, builtin: null);
     final action = await showGeneralDialog<String>(
       context: context,
       barrierDismissible: true,
@@ -542,27 +545,39 @@ class _StickerSheetState extends State<StickerSheet> {
           icon: Icon(icon),
         );
         return _StickerLook(
-          emoji: sticker.emoji,
+          emoji: choice.builtin?.emoji ?? sticker!.emoji,
           picture: GestureDetector(
             onTap: () => Navigator.pop(context, 'send'),
             child: _bigPicture(choice),
           ),
           actions: [
             button('send', Icons.send_rounded, strings.stickerSend),
-            button('left', Icons.arrow_back_rounded, strings.moveEarlier),
-            button('right', Icons.arrow_forward_rounded, strings.moveLater),
             button(
-              'emoji',
-              Icons.emoji_emotions_outlined,
-              strings.stickerEmoji,
+              'favorite',
+              _packs.isFavorite(choice)
+                  ? Icons.favorite_rounded
+                  : Icons.favorite_border_rounded,
+              _packs.isFavorite(choice)
+                  ? strings.stickerFavoriteRemove
+                  : strings.stickerFavoriteAdd,
             ),
+            if (editable) ...[
+              button('left', Icons.arrow_back_rounded, strings.moveEarlier),
+              button('right', Icons.arrow_forward_rounded, strings.moveLater),
+              button(
+                'emoji',
+                Icons.emoji_emotions_outlined,
+                strings.stickerEmoji,
+              ),
+            ],
             if (still)
               button('cut', Icons.auto_fix_high_rounded, strings.cutout),
-            button(
-              'remove',
-              Icons.delete_outline_rounded,
-              strings.stickerRemove,
-            ),
+            if (editable)
+              button(
+                'remove',
+                Icons.delete_outline_rounded,
+                strings.stickerRemove,
+              ),
           ],
         );
       },
@@ -570,21 +585,23 @@ class _StickerSheetState extends State<StickerSheet> {
     switch (action) {
       case 'send':
         if (mounted) Navigator.pop<StickerChoice>(context, choice);
+      case 'favorite':
+        await _packs.toggleFavorite(choice);
       case 'left':
-        await _packs.moveSticker(pack.key, sticker, -1);
+        await _packs.moveSticker(pack!.key, sticker!, -1);
       case 'right':
-        await _packs.moveSticker(pack.key, sticker, 1);
+        await _packs.moveSticker(pack!.key, sticker!, 1);
       case 'emoji':
-        final emoji = await _askEmoji(sticker.emoji);
-        if (emoji != null) await _packs.setEmoji(pack.key, sticker, emoji);
+        final emoji = await _askEmoji(sticker!.emoji);
+        if (emoji != null) await _packs.setEmoji(pack!.key, sticker, emoji);
       case 'cut':
-        final data = await _packs.picture(sticker);
+        final data = await _packs.picture(sticker!);
         final image = data == null ? null : await decodePicture(data);
         if (image == null || !mounted) return;
         final draw = await cutOut(context, image);
-        if (draw != null) await _packs.replace(pack.key, sticker, draw);
+        if (draw != null) await _packs.replace(pack!.key, sticker, draw);
       case 'remove':
-        await _packs.removeSticker(pack.key, sticker);
+        await _packs.removeSticker(pack!.key, sticker!);
     }
   }
 
@@ -598,28 +615,67 @@ class _StickerSheetState extends State<StickerSheet> {
     return still;
   }
 
-  Widget _tile(StickerChoice choice) => Semantics(
-    button: true,
-    label: choice.builtin?.emoji ?? choice.sticker!.emoji,
-    child: InkWell(
-      key: ValueKey('sticker-${_id(choice)}'),
-      borderRadius: BorderRadius.circular(16),
-      onTap: () => Navigator.pop<StickerChoice>(context, choice),
-      onSecondaryTap: switch ((choice.pack, choice.sticker)) {
-        (final pack?, final sticker?) => () => _run(
-          () => _stickerMenu(pack, sticker),
+  Widget _tile(StickerChoice choice) {
+    final strings = AppLocalizations.of(context);
+    final favorite = _packs.isFavorite(choice);
+    final colors = Theme.of(context).colorScheme;
+    return Stack(
+      children: [
+        Semantics(
+          button: true,
+          label: choice.builtin?.emoji ?? choice.sticker!.emoji,
+          child: InkWell(
+            key: ValueKey('sticker-${_id(choice)}'),
+            borderRadius: BorderRadius.circular(16),
+            onTap: () => Navigator.pop<StickerChoice>(context, choice),
+            onSecondaryTap: () => _run(() => _stickerMenu(choice)),
+            child: switch (choice.builtin) {
+              final builtin? => BuiltinStickerPicture(builtin),
+              null => StickerPicture(
+                key: ValueKey(choice.sticker!.meta),
+                load: _packs.picture(choice.sticker!),
+              ),
+            },
+          ),
         ),
-        _ => null,
-      },
-      child: switch (choice.builtin) {
-        final builtin? => BuiltinStickerPicture(builtin),
-        null => StickerPicture(
-          key: ValueKey(choice.sticker!.meta),
-          load: _packs.picture(choice.sticker!),
+        PositionedDirectional(
+          top: 2,
+          end: 2,
+          child: Tooltip(
+            message: favorite
+                ? strings.stickerFavoriteRemove
+                : strings.stickerFavoriteAdd,
+            child: Semantics(
+              button: true,
+              toggled: favorite,
+              label: favorite
+                  ? strings.stickerFavoriteRemove
+                  : strings.stickerFavoriteAdd,
+              child: SizedBox.square(
+                dimension: 44,
+                child: Material(
+                  color: colors.surfaceContainerHighest,
+                  shape: const CircleBorder(),
+                  child: InkWell(
+                    key: ValueKey('favorite-${_id(choice)}'),
+                    customBorder: const CircleBorder(),
+                    onTap: () => _run(() => _packs.toggleFavorite(choice)),
+                    child: Icon(
+                      favorite
+                          ? Icons.favorite_rounded
+                          : Icons.favorite_border_rounded,
+                      size: 20,
+                      color: favorite ? colors.error : colors.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
         ),
-      },
-    ),
-  );
+      ],
+    );
+  }
 
   /// Every pack tab is the same square, and its cover fills it whole.
   static const double _packTabSide = 56;
@@ -627,14 +683,16 @@ class _StickerSheetState extends State<StickerSheet> {
 
   Widget _packCover(String key) {
     if (key == _recentTab) {
-      final first = _packs.recent.firstOrNull;
-      if (first == null) {
-        return const SizedBox.square(
-          dimension: _packCoverSide,
-          child: Icon(Icons.history_rounded, size: 24),
-        );
-      }
-      return _coverChoice(first);
+      return const SizedBox.square(
+        dimension: _packCoverSide,
+        child: Icon(Icons.access_time_rounded, size: 24),
+      );
+    }
+    if (key == _favoritesTab) {
+      return const SizedBox.square(
+        dimension: _packCoverSide,
+        child: Icon(Icons.favorite_rounded, size: 24),
+      );
     }
     final stickerPack = _packs.pack(key);
     if (stickerPack?.stickers.isNotEmpty == true) {
@@ -657,17 +715,6 @@ class _StickerSheetState extends State<StickerSheet> {
       child: Icon(Icons.add_photo_alternate_outlined, size: 24),
     );
   }
-
-  Widget _coverChoice(StickerChoice choice) => switch (choice.builtin) {
-    final builtin? => SizedBox.square(
-      dimension: _packCoverSide,
-      child: BuiltinStickerPicture(builtin),
-    ),
-    null => PackCover(
-      load: _packs.picture(choice.sticker!),
-      side: _packCoverSide,
-    ),
-  };
 
   Widget _packTab(String key, String title) {
     final scheme = Theme.of(context).colorScheme;
@@ -705,8 +752,14 @@ class _StickerSheetState extends State<StickerSheet> {
       builder: (context, _) {
         final pack = _packs.pack(_open);
         final recent = _open == _recentTab;
-        final shown = recent
+        final favorites = _open == _favoritesTab;
+        final searching = _search.text.trim().isNotEmpty;
+        final shown = searching
+            ? searchStickersByEmoji(_search.text, _packs.packs)
+            : recent
             ? _packs.recent
+            : favorites
+            ? _packs.favorites
             : <StickerChoice>[
                 for (final sticker in builtinStickers)
                   if (sticker.pack == _open)
@@ -725,6 +778,7 @@ class _StickerSheetState extends State<StickerSheet> {
                 children: [
                   for (final (key, title) in [
                     (_recentTab, strings.stickerRecent),
+                    (_favoritesTab, strings.stickerFavorites),
                     for (final entry in builtinPackTitles.entries)
                       (entry.key, entry.value),
                     for (final pack in _packs.packs) (pack.key, pack.title),
@@ -747,7 +801,33 @@ class _StickerSheetState extends State<StickerSheet> {
                 ],
               ),
             ),
-            if (pack != null)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+              child: TextField(
+                key: const ValueKey('sticker-search'),
+                controller: _search,
+                autocorrect: false,
+                enableSuggestions: false,
+                onChanged: (_) => setState(() {}),
+                decoration: InputDecoration(
+                  labelText: strings.stickerSearchEmoji,
+                  prefixIcon: const Icon(Icons.search_rounded),
+                  suffixIcon: _search.text.isEmpty
+                      ? null
+                      : IconButton(
+                          tooltip: strings.stickerSearchClear,
+                          onPressed: () {
+                            _search.clear();
+                            setState(() {});
+                          },
+                          icon: const Icon(Icons.close_rounded),
+                        ),
+                  isDense: true,
+                  border: const OutlineInputBorder(),
+                ),
+              ),
+            ),
+            if (pack != null && !searching && !recent && !favorites)
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 12),
                 child: Row(
@@ -801,7 +881,18 @@ class _StickerSheetState extends State<StickerSheet> {
               ),
             if (_busy) const LinearProgressIndicator(),
             Expanded(
-              child: recent && shown.isEmpty
+              child: searching && shown.isEmpty
+                  ? Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(24),
+                        child: Text(
+                          strings.stickerSearchEmpty,
+                          textAlign: TextAlign.center,
+                          style: Theme.of(context).textTheme.bodyLarge,
+                        ),
+                      ),
+                    )
+                  : recent && shown.isEmpty
                   ? Center(
                       child: Padding(
                         padding: const EdgeInsets.all(24),
@@ -812,7 +903,18 @@ class _StickerSheetState extends State<StickerSheet> {
                         ),
                       ),
                     )
-                  : pack != null && pack.stickers.isEmpty
+                  : favorites && shown.isEmpty
+                  ? Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(24),
+                        child: Text(
+                          strings.stickerFavoritesEmpty,
+                          textAlign: TextAlign.center,
+                          style: Theme.of(context).textTheme.bodyLarge,
+                        ),
+                      ),
+                    )
+                  : pack != null && !searching && pack.stickers.isEmpty
                   ? Center(
                       child: Padding(
                         padding: const EdgeInsets.all(24),
