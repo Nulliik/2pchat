@@ -171,7 +171,6 @@ class _StickerSheetState extends State<StickerSheet> {
   static const _recentTab = 'recent';
   static const _favoritesTab = 'favorites';
   String _open = _recentTab;
-  final _search = TextEditingController();
   bool _busy = false;
   int _batchTotal = 0;
   int _batchDone = 0;
@@ -188,7 +187,6 @@ class _StickerSheetState extends State<StickerSheet> {
   void dispose() {
     _endPeek();
     _peeked.dispose();
-    _search.dispose();
     super.dispose();
   }
 
@@ -778,10 +776,7 @@ class _StickerSheetState extends State<StickerSheet> {
         final pack = _packs.pack(_open);
         final recent = _open == _recentTab;
         final favorites = _open == _favoritesTab;
-        final searching = _search.text.trim().isNotEmpty;
-        final shown = searching
-            ? searchStickersByEmoji(_search.text, _packs.packs)
-            : recent
+        final shown = recent
             ? _packs.recent
             : favorites
             ? _packs.favorites
@@ -826,33 +821,7 @@ class _StickerSheetState extends State<StickerSheet> {
                 ],
               ),
             ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-              child: TextField(
-                key: const ValueKey('sticker-search'),
-                controller: _search,
-                autocorrect: false,
-                enableSuggestions: false,
-                onChanged: (_) => setState(() {}),
-                decoration: InputDecoration(
-                  labelText: strings.stickerSearchEmoji,
-                  prefixIcon: const Icon(Icons.search_rounded),
-                  suffixIcon: _search.text.isEmpty
-                      ? null
-                      : IconButton(
-                          tooltip: strings.stickerSearchClear,
-                          onPressed: () {
-                            _search.clear();
-                            setState(() {});
-                          },
-                          icon: const Icon(Icons.close_rounded),
-                        ),
-                  isDense: true,
-                  border: const OutlineInputBorder(),
-                ),
-              ),
-            ),
-            if (pack != null && !searching && !recent && !favorites)
+            if (pack != null && !recent && !favorites)
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 12),
                 child: Row(
@@ -906,18 +875,7 @@ class _StickerSheetState extends State<StickerSheet> {
               ),
             if (_busy) const LinearProgressIndicator(),
             Expanded(
-              child: searching && shown.isEmpty
-                  ? Center(
-                      child: Padding(
-                        padding: const EdgeInsets.all(24),
-                        child: Text(
-                          strings.stickerSearchEmpty,
-                          textAlign: TextAlign.center,
-                          style: Theme.of(context).textTheme.bodyLarge,
-                        ),
-                      ),
-                    )
-                  : recent && shown.isEmpty
+              child: recent && shown.isEmpty
                   ? Center(
                       child: Padding(
                         padding: const EdgeInsets.all(24),
@@ -939,7 +897,7 @@ class _StickerSheetState extends State<StickerSheet> {
                         ),
                       ),
                     )
-                  : pack != null && !searching && pack.stickers.isEmpty
+                  : pack != null && pack.stickers.isEmpty
                   ? Center(
                       child: Padding(
                         padding: const EdgeInsets.all(24),
@@ -1064,33 +1022,35 @@ class StickerSuggestions extends StatelessWidget {
   );
 }
 
-/// Stickers whose emoji is in [text], or whose built-in name begins with it.
+/// Stickers whose emoji is present in [text].
 List<({StickerChoice choice, bool whole})> suggestStickers(
   String text,
   List<StickerPack> packs, {
   int limit = 24,
 }) {
-  // With and without the mark that asks for a colored picture.
-  String plain(String emoji) => emoji.replaceAll('\u{fe0f}', '').trim();
-  final wanted = plain(text).toLowerCase();
+  // Ignore text/emoji presentation selectors when comparing emoji.
+  String plain(String value) =>
+      value.replaceAll('\u{fe0e}', '').replaceAll('\u{fe0f}', '');
+  final wanted = plain(text);
   if (wanted.isEmpty) return const [];
-  bool fits(String emoji) =>
-      plain(emoji).isNotEmpty && wanted.contains(plain(emoji));
+  bool fits(String emoji) {
+    final normalized = plain(emoji);
+    return normalized.isNotEmpty && wanted.contains(normalized);
+  }
+
   return [
     for (final sticker in builtinStickers)
-      if (fits(sticker.emoji) ||
-          wanted.length >= 3 && sticker.id.startsWith(wanted))
+      if (fits(sticker.emoji))
         (
           choice: (pack: null, sticker: null, builtin: sticker),
-          whole:
-              wanted == plain(sticker.emoji) || sticker.id.startsWith(wanted),
+          whole: wanted.trim() == plain(sticker.emoji),
         ),
     for (final pack in packs)
       for (final sticker in pack.stickers)
         if (fits(sticker.emoji))
           (
             choice: (pack: pack, sticker: sticker, builtin: null),
-            whole: wanted == plain(sticker.emoji),
+            whole: wanted.trim() == plain(sticker.emoji),
           ),
   ].take(limit).toList();
 }

@@ -1,4 +1,5 @@
 import 'dart:ui' as ui;
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -167,7 +168,7 @@ void main() {
     expect((await tester.runAsync(() => decodePicture(png!)))!.width, 64);
   });
 
-  test('stickers are suggested by emoji and by name', () {
+  test('stickers are suggested by emoji found in the draft', () {
     const mine = StickerPack(
       key: 'k',
       id: 'p',
@@ -185,9 +186,10 @@ void main() {
     expect(found('❤'), ['love!', 'one!']);
     expect(found('Привет 😂'), ['laugh']);
     expect(found('pan'), isEmpty);
-    expect(found('pa'), isEmpty);
+    expect(found('cry'), isEmpty);
     expect(found('😏'), contains('smug_cat!'));
-    expect(found('cry'), ['crying_cat!']);
+    expect(found('❤︎'), ['love!', 'one!']);
+    expect(found('😂 привет'), ['laugh']);
     expect(found('   '), isEmpty);
     expect(found('no stickers here'), isEmpty);
     expect(
@@ -196,31 +198,86 @@ void main() {
     );
   });
 
-  test('emoji search checks built-in and custom sticker metadata', () {
-    const custom = StickerPack(
-      key: 'k',
-      id: 'p',
-      title: 'T',
-      author: 'A',
-      stickers: [
-        (id: 'one', emoji: '❤️', meta: 'm'),
-        (id: 'two', emoji: '🐈', meta: 'n'),
-      ],
+  testWidgets('sticker suggestions update as the draft changes', (
+    tester,
+  ) async {
+    final draft = TextEditingController();
+    final packs = _StickerPacks([
+      const StickerPack(
+        key: 'custom',
+        id: 'custom',
+        title: 'Custom',
+        author: 'Test',
+        stickers: [(id: 'custom-heart', emoji: '💛', meta: 'meta')],
+      ),
+    ]);
+    final chosen = <(String, bool)>[];
+    addTearDown(() {
+      draft.dispose();
+      packs.dispose();
+    });
+    tester.view
+      ..physicalSize = const Size(320, 720)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Column(
+            children: [
+              const Expanded(child: SizedBox()),
+              TextField(
+                key: const ValueKey('draft-input'),
+                controller: draft,
+                decoration: const InputDecoration(labelText: 'Message'),
+              ),
+              StickerSuggestions(
+                packs: packs,
+                draft: draft,
+                onChosen: (choice, {required whole}) => chosen.add((
+                  choice.builtin?.id ?? choice.sticker!.id,
+                  whole,
+                )),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
-    expect(
-      [
-        for (final choice in searchStickersByEmoji('❤', const [custom]))
-          choice.builtin?.id ?? choice.sticker!.id,
-      ],
-      ['love', 'one'],
-    );
-    expect(searchStickersByEmoji(' ', const [custom]), isEmpty);
-    expect(searchStickersByEmoji('🦊', const [custom]), isEmpty);
-    expect(
-      searchStickersByEmoji('❤︎', const [
-        custom,
-      ]).map((choice) => choice.builtin?.id ?? choice.sticker!.id),
-      ['love', 'one'],
-    );
+    expect(find.byKey(const ValueKey('suggest-laugh')), findsNothing);
+
+    await tester.enterText(find.byKey(const ValueKey('draft-input')), 'Hi 😂');
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('suggest-laugh')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('suggest-laugh')));
+    expect(chosen, [('laugh', false)]);
+
+    await tester.enterText(find.byKey(const ValueKey('draft-input')), '💛');
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('suggest-custom-heart')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('suggest-custom-heart')));
+    expect(chosen, [('laugh', false), ('custom-heart', true)]);
+    expect(tester.takeException(), isNull);
+
+    await tester.enterText(find.byKey(const ValueKey('draft-input')), '');
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('suggest-custom-heart')), findsNothing);
+    expect(tester.takeException(), isNull);
   });
+}
+
+class _StickerPacks extends ChangeNotifier implements StickerPacks {
+  _StickerPacks(this._packs);
+
+  final List<StickerPack> _packs;
+
+  @override
+  List<StickerPack> get packs => _packs;
+
+  @override
+  Future<Uint8List?> picture(PackSticker sticker) async => null;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

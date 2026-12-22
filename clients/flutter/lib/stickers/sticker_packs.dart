@@ -568,27 +568,6 @@ class StickerPacks extends ChangeNotifier {
       SealedText(File(path.join(folder.path, key)), 'stickers/$key');
 }
 
-/// Matches a typed emoji against built-in and user-pack stickers.
-List<StickerChoice> searchStickersByEmoji(
-  String query,
-  Iterable<StickerPack> packs,
-) {
-  final wanted = _normalizeStickerEmoji(query);
-  if (wanted.isEmpty) return const [];
-  bool matches(String emoji) => _normalizeStickerEmoji(emoji).contains(wanted);
-  return [
-    for (final sticker in builtinStickers)
-      if (matches(sticker.emoji)) (pack: null, sticker: null, builtin: sticker),
-    for (final pack in packs)
-      for (final sticker in pack.stickers)
-        if (matches(sticker.emoji))
-          (pack: pack, sticker: sticker, builtin: null),
-  ];
-}
-
-String _normalizeStickerEmoji(String value) =>
-    value.replaceAll('\uFE0E', '').replaceAll('\uFE0F', '').trim();
-
 final _stickerName = RegExp(
   r'^2psticker_([a-z0-9_-]{1,40}?)--([a-z0-9_-]{1,40})\.webp$',
 );
