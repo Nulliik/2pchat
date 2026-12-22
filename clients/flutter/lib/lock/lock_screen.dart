@@ -193,31 +193,37 @@ class _LockScreenState extends State<LockScreen> {
           key: const ValueKey('lock-pin-indicators'),
           label: strings.lockPinProgress(length),
           child: ExcludeSemantics(
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  for (var index = 0; index < slots; index++) ...[
-                    if (index > 0) const SizedBox(width: 12),
-                    Container(
-                      width: 13,
-                      height: 13,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: index < length
-                            ? theme.colorScheme.primary
-                            : Colors.transparent,
-                        border: Border.all(
-                          color: index < length
-                              ? theme.colorScheme.primary
-                              : theme.colorScheme.outline,
-                          width: 1.5,
+            child: LayoutBuilder(
+              builder: (context, constraints) => SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(minWidth: constraints.maxWidth),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      for (var index = 0; index < slots; index++) ...[
+                        if (index > 0) const SizedBox(width: 12),
+                        Container(
+                          key: ValueKey('lock-pin-dot-$index'),
+                          width: 13,
+                          height: 13,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: index < length
+                                ? theme.colorScheme.primary
+                                : Colors.transparent,
+                            border: Border.all(
+                              color: index < length
+                                  ? theme.colorScheme.primary
+                                  : theme.colorScheme.outline,
+                              width: 1.5,
+                            ),
+                          ),
                         ),
-                      ),
-                    ),
-                  ],
-                ],
+                      ],
+                    ],
+                  ),
+                ),
               ),
             ),
           ),

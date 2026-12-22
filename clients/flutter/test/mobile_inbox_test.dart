@@ -533,12 +533,38 @@ void main() {
     expect(find.byKey(const ValueKey('lock-code')), findsNothing);
     expect(find.byKey(const ValueKey('lock-digit-7')), findsOneWidget);
     expect(find.byKey(const ValueKey('lock-open')), findsOneWidget);
+    final indicatorCenter = t
+        .getCenter(find.byKey(const ValueKey('lock-pin-indicators')))
+        .dx;
+    final firstDot = t
+        .getCenter(find.byKey(const ValueKey('lock-pin-dot-0')))
+        .dx;
+    final fourthDot = t
+        .getCenter(find.byKey(const ValueKey('lock-pin-dot-3')))
+        .dx;
+    expect(((firstDot + fourthDot) / 2 - indicatorCenter).abs(), lessThan(0.5));
+    for (final pair in const [
+      ('1', 'lock-delete-digit'),
+      ('2', 'lock-digit-0'),
+      ('3', 'lock-open'),
+    ]) {
+      expect(
+        (t.getCenter(find.byKey(ValueKey('lock-digit-${pair.$1}'))).dx -
+                t.getCenter(find.byKey(ValueKey(pair.$2))).dx)
+            .abs(),
+        lessThan(0.5),
+      );
+    }
     expect(t.takeException(), isNull);
   });
 
   testWidgets('numeric PIN uses its own keypad and submits entered digits', (
     t,
   ) async {
+    t.view.devicePixelRatio = 1;
+    t.view.physicalSize = const Size(360, 740);
+    addTearDown(t.view.resetPhysicalSize);
+    addTearDown(t.view.resetDevicePixelRatio);
     final lock = _Lock(numericCode: true, codeLength: 4);
     await t.pumpWidget(
       MaterialApp(
@@ -558,6 +584,20 @@ void main() {
     for (final digit in List.generate(10, (index) => '$index')) {
       expect(find.byKey(ValueKey('lock-digit-$digit')), findsOneWidget);
     }
+    final indicatorCenter = t
+        .getCenter(find.byKey(const ValueKey('lock-pin-indicators')))
+        .dx;
+    final dotCenter =
+        (t.getCenter(find.byKey(const ValueKey('lock-pin-dot-0'))).dx +
+            t.getCenter(find.byKey(const ValueKey('lock-pin-dot-3'))).dx) /
+        2;
+    expect((dotCenter - indicatorCenter).abs(), lessThan(0.5));
+    final leftKey = t.getCenter(find.byKey(const ValueKey('lock-digit-1'))).dx;
+    final middleKey = t
+        .getCenter(find.byKey(const ValueKey('lock-digit-2')))
+        .dx;
+    final rightKey = t.getCenter(find.byKey(const ValueKey('lock-digit-3'))).dx;
+    expect((middleKey - (leftKey + rightKey) / 2).abs(), lessThan(0.5));
     expect(
       t
           .widget<Semantics>(find.byKey(const ValueKey('lock-pin-indicators')))
