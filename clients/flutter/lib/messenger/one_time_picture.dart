@@ -14,6 +14,8 @@ class OneTimePicture extends StatelessWidget {
   Widget build(BuildContext context) => Dialog.fullscreen(
     child: SafeArea(
       child: Column(
+        // Without this the picture is only as wide as the close button.
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Expanded(
             child: Stack(
