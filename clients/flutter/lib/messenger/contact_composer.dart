@@ -254,21 +254,24 @@ class _ContactComposerState extends State<ContactComposer> {
                         icon: const Icon(Icons.emoji_emotions_outlined),
                       ),
                     ),
-                    ComposerSlot(
-                      child: widget.editing || hasText
-                          ? _SendButton(
-                              enabled: hasText,
-                              onSend: widget.onSend,
-                              onSendOneTime: widget.onSendOneTime,
-                            )
-                          : VoiceButton(
-                              composer: widget.voice,
-                              onSend: widget.voice.send,
-                              onError: widget.onVoiceError,
-                              onShort: widget.onVoiceShort,
-                            ),
-                    ),
                   ],
+                  // Outside the branch above: the button must stay while a
+                  // voice message is recorded, since the finger holding it
+                  // sends on letting go, and a tap sends without holding.
+                  ComposerSlot(
+                    child: idle && (widget.editing || hasText)
+                        ? _SendButton(
+                            enabled: hasText,
+                            onSend: widget.onSend,
+                            onSendOneTime: widget.onSendOneTime,
+                          )
+                        : VoiceButton(
+                            composer: widget.voice,
+                            onSend: widget.voice.send,
+                            onError: widget.onVoiceError,
+                            onShort: widget.onVoiceShort,
+                          ),
+                  ),
                 ],
               );
             },

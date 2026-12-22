@@ -2,7 +2,10 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:twopchat_preview/engine/engine_service.dart';
 import 'package:twopchat_preview/l10n/app_localizations.dart';
+import 'package:twopchat_preview/media/media_controller.dart';
+import 'package:twopchat_preview/media/voice.dart';
 import 'package:twopchat_preview/media/voice_composer.dart';
 import 'package:twopchat_preview/messenger/contact_composer.dart';
 import 'package:twopchat_preview/messenger/messenger_hub.dart';
@@ -16,12 +19,16 @@ void main() {
   late int regularSends;
   late int oneTimeSends;
 
-  Future<void> pump(WidgetTester tester, {bool oneTime = true}) async {
+  Future<void> pump(
+    WidgetTester tester, {
+    bool oneTime = true,
+    String text = 'Secret',
+  }) async {
     tester.view
       ..physicalSize = const Size(320, 720)
       ..devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    draft = TextEditingController(text: 'Secret');
+    draft = TextEditingController(text: text);
     focus = FocusNode();
     voice = VoiceComposer(_UnusedHub(), 'peer');
     regularSends = oneTimeSends = 0;
@@ -184,9 +191,104 @@ void main() {
     expect(oneTimeSends, 0);
     await close();
   });
+
+  group('a voice message', () {
+    const button = ValueKey('voice-button');
+    late List<String> calls;
+
+    setUp(() {
+      calls = [];
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(mediaChannel, (call) async {
+            calls.add(call.method);
+            return switch (call.method) {
+              'microphone' => true,
+              // Too short to be sealed, so that no engine is needed.
+              'recordState' => {'millis': 300, 'level': 10},
+              _ => null,
+            };
+          });
+    });
+    tearDown(
+      () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(mediaChannel, null),
+    );
+
+    testWidgets('ends when the finger holding the button is lifted', (
+      tester,
+    ) async {
+      await pump(tester, text: '');
+      final finger = await tester.startGesture(
+        tester.getCenter(find.byKey(button)),
+      );
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(voice.phase, VoicePhase.held);
+      expect(find.byKey(button), findsOneWidget);
+      await finger.up();
+      await tester.pump();
+      await tester.pump();
+      expect(voice.phase, VoicePhase.idle);
+      expect(calls, contains('recordCancel'));
+      await close();
+    });
+
+    testWidgets('goes on after sliding up, with a button that sends it', (
+      tester,
+    ) async {
+      await pump(tester, text: '');
+      final finger = await tester.startGesture(
+        tester.getCenter(find.byKey(button)),
+      );
+      await tester.pump(const Duration(milliseconds: 300));
+      await finger.moveBy(const Offset(0, -90));
+      await tester.pump();
+      await finger.up();
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(voice.phase, VoicePhase.locked);
+      expect(
+        find.descendant(
+          of: find.byKey(button),
+          matching: find.byIcon(Icons.arrow_upward_rounded),
+        ),
+        findsOneWidget,
+      );
+      await tester.tap(find.byKey(button));
+      await tester.pump();
+      await tester.pump();
+      expect(voice.phase, VoicePhase.idle);
+      await close();
+    });
+
+    testWidgets('is cancelled by sliding aside', (tester) async {
+      await pump(tester, text: '');
+      final finger = await tester.startGesture(
+        tester.getCenter(find.byKey(button)),
+      );
+      await tester.pump(const Duration(milliseconds: 300));
+      await finger.moveBy(const Offset(-120, 0));
+      await tester.pump();
+      expect(voice.phase, VoicePhase.idle);
+      expect(calls, contains('recordCancel'));
+      await finger.up();
+      await tester.pump();
+      await close();
+    });
+  });
 }
 
 class _UnusedHub implements MessengerHub {
+  @override
+  final engine = _UnusedEngine();
+
+  @override
+  late final voice = VoicePlayback(engine);
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _UnusedEngine implements EngineService {
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

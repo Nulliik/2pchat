@@ -44,6 +44,7 @@ import 'message_actions.dart';
 import 'message_notifier.dart';
 import 'message_search.dart';
 import 'messenger_hub.dart';
+import 'one_time_picture.dart';
 import 'pinned_message_banner.dart';
 import '../chat/haptics.dart';
 
@@ -543,6 +544,9 @@ class _ContactChatPageState extends State<ContactChatPage> {
             onSave: file.state == FileState.ready && !file.oneTime
                 ? () => unawaited(_file(() => _save(message)))
                 : null,
+            bottom: oneTime && file.label.isNotEmpty
+                ? (_, _) => OneTimeCaption(file.label)
+                : null,
           ),
         ),
       );
@@ -580,32 +584,7 @@ class _ContactChatPageState extends State<ContactChatPage> {
         if (!mounted) return;
         await showDialog<void>(
           context: context,
-          builder: (context) => Dialog.fullscreen(
-            child: Stack(
-              children: [
-                Positioned.fill(
-                  child: InteractiveViewer(
-                    maxScale: 6,
-                    child: Center(
-                      child: Image.memory(
-                        bytes,
-                        fit: BoxFit.contain,
-                        cacheWidth: 2048,
-                      ),
-                    ),
-                  ),
-                ),
-                SafeArea(
-                  child: IconButton(
-                    tooltip: MaterialLocalizations.of(context)
-                        .closeButtonTooltip,
-                    onPressed: () => Navigator.pop(context),
-                    icon: const Icon(Icons.close_rounded),
-                  ),
-                ),
-              ],
-            ),
-          ),
+          builder: (_) => OneTimePicture(bytes: bytes, caption: file.label),
         );
       } finally {
         await widget.hub.engine.closeMedia(handle);
@@ -642,27 +621,7 @@ class _ContactChatPageState extends State<ContactChatPage> {
       if (!mounted) return;
       await showDialog<void>(
         context: context,
-        builder: (context) => Dialog.fullscreen(
-          child: Stack(
-            children: [
-              Positioned.fill(
-                child: InteractiveViewer(
-                  maxScale: 6,
-                  child: Center(
-                    child: Image.memory(bytes, fit: BoxFit.contain),
-                  ),
-                ),
-              ),
-              SafeArea(
-                child: IconButton(
-                  tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
-                  onPressed: () => Navigator.pop(context),
-                  icon: const Icon(Icons.close_rounded),
-                ),
-              ),
-            ],
-          ),
-        ),
+        builder: (_) => OneTimePicture(bytes: bytes, caption: file.label),
       );
     } catch (_) {
       if (mounted) _notice(AppLocalizations.of(context).mediaError);
