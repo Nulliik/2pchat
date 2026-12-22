@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:twopchat_preview/l10n/app_localizations.dart';
 import 'package:twopchat_preview/messenger/file_message.dart';
+import 'package:twopchat_preview/messenger/one_time_picture.dart';
 import 'package:twopchat_preview/peer/peer_message_store.dart';
 
 // A 1x1 PNG.
@@ -52,6 +53,15 @@ Widget _message(
 );
 
 void main() {
+  testWidgets('an open view-once picture shows its caption', (tester) async {
+    await tester.pumpWidget(
+      _app(OneTimePicture(bytes: _picture, caption: 'at the lake')),
+    );
+    expect(find.text('at the lake'), findsOneWidget);
+    await tester.pumpWidget(_app(OneTimePicture(bytes: _picture, caption: '')));
+    expect(find.byKey(const ValueKey('one-time-caption')), findsNothing);
+  });
+
   testWidgets('an offered file shows its preview with a button that accepts '
       'it', (tester) async {
     var accepted = 0;
