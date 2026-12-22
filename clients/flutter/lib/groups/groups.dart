@@ -208,12 +208,37 @@ class Groups extends ChangeNotifier {
     String meta, {
     String caption = '',
   }) async {
-    await sendFiles(group, [
-      {'meta': meta, 'peer': hub.fingerprint, 'outgoing': true},
-    ], caption: caption);
+    await _sendStored(group, meta, caption: caption);
+  }
+
+  Future<String> sendStoredWithId(
+    String group,
+    String meta, {
+    String caption = '',
+  }) async {
+    final result = await _sendStored(group, meta, caption: caption);
+    return result['id'] as String? ?? '';
+  }
+
+  Future<Json> _sendStored(
+    String group,
+    String meta, {
+    required String caption,
+  }) async {
+    final result = await _engine.groupFile('groupDo', {
+      'group': group,
+      'do': {
+        'do': 'media',
+        'text': caption,
+        'files': [
+          {'meta': meta, 'peer': hub.fingerprint, 'outgoing': true},
+        ],
+      },
+    });
     await _engine
         .deleteFile(hub.fingerprint, meta, outgoing: true)
         .catchError((Object _) {});
+    return result;
   }
 
   Future<void> sendFiles(

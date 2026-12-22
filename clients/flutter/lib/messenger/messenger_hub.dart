@@ -1107,8 +1107,13 @@ class MessengerHub extends ChangeNotifier {
   Future<void> sendSticker(
     String peer,
     StickerPack pack,
-    PackSticker sticker,
-  ) => _enqueueFile(peer, (id) => stickers.prepare(pack, sticker, peer, id));
+    PackSticker sticker, {
+    String? id,
+  }) => _enqueueFile(
+    peer,
+    (id) => stickers.prepare(pack, sticker, peer, id),
+    id: id,
+  );
 
   /// Sends a saved GIF, as a new file.
   Future<void> sendGif(

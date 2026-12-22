@@ -36,6 +36,7 @@ import '../peer/peer_notifications.dart';
 import '../pictures/album_page.dart';
 import '../pictures/picture_editor.dart';
 import '../stickers/sticker_packs.dart';
+import '../stickers/sticker_motion.dart';
 import '../stickers/sticker_message.dart';
 import '../stickers/sticker_sheet.dart';
 import '../wallpaper/wallpaper_page.dart';
@@ -110,6 +111,9 @@ class _GroupPageState extends State<GroupPage> {
   bool _reloading = false;
   bool _reloadAgain = false;
   bool _covered = false;
+  bool _historyInitialized = false;
+  final _stickerEntrances = StickerEntranceTracker();
+  ({DateTime time, Set<String> ids})? _latestBoundary;
 
   /// A message in the middle of what is shown, or null at the end.
   String? _anchor;
@@ -230,6 +234,32 @@ class _GroupPageState extends State<GroupPage> {
         more = page.more;
       }
       if (!mounted || run != _reloads) return;
+      if (_anchor == null || reset) {
+        final previous = {for (final post in _posts) post.id: post};
+        for (final post in posts) {
+          final old = previous[post.id];
+          final wasVisibleSticker =
+              old != null && _isSticker(old) && !old.waiting;
+          final recent =
+              DateTime.now().difference(post.time).abs() <=
+              const Duration(seconds: 5);
+          final boundary = _latestBoundary;
+          final newerThanBoundary =
+              boundary != null &&
+              (post.time.isAfter(boundary.time) ||
+                  (post.time.isAtSameMomentAs(boundary.time) &&
+                      !boundary.ids.contains(post.id)));
+          if (!wasVisibleSticker &&
+              _isSticker(post) &&
+              !post.waiting &&
+              ((old != null && _historyInitialized) ||
+                  recent ||
+                  newerThanBoundary)) {
+            _stickerEntrances.queue(post.id);
+          }
+        }
+      }
+      _historyInitialized = true;
       setState(() {
         _details = details;
         _mentions = GroupMentions(details.people.map((p) => p.name));
@@ -290,8 +320,28 @@ class _GroupPageState extends State<GroupPage> {
   void _onScroll() {
     final away = _scroll.offset > 96;
     if (away == _away) return;
+    if (away) _rememberLatestBoundary();
     setState(() => _away = away);
-    if (!away) _markRead();
+    if (!away) {
+      if (_anchor == null) _latestBoundary = null;
+      _markRead();
+    }
+  }
+
+  void _rememberLatestBoundary() {
+    if (_latestBoundary != null) return;
+    GroupPost? newest;
+    for (final post in _posts) {
+      if (newest == null || post.time.isAfter(newest.time)) newest = post;
+    }
+    if (newest == null) return;
+    _latestBoundary = (
+      time: newest.time,
+      ids: {
+        for (final post in _posts)
+          if (post.time == newest.time) post.id,
+      },
+    );
   }
 
   void _scrollToEnd() {
@@ -306,7 +356,10 @@ class _GroupPageState extends State<GroupPage> {
       setState(() => _anchor = null);
       await _reload(reset: true);
     }
-    if (mounted) _scrollToEnd();
+    if (mounted) {
+      _latestBoundary = null;
+      _scrollToEnd();
+    }
   }
 
   Future<void> _jumpTo(String event) async {
@@ -314,6 +367,7 @@ class _GroupPageState extends State<GroupPage> {
     try {
       final page = await _groups.around(widget.group, event);
       if (!mounted) return;
+      _rememberLatestBoundary();
       ++_reloads;
       _reloading = false;
       setState(() {
@@ -588,16 +642,34 @@ class _GroupPageState extends State<GroupPage> {
   Future<void> _sendSticker(StickerChoice choice) async {
     final id = MessengerHub.newMessageId();
     final stickers = widget.hub.stickers;
-    final meta = choice.builtin == null
-        ? await stickers.prepare(
-            choice.pack!,
-            choice.sticker!,
-            widget.hub.fingerprint,
-            id,
-          )
-        : await stickers.prepareBuiltin(choice.builtin!, id);
-    await _groups.sendStored(widget.group, meta);
-    await stickers.remember(choice);
+    late final String meta;
+    try {
+      meta = choice.builtin == null
+          ? await stickers.prepare(
+              choice.pack!,
+              choice.sticker!,
+              widget.hub.fingerprint,
+              id,
+            )
+          : await stickers.prepareBuiltin(choice.builtin!, id);
+    } catch (_) {
+      if (mounted) _notice(AppLocalizations.of(context).peerSendError);
+      return;
+    }
+    try {
+      final event = await _groups.sendStoredWithId(widget.group, meta);
+      if (event.isNotEmpty) _stickerEntrances.queue(event);
+    } catch (_) {
+      if (mounted) _notice(AppLocalizations.of(context).peerSendError);
+      return;
+    }
+    await _reload();
+    try {
+      await stickers.remember(choice);
+    } catch (_) {
+      // Sending succeeded; a failed recent-sticker update must not report it
+      // as a failed send or interrupt the newly queued entrance.
+    }
   }
 
   Future<void> _poll() async {
@@ -844,9 +916,18 @@ class _GroupPageState extends State<GroupPage> {
   }
 
   bool _isSticker(GroupPost post) =>
+      !post.deleted &&
       post.files.length == 1 &&
       post.files.single.complete &&
       isSticker(post.files.single.name, post.files.single.size);
+
+  bool _shouldPlayStickerEntrance(GroupPost post) =>
+      _stickerEntrances.shouldPlay(post.id);
+
+  void _markStickerEntrancePlayed(String id) {
+    if (!mounted || !_stickerEntrances.shouldPlay(id)) return;
+    setState(() => _stickerEntrances.markPlayed(id));
+  }
 
   Widget _attachment(GroupPost post, int index, GroupFile file) {
     final ref = GroupFileRef(widget.group, post.id, index);
@@ -857,6 +938,8 @@ class _GroupPageState extends State<GroupPage> {
         id: ref.meta,
         load: () => _groups.file(widget.group, post.id, index, sticker: true),
         size: 160,
+        playEntrance: _shouldPlayStickerEntrance(post),
+        onEntrancePlayed: () => _markStickerEntrancePlayed(post.id),
         onOpen: (bytes) => showStickerActions(
           context: context,
           hub: widget.hub,
@@ -1390,6 +1473,8 @@ class _GroupPicture extends StatefulWidget {
     required this.fallback,
     this.onSave,
     this.onOpen,
+    this.playEntrance = false,
+    this.onEntrancePlayed,
   });
 
   final String id;
@@ -1398,6 +1483,8 @@ class _GroupPicture extends StatefulWidget {
   final Widget fallback;
   final VoidCallback? onSave;
   final Future<void> Function(Uint8List bytes)? onOpen;
+  final bool playEntrance;
+  final VoidCallback? onEntrancePlayed;
 
   @override
   State<_GroupPicture> createState() => _GroupPictureState();
@@ -1405,6 +1492,16 @@ class _GroupPicture extends StatefulWidget {
 
 class _GroupPictureState extends State<_GroupPicture> {
   late final Future<Uint8List?> _bytes = _load();
+  bool _imageReady = false;
+  bool _imageReadyScheduled = false;
+  bool _imageFailed = false;
+  late bool _animate = widget.playEntrance;
+
+  @override
+  void didUpdateWidget(covariant _GroupPicture oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _animate = widget.playEntrance;
+  }
 
   late final _shown = ShownPictures.of(widget.id);
 
@@ -1419,6 +1516,25 @@ class _GroupPictureState extends State<_GroupPicture> {
   }
 
   Size get _box => Size(widget.size * 1.3, widget.size);
+
+  void _onImageFrame() {
+    if (_imageReady || _imageReadyScheduled) return;
+    _imageReadyScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      setState(() => _imageReady = true);
+    });
+  }
+
+  void _onImageError() {
+    if (_imageFailed) return;
+    _imageFailed = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      widget.onEntrancePlayed?.call();
+      setState(() {});
+    });
+  }
 
   Future<void> _open(Uint8List bytes) {
     final onOpen = widget.onOpen;
@@ -1468,12 +1584,36 @@ class _GroupPictureState extends State<_GroupPicture> {
       final bytes = snapshot.data;
       if (bytes == null) {
         if (snapshot.connectionState == ConnectionState.done) {
+          if (widget.playEntrance) _onImageError();
           return widget.fallback;
         }
         return shown == null
             ? SizedBox.square(dimension: widget.size / 2)
             : SizedBox.fromSize(size: shown);
       }
+      final image = Image.memory(
+        bytes,
+        // Decoded at the shown size, whatever size the sender claims.
+        cacheWidth: (widget.size * 1.3 * MediaQuery.devicePixelRatioOf(context))
+            .ceil(),
+        fit: BoxFit.contain,
+        frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
+          if (frame != null || wasSynchronouslyLoaded) _onImageFrame();
+          return child;
+        },
+        errorBuilder: (_, _, _) {
+          if (widget.playEntrance) _onImageError();
+          return widget.fallback;
+        },
+      );
+      final child = _animate && !_imageFailed
+          ? StickerMotion(
+              playOnce: widget.playEntrance,
+              ready: _imageReady,
+              onPlayed: widget.onEntrancePlayed,
+              child: image,
+            )
+          : image;
       return GestureDetector(
         onTap: () => _open(bytes),
         child: ClipRRect(
@@ -1482,15 +1622,7 @@ class _GroupPictureState extends State<_GroupPicture> {
             constraints: shown == null
                 ? BoxConstraints(maxHeight: _box.height, maxWidth: _box.width)
                 : BoxConstraints.tight(shown),
-            child: Image.memory(
-              bytes,
-              // Decoded at the shown size, whatever size the sender claims.
-              cacheWidth:
-                  (widget.size * 1.3 * MediaQuery.devicePixelRatioOf(context))
-                      .ceil(),
-              fit: BoxFit.contain,
-              errorBuilder: (_, _, _) => widget.fallback,
-            ),
+            child: child,
           ),
         ),
       );

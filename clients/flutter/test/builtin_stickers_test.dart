@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter/widgets.dart';
 import 'package:twopchat_preview/stickers/builtin_stickers.dart';
+import 'package:twopchat_preview/stickers/sticker_motion.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -22,37 +23,21 @@ void main() {
     expect(animals.map((sticker) => sticker.emoji).toSet(), hasLength(15));
   });
 
-  test('only built-in mood stickers are identified for chat motion', () {
-    expect(
-      builtinEmojiStickerForFile('2psticker_moods--love.webp')?.id,
-      'love',
-    );
-    expect(
-      builtinEmojiStickerForFile('2psticker_funny_animals--smug_cat.webp'),
-      isNull,
-    );
-    expect(builtinEmojiStickerForFile('2psticker_moods--unknown.webp'), isNull);
-    expect(builtinEmojiStickerForFile('sticker.webp'), isNull);
-  });
-
   test('sticker entrance stays pending until its animation starts', () {
     final tracker = StickerEntranceTracker();
     tracker.queue('outgoing-id');
 
     // Image loading and ordinary chat rebuilds may ask more than once.
-    expect(tracker.shouldPlay('outgoing-id', recent: false), isTrue);
-    expect(tracker.shouldPlay('outgoing-id', recent: false), isTrue);
+    expect(tracker.shouldPlay('outgoing-id'), isTrue);
+    expect(tracker.shouldPlay('outgoing-id'), isTrue);
 
     tracker.markPlayed('outgoing-id');
-    expect(tracker.shouldPlay('outgoing-id', recent: true), isFalse);
-
-    expect(tracker.shouldPlay('recent-incoming-id', recent: true), isTrue);
-    tracker.markPlayed('recent-incoming-id');
-    expect(tracker.shouldPlay('recent-incoming-id', recent: true), isFalse);
-    expect(tracker.shouldPlay('old-message-id', recent: false), isFalse);
+    expect(tracker.shouldPlay('outgoing-id'), isFalse);
+    expect(tracker.shouldPlay('old-message-id'), isFalse);
+    expect(tracker.shouldPlay('new-message-id'), isFalse);
   });
 
-  testWidgets('emoji sticker plays once and stays at its final scale', (
+  testWidgets('sticker plays once and stays at its final scale', (
     tester,
   ) async {
     final binding = TestWidgetsFlutterBinding.ensureInitialized();
@@ -67,7 +52,7 @@ void main() {
       data: media,
       child: const Directionality(
         textDirection: TextDirection.ltr,
-        child: BuiltinStickerMotion(
+        child: StickerMotion(
           playOnce: true,
           child: SizedBox.square(dimension: 120),
         ),
@@ -77,19 +62,19 @@ void main() {
     await tester.pumpWidget(app());
     await tester.pump();
     final initial = tester.widget<Transform>(
-      find.byKey(const ValueKey('builtin-sticker-scale')),
+      find.byKey(const ValueKey('sticker-motion-scale')),
     );
     expect(initial.transform.entry(0, 0), closeTo(.25, .01));
 
-    await tester.pump(const Duration(milliseconds: 700));
+    await tester.pump(const Duration(milliseconds: 520));
     final finished = tester.widget<Transform>(
-      find.byKey(const ValueKey('builtin-sticker-scale')),
+      find.byKey(const ValueKey('sticker-motion-scale')),
     );
     expect(finished.transform.entry(0, 0), closeTo(1, .001));
 
     await tester.pumpWidget(app());
     final rebuilt = tester.widget<Transform>(
-      find.byKey(const ValueKey('builtin-sticker-scale')),
+      find.byKey(const ValueKey('sticker-motion-scale')),
     );
     expect(rebuilt.transform.entry(0, 0), closeTo(1, .001));
   });
@@ -106,7 +91,7 @@ void main() {
     var plays = 0;
     Widget app(bool ready) => Directionality(
       textDirection: TextDirection.ltr,
-      child: BuiltinStickerMotion(
+      child: StickerMotion(
         playOnce: true,
         ready: ready,
         onPlayed: () => plays++,
@@ -117,7 +102,7 @@ void main() {
     await tester.pumpWidget(app(false));
     await tester.pump(const Duration(milliseconds: 800));
     var scale = tester.widget<Transform>(
-      find.byKey(const ValueKey('builtin-sticker-scale')),
+      find.byKey(const ValueKey('sticker-motion-scale')),
     );
     expect(scale.transform.entry(0, 0), closeTo(.25, .01));
     expect(plays, 0);
@@ -125,20 +110,89 @@ void main() {
     await tester.pumpWidget(app(true));
     await tester.pump();
     scale = tester.widget<Transform>(
-      find.byKey(const ValueKey('builtin-sticker-scale')),
+      find.byKey(const ValueKey('sticker-motion-scale')),
     );
     expect(scale.transform.entry(0, 0), closeTo(.25, .01));
-    expect(plays, 1);
+    expect(plays, 0);
 
-    await tester.pump(const Duration(milliseconds: 700));
+    await tester.pump(const Duration(milliseconds: 520));
+    await tester.pump();
     scale = tester.widget<Transform>(
-      find.byKey(const ValueKey('builtin-sticker-scale')),
+      find.byKey(const ValueKey('sticker-motion-scale')),
     );
     expect(scale.transform.entry(0, 0), closeTo(1, .001));
     expect(plays, 1);
   });
 
-  testWidgets('emoji sticker skips motion when animations are disabled', (
+  testWidgets('sticker entrance can be queued after the widget is shown', (
+    tester,
+  ) async {
+    final binding = TestWidgetsFlutterBinding.ensureInitialized();
+    binding.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(
+          disableAnimations: false,
+          reduceMotion: false,
+        );
+    addTearDown(binding.platformDispatcher.clearAccessibilityFeaturesTestValue);
+
+    var plays = 0;
+    Widget app(bool playOnce) => Directionality(
+      textDirection: TextDirection.ltr,
+      child: StickerMotion(
+        playOnce: playOnce,
+        onPlayed: () => plays++,
+        child: const SizedBox.square(dimension: 120),
+      ),
+    );
+
+    await tester.pumpWidget(app(false));
+    await tester.pumpWidget(app(true));
+    await tester.pump();
+    expect(plays, 0);
+
+    await tester.pump(const Duration(milliseconds: 520));
+    await tester.pump();
+    expect(plays, 1);
+    final scale = tester.widget<Transform>(
+      find.byKey(const ValueKey('sticker-motion-scale')),
+    );
+    expect(scale.transform.entry(0, 0), closeTo(1, .001));
+  });
+
+  testWidgets('sticker entrance cancels if its queue entry is removed', (
+    tester,
+  ) async {
+    final binding = TestWidgetsFlutterBinding.ensureInitialized();
+    binding.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(
+          disableAnimations: false,
+          reduceMotion: false,
+        );
+    addTearDown(binding.platformDispatcher.clearAccessibilityFeaturesTestValue);
+
+    var plays = 0;
+    Widget app(bool playOnce, bool ready) => Directionality(
+      textDirection: TextDirection.ltr,
+      child: StickerMotion(
+        playOnce: playOnce,
+        ready: ready,
+        onPlayed: () => plays++,
+        child: const SizedBox.square(dimension: 120),
+      ),
+    );
+
+    await tester.pumpWidget(app(true, false));
+    await tester.pumpWidget(app(false, false));
+    await tester.pumpWidget(app(false, true));
+    await tester.pump();
+    expect(plays, 0);
+    final scale = tester.widget<Transform>(
+      find.byKey(const ValueKey('sticker-motion-scale')),
+    );
+    expect(scale.transform.entry(0, 0), closeTo(1, .001));
+  });
+
+  testWidgets('sticker skips motion when animations are disabled', (
     tester,
   ) async {
     final binding = TestWidgetsFlutterBinding.ensureInitialized();
@@ -150,7 +204,7 @@ void main() {
         data: const MediaQueryData(reduceMotion: true),
         child: const Directionality(
           textDirection: TextDirection.ltr,
-          child: BuiltinStickerMotion(
+          child: StickerMotion(
             playOnce: true,
             child: SizedBox.square(dimension: 120),
           ),
@@ -158,12 +212,12 @@ void main() {
       ),
     );
     final reduced = tester.widget<Transform>(
-      find.byKey(const ValueKey('builtin-sticker-scale')),
+      find.byKey(const ValueKey('sticker-motion-scale')),
     );
     expect(reduced.transform.entry(0, 0), closeTo(1, .001));
   });
 
-  testWidgets('emoji sticker skips motion for iOS reduce-motion setting', (
+  testWidgets('sticker skips motion for iOS reduce-motion setting', (
     tester,
   ) async {
     final binding = TestWidgetsFlutterBinding.ensureInitialized();
@@ -178,7 +232,7 @@ void main() {
         data: const MediaQueryData(reduceMotion: true),
         child: const Directionality(
           textDirection: TextDirection.ltr,
-          child: BuiltinStickerMotion(
+          child: StickerMotion(
             playOnce: true,
             child: SizedBox.square(dimension: 120),
           ),
@@ -186,7 +240,7 @@ void main() {
       ),
     );
     final reduced = tester.widget<Transform>(
-      find.byKey(const ValueKey('builtin-sticker-scale')),
+      find.byKey(const ValueKey('sticker-motion-scale')),
     );
     expect(reduced.transform.entry(0, 0), closeTo(1, .001));
   });

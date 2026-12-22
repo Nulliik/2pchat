@@ -27,8 +27,8 @@ import '../peer/peer_message_store.dart';
 import '../peer/peer_notifications.dart';
 import '../pictures/album_page.dart';
 import '../pictures/picture_editor.dart';
-import '../stickers/builtin_stickers.dart';
 import '../stickers/sticker_message.dart';
+import '../stickers/sticker_motion.dart';
 import '../stickers/sticker_packs.dart';
 import '../stickers/sticker_sheet.dart';
 import '../wallpaper/wallpaper_page.dart';
@@ -104,6 +104,7 @@ class _ContactChatPageState extends State<ContactChatPage> {
   bool _awayFromLatest = false;
   bool _covered = false;
   int? _historyAnchor;
+  int? _latestSequenceBoundary;
   int _navigation = 0;
   String? _beforeEditing;
   late final _draftKey = ConversationPreferences.peerKey(widget.peer);
@@ -443,9 +444,9 @@ class _ContactChatPageState extends State<ContactChatPage> {
   }
 
   Future<void> _sendSticker(StickerChoice choice) async {
+    final id = PeerMessageStore.newId();
+    _stickerEntrances.queue(id);
     if (choice.builtin case final builtin?) {
-      final id = PeerMessageStore.newId();
-      _stickerEntrances.queue(id);
       try {
         await widget.hub.sendBuiltinSticker(widget.peer, builtin, id: id);
       } catch (_) {
@@ -453,9 +454,24 @@ class _ContactChatPageState extends State<ContactChatPage> {
         rethrow;
       }
     } else {
-      await widget.hub.sendSticker(widget.peer, choice.pack!, choice.sticker!);
+      try {
+        await widget.hub.sendSticker(
+          widget.peer,
+          choice.pack!,
+          choice.sticker!,
+          id: id,
+        );
+      } catch (_) {
+        _stickerEntrances.cancel(id);
+        rethrow;
+      }
     }
-    await widget.hub.stickers.remember(choice);
+    try {
+      await widget.hub.stickers.remember(choice);
+    } catch (_) {
+      // Sending succeeded; failure to save it as recent must not report a send
+      // error or discard the entrance animation.
+    }
   }
 
   Future<void> _save(PeerMessage message) => saveStoredFile(
@@ -887,6 +903,24 @@ class _ContactChatPageState extends State<ContactChatPage> {
       final pinned = await widget.hub.pinned(widget.peer);
       // A newer reload shows a newer state.
       if (!mounted || run != _reloads) return;
+      if (anchor == null || reset) {
+        final previous = {for (final message in _messages) message.id: message};
+        for (final message in messages) {
+          final old = previous[message.id];
+          final wasSticker = old != null && _isSticker(old);
+          final boundary = _latestSequenceBoundary;
+          final newerThanBoundary =
+              boundary != null && message.sequence > boundary;
+          final recent =
+              DateTime.now().difference(message.time).abs() <=
+              const Duration(seconds: 5);
+          if (!wasSticker &&
+              _isSticker(message) &&
+              (old != null || recent || newerThanBoundary)) {
+            _stickerEntrances.queue(message.id);
+          }
+        }
+      }
       setState(() {
         _messages
           ..clear()
@@ -999,8 +1033,21 @@ class _ContactChatPageState extends State<ContactChatPage> {
   void _onScroll() {
     final away = _scroll.offset > 96;
     if (away == _awayFromLatest) return;
+    if (away) _rememberLatestBoundary();
     setState(() => _awayFromLatest = away);
-    if (!away) _markRead();
+    if (!away) {
+      if (_historyAnchor == null) _latestSequenceBoundary = null;
+      _markRead();
+    }
+  }
+
+  void _rememberLatestBoundary() {
+    if (_latestSequenceBoundary != null || _messages.isEmpty) return;
+    _latestSequenceBoundary = _messages.fold<int>(
+      0,
+      (newest, message) =>
+          message.sequence > newest ? message.sequence : newest,
+    );
   }
 
   void _scrollToEnd() {
@@ -1020,6 +1067,7 @@ class _ContactChatPageState extends State<ContactChatPage> {
       await _reload(reset: true);
     }
     if (!mounted) return;
+    _latestSequenceBoundary = null;
     _scrollToEnd();
     if (!_awayFromLatest) _markRead();
   }
@@ -1037,6 +1085,7 @@ class _ContactChatPageState extends State<ContactChatPage> {
         _notice(strings.messageUnavailable);
         return;
       }
+      _rememberLatestBoundary();
       ++_reloads;
       setState(() {
         _historyAnchor = target.sequence;
@@ -1200,17 +1249,13 @@ class _ContactChatPageState extends State<ContactChatPage> {
   }
 
   bool _shouldPlayStickerEntrance(PeerMessage message) {
-    final file = message.file;
-    final recent =
-        DateTime.now().difference(message.time).abs() <=
-        const Duration(seconds: 5);
-    return file != null &&
-        builtinEmojiStickerForFile(file.name) != null &&
-        _stickerEntrances.shouldPlay(message.id, recent: recent);
+    return _stickerEntrances.shouldPlay(message.id);
   }
 
-  void _markStickerEntrancePlayed(String id) =>
-      _stickerEntrances.markPlayed(id);
+  void _markStickerEntrancePlayed(String id) {
+    if (!mounted || !_stickerEntrances.shouldPlay(id)) return;
+    setState(() => _stickerEntrances.markPlayed(id));
+  }
 
   Widget _historyItem(BuildContext context, int index, HubThread? thread) {
     final strings = AppLocalizations.of(context);

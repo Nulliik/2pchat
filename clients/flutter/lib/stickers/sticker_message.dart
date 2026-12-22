@@ -8,6 +8,7 @@ import '../messenger/message_actions.dart';
 import '../messenger/messenger_hub.dart';
 import '../peer/peer_message_store.dart';
 import 'builtin_stickers.dart';
+import 'sticker_motion.dart';
 import 'sticker_packs.dart';
 import 'sticker_sheet.dart';
 
@@ -37,6 +38,14 @@ class StickerMessage extends StatefulWidget {
 class _StickerMessageState extends State<StickerMessage> {
   bool _imageReady = false;
   bool _imageReadyScheduled = false;
+  bool _imageFailed = false;
+  late bool _animate = widget.playEntrance;
+
+  @override
+  void didUpdateWidget(covariant StickerMessage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _animate = widget.playEntrance;
+  }
 
   late final Future<Uint8List?> _bytes = widget.hub.sticker(
     widget.peer,
@@ -69,6 +78,16 @@ class _StickerMessageState extends State<StickerMessage> {
     });
   }
 
+  void _onImageError() {
+    if (_imageFailed) return;
+    _imageFailed = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      widget.onEntrancePlayed?.call();
+      setState(() {});
+    });
+  }
+
   @override
   Widget build(BuildContext context) => FutureBuilder(
     future: _bytes,
@@ -77,8 +96,10 @@ class _StickerMessageState extends State<StickerMessage> {
         return const SizedBox.square(dimension: 160);
       }
       final bytes = snapshot.data;
-      if (bytes == null) return widget.file;
-      final builtin = builtinEmojiStickerForFile(widget.message.file!.name);
+      if (bytes == null) {
+        if (widget.playEntrance) _onImageError();
+        return widget.file;
+      }
       final image = Image.memory(
         bytes,
         fit: BoxFit.contain,
@@ -87,23 +108,24 @@ class _StickerMessageState extends State<StickerMessage> {
           if (frame != null || wasSynchronouslyLoaded) _onImageFrame();
           return child;
         },
-        errorBuilder: (_, _, _) => widget.file,
+        errorBuilder: (_, _, _) {
+          if (widget.playEntrance) _onImageError();
+          return widget.file;
+        },
       );
+      final sticker = _animate && !_imageFailed
+          ? StickerMotion(
+              playOnce: widget.playEntrance,
+              ready: _imageReady,
+              onPlayed: widget.onEntrancePlayed,
+              child: image,
+            )
+          : image;
       return Semantics(
         label: messagePreview(AppLocalizations.of(context), widget.message),
         child: GestureDetector(
           onTap: () => _open(bytes),
-          child: SizedBox.square(
-            dimension: 160,
-            child: builtin == null
-                ? image
-                : BuiltinStickerMotion(
-                    playOnce: widget.playEntrance,
-                    ready: _imageReady,
-                    onPlayed: widget.onEntrancePlayed,
-                    child: image,
-                  ),
-          ),
+          child: SizedBox.square(dimension: 160, child: sticker),
         ),
       );
     },
