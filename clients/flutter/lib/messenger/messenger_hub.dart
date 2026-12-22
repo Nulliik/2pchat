@@ -84,6 +84,78 @@ class HubThread {
       : presence;
 }
 
+class HistoryClearResult {
+  const HistoryClearResult({
+    required this.historyCleared,
+    required this.attachmentsCleaned,
+    required this.listRefreshed,
+  });
+
+  final bool historyCleared;
+  final bool attachmentsCleaned;
+  final bool listRefreshed;
+
+  bool get complete => historyCleared && attachmentsCleaned && listRefreshed;
+}
+
+class ChatDeletionResult {
+  const ChatDeletionResult({
+    required this.historyCleared,
+    required this.contactRemoved,
+    required this.attachmentsCleaned,
+    required this.contactStateCleaned,
+    required this.listRefreshed,
+  });
+
+  final bool historyCleared;
+  final bool contactRemoved;
+  final bool attachmentsCleaned;
+  final bool contactStateCleaned;
+  final bool listRefreshed;
+
+  bool get complete =>
+      historyCleared &&
+      contactRemoved &&
+      attachmentsCleaned &&
+      contactStateCleaned &&
+      listRefreshed;
+}
+
+class HistoryClearException implements Exception {
+  const HistoryClearException(this.cause, this.result);
+
+  final Object cause;
+  final HistoryClearResult result;
+
+  @override
+  String toString() => 'History clearing failed: $cause';
+}
+
+class ChatDeletionException implements Exception {
+  const ChatDeletionException(
+    this.cause, {
+    required this.historyCleared,
+    this.contactRemoved = false,
+  });
+
+  final Object cause;
+  final bool historyCleared;
+  final bool contactRemoved;
+
+  @override
+  String toString() => 'Chat deletion failed: $cause';
+}
+
+class _ContactRemovalResult {
+  const _ContactRemovalResult({
+    required this.stateCleaned,
+    required this.listRefreshed,
+  });
+
+  final bool stateCleaned;
+  final bool listRefreshed;
+}
+
 /// Owns the engine, the message history and the address book for the whole
 /// application. Screens read state from it and never manage connections.
 ///
@@ -1342,20 +1414,59 @@ class MessengerHub extends ChangeNotifier {
   /// conversation stays until [clearHistory].
   Future<void> removeContact(String peer) async {
     await _contacts.remove(peer);
+    final result = await _finishContactRemoval(peer);
+    if (!result.stateCleaned || !result.listRefreshed) {
+      throw StateError('Contact cleanup did not finish');
+    }
+  }
+
+  Future<_ContactRemovalResult> _finishContactRemoval(String peer) async {
+    var stateCleaned = true;
+    var listRefreshed = true;
+    _records = [
+      for (final record in _records)
+        if (record.fingerprint != peer) record,
+    ];
     _profiles.remove(peer);
     _choices
       ..muted.remove(peer)
       ..verified.remove(peer)
       ..asked.remove(peer)
       ..restricted.remove(peer);
-    await _choices.save();
-    await _shown.save(peer, const UserProfile());
-    await wallpapers.forget(peer);
-    await stickers.forget(peer);
-    await reloadContacts();
+    try {
+      await _choices.save();
+    } catch (_) {
+      stateCleaned = false;
+    }
+    try {
+      await _shown.save(peer, const UserProfile());
+    } catch (_) {
+      stateCleaned = false;
+    }
+    try {
+      await wallpapers.forget(peer);
+    } catch (_) {
+      stateCleaned = false;
+    }
+    try {
+      await stickers.forget(peer);
+    } catch (_) {
+      stateCleaned = false;
+    }
+    try {
+      await reloadContacts();
+    } catch (_) {
+      listRefreshed = false;
+      _history = await store.threads().catchError((_) => _history);
+      notifyListeners();
+    }
+    return _ContactRemovalResult(
+      stateCleaned: stateCleaned,
+      listRefreshed: listRefreshed,
+    );
   }
 
-  Future<void> _removeFile(
+  Future<bool> _removeFile(
     String peer,
     PeerFile file, {
     required bool outgoing,
@@ -1371,17 +1482,93 @@ class MessengerHub extends ChangeNotifier {
       await (pending
           ? engine.cancelFile(peer, file.meta, outgoing: outgoing)
           : engine.deleteFile(peer, file.meta, outgoing: outgoing));
+      return true;
     } on EngineFailure {
       // An offline peer is told when it offers or asks again.
+      return false;
     }
   }
 
-  Future<void> clearHistory(String peer) async {
+  Future<HistoryClearResult> clearHistoryResult(String peer) async {
+    var attachmentsCleaned = true;
     for (final message in await store.files(peer)) {
-      await _removeFile(peer, message.file!, outgoing: message.outgoing);
+      final file = message.file;
+      if (file == null) continue;
+      try {
+        attachmentsCleaned =
+            await _removeFile(peer, file, outgoing: message.outgoing) &&
+            attachmentsCleaned;
+      } catch (_) {
+        attachmentsCleaned = false;
+      }
     }
+    _files.remove(peer)?.reset();
     await store.clear(peer);
-    await _changed(peer);
+    _history = await store.threads().catchError((_) {
+      return [
+        for (final thread in _history)
+          if (thread.peer != peer) thread,
+      ];
+    });
+    if (!_closed && !_changes.isClosed) _changes.add(peer);
+    notifyListeners();
+    if (!_closed) unawaited(_pump(peer));
+    return HistoryClearResult(
+      historyCleared: true,
+      attachmentsCleaned: attachmentsCleaned,
+      listRefreshed: true,
+    );
+  }
+
+  Future<void> clearHistory(String peer) async {
+    final result = await clearHistoryResult(peer);
+    if (!result.complete) {
+      throw HistoryClearException(
+        StateError('Some local cleanup failed'),
+        result,
+      );
+    }
+  }
+
+  /// Removes the contact and its local conversation, then refreshes the list.
+  Future<ChatDeletionResult> deleteChat(String peer) async {
+    late final HistoryClearResult history;
+    try {
+      history = await clearHistoryResult(peer);
+    } catch (error) {
+      throw ChatDeletionException(error, historyCleared: false);
+    }
+    try {
+      await _contacts.remove(peer);
+    } catch (error) {
+      throw ChatDeletionException(
+        error,
+        historyCleared: history.historyCleared,
+      );
+    }
+    _records = [
+      for (final record in _records)
+        if (record.fingerprint != peer) record,
+    ];
+    _profiles.remove(peer);
+    notifyListeners();
+    late final _ContactRemovalResult contactRemoval;
+    try {
+      contactRemoval = await _finishContactRemoval(peer);
+    } catch (error) {
+      throw ChatDeletionException(
+        error,
+        historyCleared: history.historyCleared,
+        contactRemoved: true,
+      );
+    }
+    return ChatDeletionResult(
+      historyCleared: history.historyCleared,
+      contactRemoved: true,
+      attachmentsCleaned: history.attachmentsCleaned,
+      contactStateCleaned: contactRemoval.stateCleaned,
+      listRefreshed: history.listRefreshed && contactRemoval.listRefreshed,
+    );
   }
 
   HubFiles files(String peer) => _files.putIfAbsent(

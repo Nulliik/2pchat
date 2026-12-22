@@ -29,6 +29,7 @@ import '../profile/preview_profile.dart';
 import '../theme/twopchat_theme.dart';
 import '../update/update_page.dart';
 import 'chat_sidebar.dart';
+import 'peer_chat_actions.dart';
 import 'chat_store.dart';
 import 'chat_thread.dart';
 import 'haptics.dart';
@@ -166,6 +167,42 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
       _showSettings = false;
       _showConversation = true;
     });
+  }
+
+  Future<void> _clearPeerHistory(String peer) async {
+    final hub = widget.hub;
+    if (hub == null) return;
+    await confirmAndClearPeerHistory(
+      context,
+      peer: peer,
+      clearHistory: hub.clearHistoryResult,
+    );
+  }
+
+  Future<void> _deletePeerChat(String peer) async {
+    final hub = widget.hub;
+    if (hub == null) return;
+    await confirmAndDeletePeerChat(
+      context,
+      peer: peer,
+      deleteChat: hub.deleteChat,
+      removeNotificationOverride: (peer) async {
+        await widget.notifications?.forgetConversation(
+          PeerNotifications.peerConversation(peer),
+        );
+      },
+      removeSavedState: (peer) => _preferences.removeConversation(
+        ConversationPreferences.peerKey(peer),
+      ),
+      onDeleted: (peer) {
+        if (!mounted || _activePeer != peer) return;
+        setState(() {
+          _activePeer = null;
+          _openAt = null;
+          _showConversation = false;
+        });
+      },
+    );
   }
 
   void _openGroup(String group) {
@@ -325,6 +362,8 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
               onFind: hub == null ? null : _pair,
               onOpenPeer: _openContact,
               onMutePeer: hub?.setMuted,
+              onClearHistory: hub == null ? null : _clearPeerHistory,
+              onDeleteChat: hub == null ? null : _deletePeerChat,
               network: hub?.threads ?? const [],
               onSettings: hub == null && widget.onErase == null
                   ? null

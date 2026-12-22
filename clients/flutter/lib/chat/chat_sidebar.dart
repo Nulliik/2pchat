@@ -32,6 +32,8 @@ class ConversationList extends StatefulWidget {
     required this.onFind,
     required this.onOpenPeer,
     this.onMutePeer,
+    this.onClearHistory,
+    this.onDeleteChat,
     required this.network,
     this.activePeer,
     this.groups,
@@ -58,6 +60,8 @@ class ConversationList extends StatefulWidget {
   final VoidCallback? onFind;
   final ValueChanged<String> onOpenPeer;
   final Future<void> Function(String, bool)? onMutePeer;
+  final Future<void> Function(String)? onClearHistory;
+  final Future<void> Function(String)? onDeleteChat;
   final List<HubThread> network;
   final String? activePeer;
   final Groups? groups;
@@ -170,6 +174,8 @@ class _ConversationListState extends State<ConversationList> {
       row,
       pinned: widget.preferences.isPinned(key),
       muted: thread.muted,
+      peerConversation:
+          widget.onClearHistory != null && widget.onDeleteChat != null,
       position: position,
     );
     if (!mounted) return;
@@ -182,6 +188,10 @@ class _ConversationListState extends State<ConversationList> {
           );
         case ConversationAction.mute:
           await widget.onMutePeer?.call(thread.peer, !thread.muted);
+        case ConversationAction.clearHistory:
+          await widget.onClearHistory?.call(thread.peer);
+        case ConversationAction.deleteChat:
+          await widget.onDeleteChat?.call(thread.peer);
         case null:
           break;
       }
@@ -253,6 +263,8 @@ class _ConversationListState extends State<ConversationList> {
           );
         case ConversationAction.mute:
           await widget.groups!.run(row.id, 'mute', {'on': !row.muted});
+        case ConversationAction.clearHistory || ConversationAction.deleteChat:
+          break;
         case null:
           break;
       }

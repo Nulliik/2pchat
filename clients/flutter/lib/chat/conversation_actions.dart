@@ -2,12 +2,13 @@ import 'package:material_ui/material_ui.dart';
 
 import '../l10n/app_localizations.dart';
 
-enum ConversationAction { pin, mute }
+enum ConversationAction { pin, mute, clearHistory, deleteChat }
 
 Future<ConversationAction?> showConversationActions(
   BuildContext context, {
   required bool pinned,
   required bool muted,
+  bool peerConversation = false,
   Offset? position,
 }) {
   final strings = AppLocalizations.of(context);
@@ -29,6 +30,20 @@ Future<ConversationAction?> showConversationActions(
       muted ? strings.contactUnmute : strings.contactMute,
     ),
   ];
+  if (peerConversation) {
+    actions.addAll([
+      (
+        ConversationAction.clearHistory,
+        Icons.delete_sweep_outlined,
+        strings.contactClear,
+      ),
+      (
+        ConversationAction.deleteChat,
+        Icons.delete_outline_rounded,
+        strings.contactDeleteChat,
+      ),
+    ]);
+  }
   return showMenu<ConversationAction>(
     context: context,
     position: RelativeRect.fromRect(
@@ -50,7 +65,14 @@ Future<ConversationAction?> showConversationActions(
           padding: const EdgeInsets.symmetric(horizontal: 12),
           child: Row(
             children: [
-              Icon(icon, color: colors.onSurfaceVariant),
+              Icon(
+                icon,
+                color:
+                    action == ConversationAction.clearHistory ||
+                        action == ConversationAction.deleteChat
+                    ? colors.error
+                    : colors.onSurfaceVariant,
+              ),
               const SizedBox(width: 14),
               Expanded(child: Text(label)),
             ],

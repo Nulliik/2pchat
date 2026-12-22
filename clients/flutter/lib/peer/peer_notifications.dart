@@ -154,6 +154,29 @@ class PeerNotifications extends ChangeNotifier {
     return operation;
   }
 
+  /// Forgets the per-conversation override when its peer is removed.
+  Future<void> forgetConversation(String conversation) {
+    if (conversation.isEmpty || conversation.length > 160) {
+      throw ArgumentError.value(conversation, 'conversation');
+    }
+    final operation = _conversationWrites.catchError((Object _) {}).then((
+      _,
+    ) async {
+      final previous = _conversationText.remove(conversation);
+      if (previous == null) return;
+      notifyListeners();
+      try {
+        await _writeConversationText();
+      } catch (_) {
+        _conversationText[conversation] = previous;
+        notifyListeners();
+        rethrow;
+      }
+    });
+    _conversationWrites = operation;
+    return operation;
+  }
+
   Future<void> _writeConversationText() async {
     final snapshot = Map<String, bool>.of(_conversationText);
     final encoded = jsonEncode(snapshot);

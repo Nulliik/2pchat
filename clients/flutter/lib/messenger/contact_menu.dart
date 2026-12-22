@@ -210,6 +210,10 @@ class ContactMenu extends StatelessWidget {
     if (confirmed != true) return;
     try {
       await run();
+    } on HistoryClearException {
+      messenger.showSnackBar(
+        SnackBar(content: Text(strings.historyClearPartialError)),
+      );
     } catch (_) {
       messenger.showSnackBar(SnackBar(content: Text(strings.contactsError)));
     }

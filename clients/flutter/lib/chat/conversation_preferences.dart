@@ -122,6 +122,24 @@ class ConversationPreferences extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<bool> removeConversation(String key) async {
+    await load();
+    if (_closed) return false;
+    await flush();
+    final removed = await _write((folder) async {
+      for (final suffix in ['.draft', '.pin']) {
+        final file = File(path.join(folder.path, '$key$suffix'));
+        if (await file.exists()) await file.delete();
+      }
+    });
+    if (!removed || _closed) return false;
+    _drafts.remove(key);
+    _presentDrafts.remove(key);
+    _pinned.remove(key);
+    notifyListeners();
+    return true;
+  }
+
   SealedText _draftFile(Directory folder, String key) => SealedText(
     File(path.join(folder.path, '$key.draft')),
     'conversation-draft-v1/${key.startsWith('local-') ? 'local' : owner}/$key',

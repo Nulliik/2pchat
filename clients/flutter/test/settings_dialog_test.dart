@@ -134,11 +134,14 @@ void main() {
     await settings.setShowMessageTextFor(peer, true);
     expect(settings.showMessageTextFor(peer), isTrue);
     expect(settings.showMessageTextFor(group), isFalse);
+    await settings.forgetConversation(peer);
+    expect(settings.showMessageTextFor(peer), isFalse);
+    expect(settings.showMessageTextFor(group), isFalse);
     settings.close();
 
     final reopened = PeerNotifications(_TestProfile(directory));
     await reopened.load();
-    expect(reopened.showMessageTextFor(peer), isTrue);
+    expect(reopened.showMessageTextFor(peer), isFalse);
     expect(reopened.showMessageTextFor(group), isFalse);
     reopened.close();
   });
