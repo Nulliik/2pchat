@@ -82,6 +82,9 @@ void main() {
       whereArgs: [row['sequence']],
     );
     await database.execute('ALTER TABLE peer_message DROP COLUMN sealed_time');
+    await database.execute(
+      'ALTER TABLE peer_message DROP COLUMN sealed_expiry',
+    );
     await database.setVersion(7);
     await database.close();
 
@@ -105,6 +108,74 @@ void main() {
     expect(migratedRow['sealed_time'], isNotNull);
     await migrated.close();
   });
+
+  test(
+    'one-time deadlines are sealed and survive migration from version 8',
+    () async {
+      await store.receive(peer, 'one-time-deadline', 'private', oneTime: true);
+      final deadline = (await store.openOneTimeText(
+        peer,
+        'one-time-deadline',
+      ))!;
+      final deadlineMs = deadline.millisecondsSinceEpoch;
+
+      await store.close();
+      storeClosed = true;
+      sqfliteFfiInit();
+      final database = await databaseFactoryFfi.openDatabase(
+        path.join(directory.path, 'peer_history.sqlite3'),
+      );
+      var row = (await database.query('peer_message')).single;
+      expect(row['expires_at_ms'], 0);
+      expect(
+        utf8.decode(row['sealed_expiry'] as Uint8List),
+        deadlineMs.toString(),
+      );
+
+      await database.update(
+        'peer_message',
+        {'expires_at_ms': deadlineMs},
+        where: 'sequence = ?',
+        whereArgs: [row['sequence']],
+      );
+      await database.execute(
+        'ALTER TABLE peer_message DROP COLUMN sealed_expiry',
+      );
+      await database.setVersion(8);
+      await database.close();
+
+      store = await PeerMessageStore.open(
+        _TestProfile(directory),
+        cipher: const _PlainCipher(),
+      );
+      storeClosed = false;
+      expect(
+        (await store.oneTimeTextDeadline(
+          peer,
+          'one-time-deadline',
+        ))?.millisecondsSinceEpoch,
+        deadlineMs,
+      );
+      expect(
+        (await store.expiringTexts()).single.expiresAt.millisecondsSinceEpoch,
+        deadlineMs,
+      );
+      expect(await store.unopenedTexts(), isEmpty);
+
+      await store.close();
+      storeClosed = true;
+      final migrated = await databaseFactoryFfi.openDatabase(
+        path.join(directory.path, 'peer_history.sqlite3'),
+      );
+      row = (await migrated.query('peer_message')).single;
+      expect(row['expires_at_ms'], 0);
+      expect(
+        utf8.decode(row['sealed_expiry'] as Uint8List),
+        deadlineMs.toString(),
+      );
+      await migrated.close();
+    },
+  );
 }
 
 class _PlainCipher extends HistoryCipher {

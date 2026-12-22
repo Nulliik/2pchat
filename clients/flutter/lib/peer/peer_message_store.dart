@@ -309,7 +309,7 @@ class PeerMessageStore {
           'peer_message',
           columns: [
             'one_time',
-            'expires_at_ms',
+            'sealed_expiry',
             'deleted',
             'file_state',
             'sealed_file',
@@ -327,16 +327,24 @@ class PeerMessageStore {
           return null;
         }
         final now = DateTime.now();
+        final storedExpiry = await _expiryMilliseconds(peer, id, rows.first);
         final expiry =
-            rows.first['expires_at_ms'] as int? ??
+            storedExpiry ??
             now.add(const Duration(seconds: 10)).millisecondsSinceEpoch;
-        if (rows.first['expires_at_ms'] == null) {
+        if (rows.first['sealed_expiry'] is! Uint8List) {
           await db.update(
             'peer_message',
-            {'expires_at_ms': expiry},
+            {
+              'expires_at_ms': 0,
+              'sealed_expiry': await _cipher.seal(
+                peerMessageExpiryScope(peer, id),
+                expiry.toString(),
+                create: false,
+              ),
+            },
             where:
                 'peer = ? AND message_id = ? AND outgoing = 0 '
-                'AND expires_at_ms IS NULL AND deleted = 0',
+                'AND sealed_expiry IS NULL AND deleted = 0',
             whereArgs: [_id(peer), id],
           );
         }
@@ -365,7 +373,7 @@ class PeerMessageStore {
       'peer_message',
       columns: [
         'one_time',
-        'expires_at_ms',
+        'sealed_expiry',
         'deleted',
         'file_state',
         'sealed_file',
@@ -381,7 +389,7 @@ class PeerMessageStore {
         rows.first['sealed_file'] != null) {
       return null;
     }
-    final deadline = rows.first['expires_at_ms'] as int?;
+    final deadline = await _expiryMilliseconds(peer, id, rows.first);
     return deadline == null
         ? null
         : DateTime.fromMillisecondsSinceEpoch(deadline);
@@ -389,37 +397,59 @@ class PeerMessageStore {
 
   Future<List<({String peer, String id})>> unopenedTexts() async {
     final peers = {for (final e in _index.entries) e.value.id: e.key};
-    return [
-      for (final row in await _history.database.query(
-        'peer_message',
-        where:
-            'outgoing = 0 AND one_time = 1 AND expires_at_ms IS NULL '
-            'AND file_state IS NULL AND sealed_file IS NULL AND deleted = 0',
-      ))
-        if (peers[row['peer']] case final peer?)
-          (peer: peer, id: row['message_id'] as String),
-    ];
+    final result = <({String peer, String id})>[];
+    for (final row in await _oneTimeTextRows()) {
+      if (peers[row['peer']] case final peer?) {
+        final id = row['message_id'] as String;
+        if (await _expiryMilliseconds(peer, id, row) == null) {
+          result.add((peer: peer, id: id));
+        }
+      }
+    }
+    return result;
   }
 
   Future<List<({String peer, String id, DateTime expiresAt})>>
   expiringTexts() async {
     final peers = {for (final e in _index.entries) e.value.id: e.key};
-    return [
-      for (final row in await _history.database.query(
-        'peer_message',
-        where:
-            'outgoing = 0 AND one_time = 1 AND expires_at_ms IS NOT NULL '
-            'AND file_state IS NULL AND sealed_file IS NULL AND deleted = 0',
-      ))
-        if (peers[row['peer']] case final peer?)
-          (
+    final result = <({String peer, String id, DateTime expiresAt})>[];
+    for (final row in await _oneTimeTextRows()) {
+      if (peers[row['peer']] case final peer?) {
+        final id = row['message_id'] as String;
+        final expiry = await _expiryMilliseconds(peer, id, row);
+        if (expiry != null) {
+          result.add((
             peer: peer,
-            id: row['message_id'] as String,
-            expiresAt: DateTime.fromMillisecondsSinceEpoch(
-              row['expires_at_ms'] as int,
-            ),
-          ),
-    ];
+            id: id,
+            expiresAt: DateTime.fromMillisecondsSinceEpoch(expiry),
+          ));
+        }
+      }
+    }
+    return result;
+  }
+
+  Future<List<Map<String, Object?>>> _oneTimeTextRows() =>
+      _history.database.query(
+        'peer_message',
+        columns: ['peer', 'message_id', 'sealed_expiry'],
+        where:
+            'outgoing = 0 AND one_time = 1 AND file_state IS NULL '
+            'AND sealed_file IS NULL AND deleted = 0',
+      );
+
+  Future<int?> _expiryMilliseconds(
+    String peer,
+    String id,
+    Map<String, Object?> row,
+  ) async {
+    final sealed = row['sealed_expiry'];
+    if (sealed is Uint8List) {
+      return int.parse(
+        await _cipher.open(peerMessageExpiryScope(peer, id), sealed),
+      );
+    }
+    return null;
   }
 
   Future<bool> expireOneTimeText(

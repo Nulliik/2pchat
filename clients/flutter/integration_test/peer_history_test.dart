@@ -21,8 +21,8 @@ void main() {
     final directory = await Directory.systemTemp.createTemp('2pchat-once-');
     addTearDown(() => directory.delete(recursive: true));
     final peer = base64Encode(List.filled(32, 2));
-    final store = await PeerMessageStore.open(_TestProfile(directory));
-    addTearDown(store.close);
+    var store = await PeerMessageStore.open(_TestProfile(directory));
+    addTearDown(() => store.close());
     await store.bindIdentity(base64Encode(List.filled(32, 1)));
     const id = 'once';
     await store.receive(peer, id, 'private', oneTime: true);
@@ -31,6 +31,19 @@ void main() {
     expect((await store.controls(peer)).map((control) => control.kind), [
       'read',
     ]);
+
+    await store.close();
+    final raw = await databaseFactoryFfi.openDatabase(
+      path.join(directory.path, 'peer_history.sqlite3'),
+    );
+    final row = (await raw.query('peer_message'))
+        .firstWhere((row) => row['message_id'] == id);
+    expect(row['expires_at_ms'], 0);
+    expect(row['sealed_expiry'], isA<Uint8List>());
+    await raw.close();
+    store = await PeerMessageStore.open(_TestProfile(directory));
+    expect(await store.openOneTimeText(peer, id), deadline);
+    expect((await store.expiringTexts()).single.expiresAt, deadline);
 
     final sent = await store.enqueue(peer, 'sent privately', oneTime: true);
     expect(await store.peerReadOneTimeText(peer, sent.id), isTrue);
@@ -386,6 +399,7 @@ void main() {
       );
     }
     await db.execute('ALTER TABLE peer_message DROP COLUMN sealed_time');
+    await db.execute('ALTER TABLE peer_message DROP COLUMN sealed_expiry');
     for (final column in ['one_time', 'expires_at_ms']) {
       await db.execute('ALTER TABLE peer_message DROP COLUMN $column');
     }
@@ -460,6 +474,7 @@ void main() {
       'one_time',
       'expires_at_ms',
       'sealed_time',
+      'sealed_expiry',
     ]) {
       await db.execute('ALTER TABLE peer_message DROP COLUMN $column');
     }

@@ -15,6 +15,8 @@ const profileOwnerScope = 'profile-owner-v1';
 String peerIndexScope(String id) => 'peer-index-v1/$id';
 String peerMessageTimeScope(String peer, String id, bool outgoing) =>
     'peer-time-v1/$peer/$id/${outgoing ? 'out' : 'in'}';
+String peerMessageExpiryScope(String peer, String id) =>
+    'peer-expiry-v1/$peer/$id';
 
 class PeerHistoryDatabase {
   PeerHistoryDatabase._(this.database, this._lease, this._lockPath);
@@ -44,7 +46,7 @@ class PeerHistoryDatabase {
       final db = await databaseFactoryFfi.openDatabase(
         path.join(folder, _fileName),
         options: OpenDatabaseOptions(
-          version: 8,
+          version: 9,
           singleInstance: false,
           onConfigure: (db) async {
             await db.execute('PRAGMA synchronous = FULL');
@@ -84,6 +86,7 @@ class PeerHistoryDatabase {
             await _upgradeToV6(db, cipher);
             await _upgradeToV7(db);
             await _upgradeToV8(db, cipher);
+            await _upgradeToV9(db, cipher);
           },
           onUpgrade: (db, from, _) async {
             if (from < 2) await _upgradeToV2(db);
@@ -97,6 +100,10 @@ class PeerHistoryDatabase {
             if (from < 7) await _upgradeToV7(db);
             if (from < 8) {
               await _upgradeToV8(db, cipher);
+              upgraded = true;
+            }
+            if (from < 9) {
+              await _upgradeToV9(db, cipher);
               upgraded = true;
             }
           },
@@ -273,6 +280,50 @@ class PeerHistoryDatabase {
             (row['time_ms'] as int).toString(),
             create: i == 0,
           ),
+        },
+        where: 'sequence = ?',
+        whereArgs: [row['sequence']],
+      );
+    }
+  }
+
+  /// Version 9: one-time message deadlines are sealed against peer and message.
+  static Future<void> _upgradeToV9(
+    DatabaseExecutor db,
+    HistoryCipher cipher,
+  ) async {
+    await db.execute('ALTER TABLE peer_message ADD COLUMN sealed_expiry BLOB');
+    final peers = <String, String>{};
+    for (final row in await db.query('peer_index')) {
+      final id = row['id'] as String;
+      peers[id] = await cipher.open(
+        peerIndexScope(id),
+        row['sealed'] as Uint8List,
+      );
+    }
+    final rows = await db.query(
+      'peer_message',
+      columns: ['sequence', 'peer', 'message_id', 'expires_at_ms'],
+    );
+    for (var i = 0; i < rows.length; i++) {
+      final row = rows[i];
+      final expiry = row['expires_at_ms'] as int?;
+      final peer = peers[row['peer']];
+      final id = row['message_id'] as String;
+      if (expiry != null && peer == null) {
+        throw const PeerFailure('history');
+      }
+      await db.update(
+        'peer_message',
+        {
+          'expires_at_ms': 0,
+          'sealed_expiry': expiry == null
+              ? null
+              : await cipher.seal(
+                  peerMessageExpiryScope(peer!, id),
+                  expiry.toString(),
+                  create: false,
+                ),
         },
         where: 'sequence = ?',
         whereArgs: [row['sequence']],
