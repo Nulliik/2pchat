@@ -100,7 +100,7 @@ class _ContactChatPageState extends State<ContactChatPage> {
   final _textExpiryTimers = <String, Timer>{};
   final _openingOneTimeTexts = <String>{};
   final _restoringOneTimeTexts = <String>{};
-  final _animatedStickerMessages = <String>{};
+  final _stickerEntrances = StickerEntranceTracker();
   bool _awayFromLatest = false;
   bool _covered = false;
   int? _historyAnchor;
@@ -444,7 +444,14 @@ class _ContactChatPageState extends State<ContactChatPage> {
 
   Future<void> _sendSticker(StickerChoice choice) async {
     if (choice.builtin case final builtin?) {
-      await widget.hub.sendBuiltinSticker(widget.peer, builtin);
+      final id = PeerMessageStore.newId();
+      _stickerEntrances.queue(id);
+      try {
+        await widget.hub.sendBuiltinSticker(widget.peer, builtin, id: id);
+      } catch (_) {
+        _stickerEntrances.cancel(id);
+        rethrow;
+      }
     } else {
       await widget.hub.sendSticker(widget.peer, choice.pack!, choice.sticker!);
     }
@@ -1187,24 +1194,23 @@ class _ContactChatPageState extends State<ContactChatPage> {
       peer: widget.peer,
       message: message,
       file: body,
-      playEntrance: _claimStickerEntrance(message),
+      playEntrance: _shouldPlayStickerEntrance(message),
+      onEntrancePlayed: () => _markStickerEntrancePlayed(message.id),
     );
   }
 
-  bool _claimStickerEntrance(PeerMessage message) {
+  bool _shouldPlayStickerEntrance(PeerMessage message) {
     final file = message.file;
-    final time = message.time;
-    if (file == null ||
-        builtinEmojiStickerForFile(file.name) == null ||
-        DateTime.now().difference(time).abs() > const Duration(seconds: 2)) {
-      return false;
-    }
-    if (!_animatedStickerMessages.add(message.id)) return false;
-    if (_animatedStickerMessages.length > 100) {
-      _animatedStickerMessages.remove(_animatedStickerMessages.first);
-    }
-    return true;
+    final recent =
+        DateTime.now().difference(message.time).abs() <=
+        const Duration(seconds: 5);
+    return file != null &&
+        builtinEmojiStickerForFile(file.name) != null &&
+        _stickerEntrances.shouldPlay(message.id, recent: recent);
   }
+
+  void _markStickerEntrancePlayed(String id) =>
+      _stickerEntrances.markPlayed(id);
 
   Widget _historyItem(BuildContext context, int index, HubThread? thread) {
     final strings = AppLocalizations.of(context);

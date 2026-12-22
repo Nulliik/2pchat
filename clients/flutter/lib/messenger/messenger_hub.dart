@@ -1124,8 +1124,12 @@ class MessengerHub extends ChangeNotifier {
     );
   }
 
-  Future<void> sendBuiltinSticker(String peer, BuiltinSticker sticker) =>
-      _enqueueFile(peer, (id) => stickers.prepareBuiltin(sticker, id));
+  Future<void> sendBuiltinSticker(
+    String peer,
+    BuiltinSticker sticker, {
+    String? id,
+  }) =>
+      _enqueueFile(peer, (id) => stickers.prepareBuiltin(sticker, id), id: id);
 
   /// Sends what the user drew, as a photo.
   Future<void> sendPicture(

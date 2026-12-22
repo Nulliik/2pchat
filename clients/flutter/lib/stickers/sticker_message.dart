@@ -20,6 +20,7 @@ class StickerMessage extends StatefulWidget {
     required this.message,
     required this.file,
     this.playEntrance = false,
+    this.onEntrancePlayed,
   });
 
   final MessengerHub hub;
@@ -27,12 +28,16 @@ class StickerMessage extends StatefulWidget {
   final PeerMessage message;
   final Widget file;
   final bool playEntrance;
+  final VoidCallback? onEntrancePlayed;
 
   @override
   State<StickerMessage> createState() => _StickerMessageState();
 }
 
 class _StickerMessageState extends State<StickerMessage> {
+  bool _imageReady = false;
+  bool _imageReadyScheduled = false;
+
   late final Future<Uint8List?> _bytes = widget.hub.sticker(
     widget.peer,
     widget.message,
@@ -55,6 +60,15 @@ class _StickerMessageState extends State<StickerMessage> {
     );
   }
 
+  void _onImageFrame() {
+    if (_imageReady || _imageReadyScheduled) return;
+    _imageReadyScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      setState(() => _imageReady = true);
+    });
+  }
+
   @override
   Widget build(BuildContext context) => FutureBuilder(
     future: _bytes,
@@ -69,6 +83,10 @@ class _StickerMessageState extends State<StickerMessage> {
         bytes,
         fit: BoxFit.contain,
         gaplessPlayback: true,
+        frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
+          if (frame != null || wasSynchronouslyLoaded) _onImageFrame();
+          return child;
+        },
         errorBuilder: (_, _, _) => widget.file,
       );
       return Semantics(
@@ -81,6 +99,8 @@ class _StickerMessageState extends State<StickerMessage> {
                 ? image
                 : BuiltinStickerMotion(
                     playOnce: widget.playEntrance,
+                    ready: _imageReady,
+                    onPlayed: widget.onEntrancePlayed,
                     child: image,
                   ),
           ),

@@ -358,6 +358,31 @@ BuiltinSticker? builtinEmojiStickerForFile(String name) {
   return null;
 }
 
+class StickerEntranceTracker {
+  final _pending = <String>{};
+  final _played = <String>{};
+
+  void queue(String messageId) {
+    _pending.add(messageId);
+    _trim(_pending);
+  }
+
+  bool shouldPlay(String messageId, {required bool recent}) =>
+      !_played.contains(messageId) && (_pending.contains(messageId) || recent);
+
+  void markPlayed(String messageId) {
+    _pending.remove(messageId);
+    _played.add(messageId);
+    _trim(_played);
+  }
+
+  void cancel(String messageId) => _pending.remove(messageId);
+
+  void _trim(Set<String> ids) {
+    if (ids.length > 100) ids.remove(ids.first);
+  }
+}
+
 String _asset(BuiltinSticker sticker) =>
     'assets/stickers/${sticker.pack}/${sticker.id}.webp';
 
@@ -395,11 +420,15 @@ class BuiltinStickerMotion extends StatefulWidget {
   const BuiltinStickerMotion({
     super.key,
     required this.playOnce,
+    this.ready = true,
     required this.child,
+    this.onPlayed,
   });
 
   final bool playOnce;
+  final bool ready;
   final Widget child;
+  final VoidCallback? onPlayed;
 
   @override
   State<BuiltinStickerMotion> createState() => _BuiltinStickerMotionState();
@@ -409,7 +438,7 @@ class _BuiltinStickerMotionState extends State<BuiltinStickerMotion>
     with SingleTickerProviderStateMixin {
   late final _controller = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 620),
+    duration: const Duration(milliseconds: 700),
     value: widget.playOnce ? 0 : 1,
   );
   late final _pop = CurvedAnimation(
@@ -421,23 +450,40 @@ class _BuiltinStickerMotionState extends State<BuiltinStickerMotion>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _startWhenReady();
+  }
+
+  @override
+  void didUpdateWidget(covariant BuiltinStickerMotion oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if ((!oldWidget.ready && widget.ready) ||
+        (!oldWidget.playOnce && widget.playOnce)) {
+      _startWhenReady();
+    }
+  }
+
+  void _startWhenReady() {
+    if (_scheduled || !widget.playOnce || !widget.ready) return;
     if (_animationsDisabled(context)) {
       _controller.value = 1;
       _scheduled = true;
+      widget.onPlayed?.call();
       return;
     }
-    if (_scheduled) return;
     _scheduled = true;
-    if (!widget.playOnce) {
-      _controller.value = 1;
-      return;
-    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && !_animationsDisabled(context)) {
-        _controller.forward();
-      } else if (mounted) {
-        _controller.value = 1;
+      if (!mounted) return;
+      if (!widget.ready) {
+        _scheduled = false;
+        return;
       }
+      if (_animationsDisabled(context)) {
+        _controller.value = 1;
+        widget.onPlayed?.call();
+        return;
+      }
+      widget.onPlayed?.call();
+      _controller.forward();
     });
   }
 
@@ -456,10 +502,10 @@ class _BuiltinStickerMotionState extends State<BuiltinStickerMotion>
       builder: (context, child) {
         final progress = _animationsDisabled(context) ? 1.0 : _pop.value;
         return Transform.rotate(
-          angle: -.08 * (1 - progress),
+          angle: -.24 * (1 - progress),
           child: Transform.scale(
             key: const ValueKey('builtin-sticker-scale'),
-            scale: .72 + .28 * progress,
+            scale: .25 + .75 * progress,
             child: child,
           ),
         );

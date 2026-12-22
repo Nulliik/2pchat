@@ -35,6 +35,23 @@ void main() {
     expect(builtinEmojiStickerForFile('sticker.webp'), isNull);
   });
 
+  test('sticker entrance stays pending until its animation starts', () {
+    final tracker = StickerEntranceTracker();
+    tracker.queue('outgoing-id');
+
+    // Image loading and ordinary chat rebuilds may ask more than once.
+    expect(tracker.shouldPlay('outgoing-id', recent: false), isTrue);
+    expect(tracker.shouldPlay('outgoing-id', recent: false), isTrue);
+
+    tracker.markPlayed('outgoing-id');
+    expect(tracker.shouldPlay('outgoing-id', recent: true), isFalse);
+
+    expect(tracker.shouldPlay('recent-incoming-id', recent: true), isTrue);
+    tracker.markPlayed('recent-incoming-id');
+    expect(tracker.shouldPlay('recent-incoming-id', recent: true), isFalse);
+    expect(tracker.shouldPlay('old-message-id', recent: false), isFalse);
+  });
+
   testWidgets('emoji sticker plays once and stays at its final scale', (
     tester,
   ) async {
@@ -62,9 +79,9 @@ void main() {
     final initial = tester.widget<Transform>(
       find.byKey(const ValueKey('builtin-sticker-scale')),
     );
-    expect(initial.transform.entry(0, 0), closeTo(.72, .01));
+    expect(initial.transform.entry(0, 0), closeTo(.25, .01));
 
-    await tester.pump(const Duration(milliseconds: 620));
+    await tester.pump(const Duration(milliseconds: 700));
     final finished = tester.widget<Transform>(
       find.byKey(const ValueKey('builtin-sticker-scale')),
     );
@@ -75,6 +92,50 @@ void main() {
       find.byKey(const ValueKey('builtin-sticker-scale')),
     );
     expect(rebuilt.transform.entry(0, 0), closeTo(1, .001));
+  });
+
+  testWidgets('sticker entrance waits for the image frame', (tester) async {
+    final binding = TestWidgetsFlutterBinding.ensureInitialized();
+    binding.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(
+          disableAnimations: false,
+          reduceMotion: false,
+        );
+    addTearDown(binding.platformDispatcher.clearAccessibilityFeaturesTestValue);
+
+    var plays = 0;
+    Widget app(bool ready) => Directionality(
+      textDirection: TextDirection.ltr,
+      child: BuiltinStickerMotion(
+        playOnce: true,
+        ready: ready,
+        onPlayed: () => plays++,
+        child: const SizedBox.square(dimension: 120),
+      ),
+    );
+
+    await tester.pumpWidget(app(false));
+    await tester.pump(const Duration(milliseconds: 800));
+    var scale = tester.widget<Transform>(
+      find.byKey(const ValueKey('builtin-sticker-scale')),
+    );
+    expect(scale.transform.entry(0, 0), closeTo(.25, .01));
+    expect(plays, 0);
+
+    await tester.pumpWidget(app(true));
+    await tester.pump();
+    scale = tester.widget<Transform>(
+      find.byKey(const ValueKey('builtin-sticker-scale')),
+    );
+    expect(scale.transform.entry(0, 0), closeTo(.25, .01));
+    expect(plays, 1);
+
+    await tester.pump(const Duration(milliseconds: 700));
+    scale = tester.widget<Transform>(
+      find.byKey(const ValueKey('builtin-sticker-scale')),
+    );
+    expect(scale.transform.entry(0, 0), closeTo(1, .001));
+    expect(plays, 1);
   });
 
   testWidgets('emoji sticker skips motion when animations are disabled', (
