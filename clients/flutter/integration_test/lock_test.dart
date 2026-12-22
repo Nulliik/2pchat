@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
@@ -13,6 +14,7 @@ import 'package:twopchat_preview/messenger/messenger_hub.dart';
 import 'package:twopchat_preview/pictures/album_page.dart';
 import 'package:twopchat_preview/messenger/file_transfer_files.dart';
 import 'package:twopchat_preview/profile/preview_profile.dart';
+import 'package:twopchat_preview/profile/sealed_text.dart';
 
 import 'complete_profile.dart';
 
@@ -40,8 +42,12 @@ void main() {
     expect(lock.closed, isFalse);
     await expectLater(lock.setCode('123'), throwsArgumentError);
     await lock.setCode('кодик 1');
+    expect(lock.numericCode, isFalse);
+    expect(lock.codeLength, isNull);
     expect(await lock.setEraseCode('кодик 1'), isFalse);
     expect(await lock.setEraseCode('9999'), isTrue);
+    expect(lock.eraseNumericCode, isTrue);
+    expect(lock.eraseCodeLength, 4);
     await lock.setMinutes(5);
     expect(lock.closed, isFalse);
     final stored = await File('${directory.path}/app-lock').readAsString();
@@ -66,6 +72,9 @@ void main() {
     lock = open();
     await lock.load();
     expect((lock.closed, lock.minutes, lock.hasEraseCode), (true, 5, true));
+    expect(lock.numericCode, isFalse);
+    expect(lock.eraseNumericCode, isTrue);
+    expect(lock.eraseCodeLength, 4);
     for (var i = 0; i < 5; i++) {
       expect(await lock.unlock('nope$i'), UnlockResult.wrong);
     }
@@ -94,6 +103,69 @@ void main() {
     expect(lock.wait, Duration.zero);
     await lock.disable();
     expect(File('${directory.path}/app-lock').existsSync(), isFalse);
+    lock.dispose();
+
+    lock = open();
+    await lock.load();
+    await lock.setCode('4826');
+    await lock.setEraseCode('13579');
+    expect(lock.usesNumericPad, isTrue);
+    expect(lock.codeLength, 4);
+    expect(lock.eraseNumericCode, isTrue);
+    expect(lock.eraseCodeLength, 5);
+    lock.dispose();
+
+    lock = open();
+    await lock.load();
+    expect(lock.usesNumericPad, isTrue);
+    expect(lock.codeLength, 4);
+    expect(lock.eraseNumericCode, isTrue);
+    expect(lock.eraseCodeLength, 5);
+    await lock.disable();
+    expect(File('${directory.path}/app-lock').existsSync(), isFalse);
+    lock.dispose();
+
+    final legacyFile = File('${directory.path}/app-lock');
+    final legacyStore = SealedText(legacyFile, 'app-lock');
+    Future<void> writeLegacyCode(String code) async {
+      await legacyStore.save(
+        jsonEncode({
+          'salt': base64Encode(List<int>.filled(16, 7)),
+          'code': base64Encode(utf8.encode(code)),
+          'minutes': 1,
+          'tries': 0,
+        }),
+      );
+    }
+
+    AppLock openLegacy() => AppLock(
+      profile,
+      now: () => clock,
+      hash: (code, _) async => Uint8List.fromList(utf8.encode(code)),
+    );
+
+    await writeLegacyCode('old text code');
+    lock = openLegacy();
+    await lock.load();
+    expect(lock.usesNumericPad, isFalse);
+    expect(await lock.unlock('old text code'), UnlockResult.opened);
+    expect(lock.numericCode, isFalse);
+    await lock.disable();
+    lock.dispose();
+
+    await writeLegacyCode('4826');
+    lock = openLegacy();
+    await lock.load();
+    expect(lock.usesNumericPad, isFalse);
+    expect(await lock.unlock('4826'), UnlockResult.opened);
+    expect(lock.usesNumericPad, isTrue);
+    expect(lock.codeLength, 4);
+    lock.dispose();
+    lock = openLegacy();
+    await lock.load();
+    expect(lock.usesNumericPad, isTrue);
+    expect(lock.codeLength, 4);
+    await lock.disable();
     lock.dispose();
   }, skip: !Platform.isWindows);
 

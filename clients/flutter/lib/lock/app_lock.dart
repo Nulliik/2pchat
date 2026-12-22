@@ -47,6 +47,10 @@ class AppLock extends ChangeNotifier with WidgetsBindingObserver {
   Uint8List? _salt;
   Uint8List? _code;
   Uint8List? _eraseCode;
+  bool? _numericCode;
+  int? _codeLength;
+  bool? _eraseNumericCode;
+  int? _eraseCodeLength;
   int _minutes = 1;
   int _tries = 0;
   DateTime? _until;
@@ -55,6 +59,11 @@ class AppLock extends ChangeNotifier with WidgetsBindingObserver {
 
   bool get enabled => _code != null;
   bool get hasEraseCode => _eraseCode != null;
+  bool? get numericCode => _numericCode;
+  int? get codeLength => _codeLength;
+  bool? get eraseNumericCode => _eraseNumericCode;
+  int? get eraseCodeLength => _eraseCodeLength;
+  bool get usesNumericPad => _numericCode == true;
   int get minutes => _minutes;
 
   /// Whether the content must not be shown.
@@ -79,6 +88,10 @@ class AppLock extends ChangeNotifier with WidgetsBindingObserver {
   /// Reads the state again; a set code locks.
   Future<void> load() async {
     _salt = _code = _eraseCode = null;
+    _numericCode = null;
+    _codeLength = null;
+    _eraseNumericCode = null;
+    _eraseCodeLength = null;
     _tries = 0;
     _until = null;
     try {
@@ -92,6 +105,10 @@ class AppLock extends ChangeNotifier with WidgetsBindingObserver {
         _eraseCode = erase == null ? null : base64Decode(erase);
         _minutes = value['minutes'] as int;
         _tries = value['tries'] as int;
+        _numericCode = value['numeric'] as bool?;
+        _codeLength = value['length'] as int?;
+        _eraseNumericCode = value['eraseNumeric'] as bool?;
+        _eraseCodeLength = value['eraseLength'] as int?;
         _until = until == null
             ? null
             : DateTime.fromMillisecondsSinceEpoch(until);
@@ -117,6 +134,10 @@ class AppLock extends ChangeNotifier with WidgetsBindingObserver {
         if (_eraseCode case final erase?) 'erase': base64Encode(erase),
         'minutes': _minutes,
         'tries': _tries,
+        'numeric': ?_numericCode,
+        'length': ?_codeLength,
+        'eraseNumeric': ?_eraseNumericCode,
+        'eraseLength': ?_eraseCodeLength,
         if (_until case final until?) 'until': until.millisecondsSinceEpoch,
       }),
     );
@@ -126,6 +147,17 @@ class AppLock extends ChangeNotifier with WidgetsBindingObserver {
   Future<UnlockResult> unlock(String code) async {
     final result = await _check(code);
     if (result == UnlockResult.opened) {
+      if (_numericCode == null) {
+        _numericCode = _digitsOnly(code);
+        _codeLength = _numericCode! ? code.length : null;
+        try {
+          await _save();
+        } catch (_) {
+          // Keep unlocking if the optional input-mode hint cannot be saved.
+          _numericCode = null;
+          _codeLength = null;
+        }
+      }
       _locked = false;
       touch();
       notifyListeners();
@@ -178,6 +210,8 @@ class AppLock extends ChangeNotifier with WidgetsBindingObserver {
   static bool _valid(String code) =>
       code.length >= minCode && code.length <= maxCode;
 
+  static bool _digitsOnly(String code) => RegExp(r'^[0-9]+$').hasMatch(code);
+
   static bool _equal(Uint8List a, Uint8List b) {
     if (a.length != b.length) return false;
     var difference = 0;
@@ -191,11 +225,17 @@ class AppLock extends ChangeNotifier with WidgetsBindingObserver {
   Future<void> setCode(String code) async {
     if (!_valid(code)) throw ArgumentError('code');
     final random = math.Random.secure();
-    final salt = Uint8List.fromList(List.generate(16, (_) => random.nextInt(256)));
+    final salt = Uint8List.fromList(
+      List.generate(16, (_) => random.nextInt(256)),
+    );
     final value = await hash(code, salt);
     _salt = salt;
     _code = value;
     _eraseCode = null;
+    _numericCode = _digitsOnly(code);
+    _codeLength = _numericCode! ? code.length : null;
+    _eraseNumericCode = null;
+    _eraseCodeLength = null;
     _tries = 0;
     _until = null;
     await _save();
@@ -207,11 +247,15 @@ class AppLock extends ChangeNotifier with WidgetsBindingObserver {
   Future<bool> setEraseCode(String? code) async {
     if (code == null) {
       _eraseCode = null;
+      _eraseNumericCode = null;
+      _eraseCodeLength = null;
     } else {
       if (!_valid(code)) throw ArgumentError('code');
       final value = await hash(code, _salt!);
       if (_equal(value, _code!)) return false;
       _eraseCode = value;
+      _eraseNumericCode = _digitsOnly(code);
+      _eraseCodeLength = _eraseNumericCode! ? code.length : null;
     }
     await _save();
     notifyListeners();
@@ -227,6 +271,10 @@ class AppLock extends ChangeNotifier with WidgetsBindingObserver {
 
   Future<void> disable() async {
     _salt = _code = _eraseCode = null;
+    _numericCode = null;
+    _codeLength = null;
+    _eraseNumericCode = null;
+    _eraseCodeLength = null;
     _locked = false;
     await _save();
     await _watch();

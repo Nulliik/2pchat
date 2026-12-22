@@ -58,6 +58,34 @@ class _LockScreenState extends State<LockScreen> {
   bool _busy = false;
   bool _wrong = false;
   bool _obscureCode = true;
+  bool _useTextCode = false;
+
+  bool get _pinMode => widget.lock.usesNumericPad && !_useTextCode;
+
+  bool get _hasTextCodeFallback =>
+      widget.lock.numericCode == true &&
+      widget.lock.hasEraseCode &&
+      widget.lock.eraseNumericCode != true;
+
+  bool get _canSubmitPin {
+    final length = _code.text.length;
+    if (length < AppLock.minCode || _busy || widget.lock.wait > Duration.zero) {
+      return false;
+    }
+    final regularLength = widget.lock.codeLength;
+    final eraseLength = widget.lock.eraseCodeLength;
+    if (length == regularLength || length == eraseLength) return true;
+    return regularLength == null && eraseLength == null;
+  }
+
+  int get _maxPinLength {
+    final regular = widget.lock.codeLength ?? AppLock.maxCode;
+    final erase =
+        widget.lock.hasEraseCode && widget.lock.eraseNumericCode == true
+        ? widget.lock.eraseCodeLength ?? AppLock.maxCode
+        : regular;
+    return regular > erase ? regular : erase;
+  }
 
   @override
   void initState() {
@@ -67,7 +95,7 @@ class _LockScreenState extends State<LockScreen> {
       if (mounted) setState(() {});
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _focus.requestFocus();
+      if (mounted && !_pinMode) _focus.requestFocus();
     });
   }
 
@@ -97,9 +125,184 @@ class _LockScreenState extends State<LockScreen> {
       _busy = false;
       _wrong = result != UnlockResult.opened;
       _obscureCode = true;
+      _code.clear();
     });
-    _code.clear();
-    _focus.requestFocus();
+    if (!_pinMode) _focus.requestFocus();
+  }
+
+  void _digit(String digit) {
+    if (_busy ||
+        widget.lock.wait > Duration.zero ||
+        _code.text.length >= _maxPinLength) {
+      return;
+    }
+    setState(() {
+      _wrong = false;
+      _code.text += digit;
+    });
+  }
+
+  void _deleteDigit() {
+    if (_busy || widget.lock.wait > Duration.zero || _code.text.isEmpty) return;
+    setState(() {
+      _wrong = false;
+      _code.text = _code.text.substring(0, _code.text.length - 1);
+    });
+  }
+
+  Widget _pinKey({required String digit, required ThemeData theme}) => SizedBox(
+    width: 64,
+    height: 64,
+    child: FilledButton.tonal(
+      key: ValueKey('lock-digit-$digit'),
+      onPressed:
+          _busy ||
+              widget.lock.wait > Duration.zero ||
+              _code.text.length >= _maxPinLength
+          ? null
+          : () => _digit(digit),
+      style: FilledButton.styleFrom(
+        shape: const CircleBorder(),
+        padding: EdgeInsets.zero,
+        foregroundColor: theme.colorScheme.onSurface,
+      ),
+      child: Text(digit, style: theme.textTheme.titleLarge),
+    ),
+  );
+
+  Widget _pinPad(AppLocalizations strings, ThemeData theme) {
+    final waiting = widget.lock.wait > Duration.zero;
+    final length = _code.text.length;
+    final primaryLength = widget.lock.codeLength ?? 6;
+    final eraseLength =
+        widget.lock.hasEraseCode && widget.lock.eraseNumericCode != false
+        ? widget.lock.eraseCodeLength ?? primaryLength
+        : 0;
+    final slots = (primaryLength > eraseLength ? primaryLength : eraseLength)
+        .clamp(length, AppLock.maxCode);
+    final error = waiting
+        ? '${strings.lockWait} ${_clock(widget.lock.wait)}'
+        : _wrong
+        ? strings.lockWrong
+        : null;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Semantics(
+          key: const ValueKey('lock-pin-indicators'),
+          label: strings.lockPinProgress(length),
+          child: ExcludeSemantics(
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  for (var index = 0; index < slots; index++) ...[
+                    if (index > 0) const SizedBox(width: 12),
+                    Container(
+                      width: 13,
+                      height: 13,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: index < length
+                            ? theme.colorScheme.primary
+                            : Colors.transparent,
+                        border: Border.all(
+                          color: index < length
+                              ? theme.colorScheme.primary
+                              : theme.colorScheme.outline,
+                          width: 1.5,
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 22),
+        for (final row in const [
+          ['1', '2', '3'],
+          ['4', '5', '6'],
+          ['7', '8', '9'],
+        ]) ...[
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+            children: [
+              for (final digit in row) _pinKey(digit: digit, theme: theme),
+            ],
+          ),
+          const SizedBox(height: 8),
+        ],
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+          children: [
+            SizedBox(
+              width: 64,
+              height: 64,
+              child: IconButton(
+                key: const ValueKey('lock-delete-digit'),
+                tooltip: strings.lockDeleteDigit,
+                onPressed: _busy || waiting ? null : _deleteDigit,
+                icon: const Icon(Icons.backspace_outlined),
+              ),
+            ),
+            _pinKey(digit: '0', theme: theme),
+            SizedBox(
+              width: 64,
+              height: 64,
+              child: FilledButton(
+                key: const ValueKey('lock-open'),
+                onPressed: _canSubmitPin ? _submit : null,
+                style: FilledButton.styleFrom(
+                  shape: const CircleBorder(),
+                  padding: EdgeInsets.zero,
+                ),
+                child: _busy
+                    ? const SizedBox.square(
+                        dimension: 22,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : Icon(
+                        Icons.lock_open_rounded,
+                        semanticLabel: strings.lockOpen,
+                      ),
+              ),
+            ),
+          ],
+        ),
+        if (error != null) ...[
+          const SizedBox(height: 12),
+          Semantics(
+            liveRegion: true,
+            child: Text(
+              error,
+              key: const ValueKey('lock-error'),
+              textAlign: TextAlign.center,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: theme.colorScheme.error,
+              ),
+            ),
+          ),
+        ],
+        if (_hasTextCodeFallback) ...[
+          const SizedBox(height: 8),
+          TextButton(
+            key: const ValueKey('lock-use-text-code'),
+            onPressed: () => setState(() {
+              _useTextCode = true;
+              _code.clear();
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (mounted) _focus.requestFocus();
+              });
+            }),
+            child: Text(strings.lockUseTextCode),
+          ),
+        ],
+      ],
+    );
   }
 
   @override
@@ -168,52 +371,68 @@ class _LockScreenState extends State<LockScreen> {
                         ),
                       ],
                       SizedBox(height: short ? 12 : 24),
-                      CodeField(
-                        key: const ValueKey('lock-code'),
-                        controller: _code,
-                        focus: _focus,
-                        label: strings.lockCode,
-                        obscureText: _obscureCode,
-                        suffixIcon: IconButton(
-                          key: const ValueKey('lock-code-visibility'),
-                          tooltip: _obscureCode
-                              ? strings.lockRevealCode
-                              : strings.lockHideCode,
-                          onPressed: () => setState(() {
-                            _obscureCode = !_obscureCode;
-                          }),
-                          icon: Icon(
-                            _obscureCode
-                                ? Icons.visibility_outlined
-                                : Icons.visibility_off_outlined,
+                      if (_pinMode)
+                        _pinPad(strings, theme)
+                      else ...[
+                        CodeField(
+                          key: const ValueKey('lock-code'),
+                          controller: _code,
+                          focus: _focus,
+                          label: strings.lockCode,
+                          obscureText: _obscureCode,
+                          suffixIcon: IconButton(
+                            key: const ValueKey('lock-code-visibility'),
+                            tooltip: _obscureCode
+                                ? strings.lockRevealCode
+                                : strings.lockHideCode,
+                            onPressed: () => setState(() {
+                              _obscureCode = !_obscureCode;
+                            }),
+                            icon: Icon(
+                              _obscureCode
+                                  ? Icons.visibility_outlined
+                                  : Icons.visibility_off_outlined,
+                            ),
+                          ),
+                          error: wait > Duration.zero
+                              ? '${strings.lockWait} ${_clock(wait)}'
+                              : _wrong
+                              ? strings.lockWrong
+                              : null,
+                          onSubmitted: _submit,
+                        ),
+                        if (_hasTextCodeFallback) ...[
+                          const SizedBox(height: 8),
+                          TextButton(
+                            key: const ValueKey('lock-use-pin-pad'),
+                            onPressed: () => setState(() {
+                              _useTextCode = false;
+                              _code.clear();
+                              _focus.unfocus();
+                            }),
+                            child: Text(strings.lockUsePinPad),
+                          ),
+                        ],
+                        const SizedBox(height: 16),
+                        FilledButton.icon(
+                          key: const ValueKey('lock-open'),
+                          onPressed: _busy || wait > Duration.zero
+                              ? null
+                              : _submit,
+                          icon: _busy
+                              ? const SizedBox.square(
+                                  dimension: 20,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                )
+                              : const Icon(Icons.lock_open_rounded),
+                          label: Text(strings.lockOpen),
+                          style: FilledButton.styleFrom(
+                            minimumSize: const Size.fromHeight(52),
                           ),
                         ),
-                        error: wait > Duration.zero
-                            ? '${strings.lockWait} ${_clock(wait)}'
-                            : _wrong
-                            ? strings.lockWrong
-                            : null,
-                        onSubmitted: _submit,
-                      ),
-                      const SizedBox(height: 16),
-                      FilledButton.icon(
-                        key: const ValueKey('lock-open'),
-                        onPressed: _busy || wait > Duration.zero
-                            ? null
-                            : _submit,
-                        icon: _busy
-                            ? const SizedBox.square(
-                                dimension: 20,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                ),
-                              )
-                            : const Icon(Icons.lock_open_rounded),
-                        label: Text(strings.lockOpen),
-                        style: FilledButton.styleFrom(
-                          minimumSize: const Size.fromHeight(52),
-                        ),
-                      ),
+                      ],
                     ],
                   ),
                 ),

@@ -60,7 +60,35 @@ class _Store extends Fake implements ChatStore {
 }
 
 class _Lock extends Fake implements AppLock {
+  _Lock({
+    this._numericCode = false,
+    this._codeLength,
+    this._hasEraseCode = false,
+    this._eraseNumericCode,
+  });
+
   String? submitted;
+  final bool? _numericCode;
+  final int? _codeLength;
+  final bool _hasEraseCode;
+  final bool? _eraseNumericCode;
+  @override
+  int? get eraseCodeLength => null;
+
+  @override
+  bool get usesNumericPad => _numericCode == true;
+
+  @override
+  bool? get numericCode => _numericCode;
+
+  @override
+  int? get codeLength => _codeLength;
+
+  @override
+  bool get hasEraseCode => _hasEraseCode;
+
+  @override
+  bool? get eraseNumericCode => _eraseNumericCode;
 
   @override
   Duration get wait => Duration.zero;
@@ -486,7 +514,7 @@ void main() {
     t.view.physicalSize = const Size(320, 360);
     addTearDown(t.view.resetPhysicalSize);
     addTearDown(t.view.resetDevicePixelRatio);
-    final lock = _Lock();
+    final lock = _Lock(numericCode: true, codeLength: 4);
     await t.pumpWidget(
       MaterialApp(
         locale: const Locale('ru'),
@@ -502,8 +530,156 @@ void main() {
     await t.pump();
 
     expect(find.text('Введите код, чтобы вернуться к чатам.'), findsNothing);
-    expect(find.byKey(const ValueKey('lock-code')), findsOneWidget);
+    expect(find.byKey(const ValueKey('lock-code')), findsNothing);
+    expect(find.byKey(const ValueKey('lock-digit-7')), findsOneWidget);
     expect(find.byKey(const ValueKey('lock-open')), findsOneWidget);
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('numeric PIN uses its own keypad and submits entered digits', (
+    t,
+  ) async {
+    final lock = _Lock(numericCode: true, codeLength: 4);
+    await t.pumpWidget(
+      MaterialApp(
+        locale: const Locale('en'),
+        localizationsDelegates: const [
+          AppLocalizations.delegate,
+          ...GlobalMaterialLocalizations.delegates,
+        ],
+        supportedLocales: AppLocalizations.supportedLocales,
+        theme: twopchatTheme(Brightness.light),
+        home: LockScreen(lock: lock),
+      ),
+    );
+    await t.pump();
+
+    expect(find.byKey(const ValueKey('lock-code')), findsNothing);
+    for (final digit in List.generate(10, (index) => '$index')) {
+      expect(find.byKey(ValueKey('lock-digit-$digit')), findsOneWidget);
+    }
+    expect(
+      t
+          .widget<Semantics>(find.byKey(const ValueKey('lock-pin-indicators')))
+          .properties
+          .label,
+      '0 digits entered',
+    );
+
+    Future<void> tapPinControl(Key key) async {
+      final control = find.byKey(key);
+      await t.ensureVisible(control);
+      await t.tap(control);
+      await t.pump();
+    }
+
+    for (final digit in ['1', '2', '3']) {
+      await tapPinControl(ValueKey('lock-digit-$digit'));
+    }
+    await t.pump();
+    expect(
+      t
+          .widget<Semantics>(find.byKey(const ValueKey('lock-pin-indicators')))
+          .properties
+          .label,
+      '3 digits entered',
+    );
+    await tapPinControl(const ValueKey('lock-delete-digit'));
+    await tapPinControl(const ValueKey('lock-digit-4'));
+    await tapPinControl(const ValueKey('lock-digit-5'));
+    expect(
+      t.widget<FilledButton>(find.byKey(const ValueKey('lock-open'))).onPressed,
+      isNotNull,
+    );
+    expect(
+      t
+          .widget<FilledButton>(find.byKey(const ValueKey('lock-digit-0')))
+          .onPressed,
+      isNull,
+    );
+    expect(
+      t
+          .widget<Semantics>(find.byKey(const ValueKey('lock-pin-indicators')))
+          .properties
+          .label,
+      '4 digits entered',
+    );
+
+    await tapPinControl(const ValueKey('lock-open'));
+    await t.pumpAndSettle();
+    expect(lock.submitted, '1245');
+    expect(find.text('Wrong code'), findsOneWidget);
+    expect(
+      t
+          .widget<Semantics>(find.byKey(const ValueKey('lock-pin-indicators')))
+          .properties
+          .label,
+      '0 digits entered',
+    );
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('PIN mode offers text entry when erase code is alphanumeric', (
+    t,
+  ) async {
+    t.view.devicePixelRatio = 1;
+    t.view.physicalSize = const Size(360, 740);
+    addTearDown(t.view.resetPhysicalSize);
+    addTearDown(t.view.resetDevicePixelRatio);
+    final lock = _Lock(
+      numericCode: true,
+      codeLength: 4,
+      hasEraseCode: true,
+      eraseNumericCode: false,
+    );
+    await t.pumpWidget(
+      MaterialApp(
+        locale: const Locale('ru'),
+        localizationsDelegates: const [
+          AppLocalizations.delegate,
+          ...GlobalMaterialLocalizations.delegates,
+        ],
+        supportedLocales: AppLocalizations.supportedLocales,
+        theme: twopchatTheme(Brightness.dark),
+        home: LockScreen(lock: lock),
+      ),
+    );
+    await t.pump();
+
+    final switchMode = find.byKey(const ValueKey('lock-use-text-code'));
+    await t.ensureVisible(switchMode);
+    await t.tap(switchMode);
+    await t.pumpAndSettle();
+    expect(find.byKey(const ValueKey('lock-code')), findsOneWidget);
+    expect(find.byKey(const ValueKey('lock-use-pin-pad')), findsOneWidget);
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('PIN mode keeps text entry for an unclassified old erase code', (
+    t,
+  ) async {
+    final lock = _Lock(
+      numericCode: true,
+      codeLength: 4,
+      hasEraseCode: true,
+      eraseNumericCode: null,
+    );
+    await t.pumpWidget(
+      MaterialApp(
+        locale: const Locale('en'),
+        localizationsDelegates: const [
+          AppLocalizations.delegate,
+          ...GlobalMaterialLocalizations.delegates,
+        ],
+        supportedLocales: AppLocalizations.supportedLocales,
+        theme: twopchatTheme(Brightness.light),
+        home: LockScreen(lock: lock),
+      ),
+    );
+    await t.pump();
+
+    expect(find.byKey(const ValueKey('lock-use-text-code')), findsOneWidget);
+    expect(find.byKey(const ValueKey('lock-code')), findsNothing);
     expect(t.takeException(), isNull);
   });
 
