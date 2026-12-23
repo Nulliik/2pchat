@@ -190,7 +190,7 @@ class MessengerHub extends ChangeNotifier {
   late final _keys = RouteKeys(profile, engine.routeKey);
   late final groups = Groups(this);
 
-  /// Applied when Tor starts.
+  /// Applied when Tor starts, or by [applyTorBridges].
   late final bridges = TorBridgeStore(profile);
   int? _directPort;
   bool _closed = false;
@@ -412,6 +412,7 @@ class MessengerHub extends ChangeNotifier {
       final bridgeLines = route == PeerRoute.tor
           ? torBridgeLines(await bridges.load())
           : const <String>[];
+      overlay.bridges = bridgeLines;
       final port = await engine.startRoute(route);
       // Without the permission it works as before.
       overlay.vpn =
@@ -1170,6 +1171,23 @@ class MessengerHub extends ChangeNotifier {
     if (!_routes.containsKey(PeerRoute.yggdrasil)) return;
     await stopRoute(PeerRoute.yggdrasil);
     await startRoute(PeerRoute.yggdrasil);
+  }
+
+  /// Whether Tor runs with other bridges than [settings] ask for.
+  bool torBridgesChanged(TorBridgeSettings settings) {
+    final tor = _routes[PeerRoute.tor];
+    if (tor == null) return false;
+    final used = tor.bridges;
+    // It could not even read the choice.
+    if (used == null) return tor.status.failed;
+    return !listEquals(used, torBridgeLines(settings));
+  }
+
+  /// Restarts Tor with the chosen bridges. The address stays.
+  Future<void> applyTorBridges() async {
+    if (!_routes.containsKey(PeerRoute.tor)) return;
+    await stopRoute(PeerRoute.tor);
+    await startRoute(PeerRoute.tor);
   }
 
   Future<String> createStickerPack(String title) => stickers.create(
@@ -2621,6 +2639,7 @@ class _OverlayRoute {
   RouteHandle? handle; // Windows process
   bool opened = false;
   bool vpn = false; // a network of the whole system
+  List<String>? bridges; // of Tor, once it is known which
   RouteStatus status = routeState().status;
   String proxy = '';
   String udpRelay = '';

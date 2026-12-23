@@ -21,6 +21,30 @@ void main() {
     expect(torBridgeConfig(const [], 'lyrebird'), isEmpty);
   });
 
+  test('automatic choice offers every built-in bridge, never none', () {
+    List<String> lines(TorBridgeMode mode) =>
+        torBridgeLines((mode: mode, custom: const []));
+    final auto = lines(TorBridgeMode.auto);
+    expect(auto, [
+      ...lines(TorBridgeMode.obfs4),
+      ...lines(TorBridgeMode.snowflake),
+    ]);
+    expect(parseTorBridges(auto.join('\n')), auto);
+    expect(
+      torBridgeConfig(auto, 'lyrebird')[1],
+      'ClientTransportPlugin obfs4,snowflake exec lyrebird',
+    );
+  });
+
+  test('names the wrong line', () {
+    expect(
+      () => parseTorBridges(
+        'obfs4 1.2.3.4:443 $_print cert=a\n\nobfs4 1.2.3.4:443 $_print',
+      ),
+      throwsA(isFormatException.having((error) => error.offset, 'line', 3)),
+    );
+  });
+
   test('normalizes pasted lines', () {
     expect(
       parseTorBridges(
@@ -69,9 +93,9 @@ void main() {
     final loaded = await store.load();
     expect(loaded.mode, TorBridgeMode.custom);
     expect(loaded.custom, [line]);
-    await File('${directory.path}/tor-bridges.json').writeAsString(
-      '{"mode":"custom","custom":["$line\\nControlPort 9051"]}',
-    );
+    await File(
+      '${directory.path}/tor-bridges.json',
+    ).writeAsString('{"mode":"custom","custom":["$line\\nControlPort 9051"]}');
     await expectLater(store.load(), throwsFormatException);
     expect(
       () => torBridgeLines((mode: TorBridgeMode.custom, custom: const [])),

@@ -6,7 +6,8 @@ import 'package:path/path.dart' as path;
 import '../profile/preview_profile.dart';
 
 /// How Tor reaches its network. Bridges help where relays are blocked.
-enum TorBridgeMode { none, obfs4, snowflake, custom }
+/// [auto] gives Tor all built-in bridges, which uses those that answer.
+enum TorBridgeMode { none, auto, obfs4, snowflake, custom }
 
 typedef TorBridgeSettings = ({TorBridgeMode mode, List<String> custom});
 
@@ -37,6 +38,7 @@ const _snowflake = [
   'snowflake 192.0.2.4:80 8838024498816A039FCBBAB14E6F40A0843051FA fingerprint=8838024498816A039FCBBAB14E6F40A0843051FA $_snowflakeConfig',
 ];
 
+const maxTorBridges = 20;
 const torTransports = ['obfs4', 'snowflake', 'webtunnel'];
 
 final _fingerprint = RegExp(r'^[0-9A-Fa-f]{40}$');
@@ -47,15 +49,21 @@ final _ipv6 = RegExp(r'^\[[0-9A-Fa-f:.]{2,45}\]$');
 final _safe = RegExp(r'^[!$-\[\]-~ ]*$');
 
 /// Normalizes pasted bridge lines. Throws [FormatException] if any is not a
-/// supported bridge, so nothing else can reach Tor's configuration.
+/// supported bridge, so nothing else can reach Tor's configuration. Its offset
+/// is the number of the wrong line, counted from 1 with empty ones.
 List<String> parseTorBridges(String text) {
   if (text.length > 16384) throw const FormatException('size');
-  final lines = [
-    for (final line in const LineSplitter().convert(text))
-      if (line.trim().isNotEmpty) line.trim(),
-  ];
-  if (lines.length > 20) throw const FormatException('count');
-  return [for (final line in lines) _parseLine(line)];
+  final bridges = <String>[];
+  for (final (i, line) in const LineSplitter().convert(text).indexed) {
+    if (line.trim().isEmpty) continue;
+    if (bridges.length == maxTorBridges) throw const FormatException('count');
+    try {
+      bridges.add(_parseLine(line.trim()));
+    } on FormatException catch (error) {
+      throw FormatException(error.message, null, i + 1);
+    }
+  }
+  return bridges;
 }
 
 String _parseLine(String line) {
@@ -106,6 +114,7 @@ String _parseLine(String line) {
 List<String> torBridgeLines(TorBridgeSettings settings) =>
     switch (settings.mode) {
       TorBridgeMode.none => const [],
+      TorBridgeMode.auto => const [..._obfs4, ..._snowflake],
       TorBridgeMode.obfs4 => _obfs4,
       TorBridgeMode.snowflake => _snowflake,
       TorBridgeMode.custom when settings.custom.isNotEmpty => settings.custom,
