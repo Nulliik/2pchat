@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -15,9 +16,37 @@ void main() {
       'pg6mmjiyjmcrsslvykfwnntlaru7p5svn6y2ymmju6nubxndf4pscryd.onion';
 
   test('reads the full fingerprint from a link or from plain text', () {
-    final expected = (fingerprint: fingerprint, address: null);
+    final expected = (fingerprint: fingerprint, name: null, address: null);
     expect(parsePeerInvite(peerInviteLink(fingerprint)), expected);
     expect(parsePeerInvite(' $fingerprint\n'), expected);
+  });
+
+  test('an invitation by name leads to the search address of its owner', () {
+    const key = '4OvaA4vki7RDqdMJvLCIovjwjUE0UCBNcvxzF/9sfy0=';
+    for (final name in ['Анна Смит', 'a#b & c=d+e', '👋' * 24, 'я' * 48]) {
+      final invite = parsePeerInvite(peerNameInviteLink(key, ' $name '))!;
+      expect(invite, (fingerprint: key, name: name, address: null));
+    }
+    // The beginning of SHA-256 over the fingerprint, as in the core.
+    expect(
+      peerSearchCode(key),
+      sha256.convert(utf8.encode(key)).toString().substring(0, 20),
+    );
+  });
+
+  test('rejects invitations by name that are damaged', () {
+    final link = peerNameInviteLink(fingerprint, 'Anna');
+    for (final invalid in [
+      '$link&name=Bob',
+      '$link&x=1',
+      link.replaceFirst('/v3', '/v1'),
+      link.replaceFirst('name=Anna', 'name='),
+      link.replaceFirst('name=Anna', 'name=An%0Ana'),
+      link.replaceFirst('name=Anna', ''),
+      link.replaceFirst('key=', 'key=A'),
+    ]) {
+      expect(parsePeerInvite(invalid), isNull, reason: invalid);
+    }
   });
 
   test('rejects ambiguous invitations and non-canonical fingerprints', () {

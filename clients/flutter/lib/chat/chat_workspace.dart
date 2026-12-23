@@ -25,6 +25,7 @@ import '../messenger/storage_page.dart';
 import '../peer/peer_message_store.dart';
 import '../peer/peer_routes.dart';
 import '../peer/peer_notifications.dart';
+import '../profile/invite_links.dart';
 import '../profile/preview_profile.dart';
 import '../theme/twopchat_theme.dart';
 import '../update/update_page.dart';
@@ -107,6 +108,7 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
   bool _settingsReturnToConversation = false;
   bool? _backgroundEnabled;
   bool _creating = false;
+  OpenedInvite? _invite;
 
   @override
   void initState() {
@@ -129,6 +131,12 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
       },
     );
     unawaited(_preferences.load());
+    if (widget.hub != null && InviteLinks.supported) {
+      InviteLinks.instance
+        ..addListener(_takeInvite)
+        ..listen();
+      unawaited(_takeInvite());
+    }
     unawaited(
       _model.loadConversations().then((_) async {
         // Clear copies of an earlier version, sealed now that the engine runs.
@@ -149,6 +157,7 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
 
   @override
   void dispose() {
+    InviteLinks.instance.removeListener(_takeInvite);
     _lifecycle.dispose();
     _preferences.dispose();
     _model.dispose();
@@ -247,6 +256,16 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
       _showSettings = false;
       _showConversation = false;
     });
+  }
+
+  /// Shows the invitation link the application was opened with. The user
+  /// starts the search: any web page can open a link.
+  Future<void> _takeInvite() async {
+    final link = await InviteLinks.instance.take();
+    if (link == null || !mounted) return;
+    Navigator.of(context).popUntil((route) => route.isFirst);
+    _invite = OpenedInvite(link);
+    _pair();
   }
 
   Future<void> _settings() async {
@@ -359,7 +378,12 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
               profileAvatar: hub?.ownProfile.avatar,
               onNewGroup: groups?.on ?? false ? _newGroup : null,
               onOpen: _open,
-              onFind: hub == null ? null : _pair,
+              onFind: hub == null
+                  ? null
+                  : () {
+                      _invite = null;
+                      _pair();
+                    },
               onOpenPeer: _openContact,
               onMutePeer: hub?.setMuted,
               onClearHistory: hub == null ? null : _clearPeerHistory,
@@ -452,9 +476,13 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
                 : PairPage(
                     key: const ValueKey('contacts-page'),
                     hub: hub,
-                    onBack: () => setState(() => _showContacts = false),
+                    onBack: () => setState(() {
+                      _showContacts = false;
+                      _invite = null;
+                    }),
                     onContactAdded: _openContact,
                     embedded: true,
+                    invite: _invite,
                   );
             final mainContent = showSettings
                 ? settings

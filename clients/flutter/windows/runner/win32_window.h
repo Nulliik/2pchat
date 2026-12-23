@@ -12,6 +12,9 @@
 // rendering and input handling
 class Win32Window {
  public:
+  // The class of every window created here.
+  static constexpr wchar_t kClassName[] = L"FLUTTER_RUNNER_WIN32_WINDOW";
+
   struct Point {
     unsigned int x;
     unsigned int y;

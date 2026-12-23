@@ -2,8 +2,15 @@
 #include <flutter/flutter_view_controller.h>
 #include <windows.h>
 
+#include <utility>
+
 #include "flutter_window.h"
+#include "invite_links.h"
 #include "utils.h"
+
+namespace {
+constexpr wchar_t kWindowTitle[] = L"2PChat Preview";
+}  // namespace
 
 int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
                       _In_ wchar_t *command_line, _In_ int show_command) {
@@ -13,21 +20,31 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
     CreateAndAttachConsole();
   }
 
+  std::vector<std::string> command_line_arguments =
+      GetCommandLineArguments();
+  std::string invite = InviteLinkIn(command_line_arguments);
+  if (!invite.empty() &&
+      ForwardInviteLink(Win32Window::kClassName, kWindowTitle, invite)) {
+    return EXIT_SUCCESS;
+  }
+  if (!invite.empty()) {
+    // A web page wrote this command line, so nothing else in it counts.
+    command_line_arguments = {invite};
+  }
+  RegisterInviteLinks();
+
   // Initialize COM, so that it is available for use in the library and/or
   // plugins.
   ::CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
 
   flutter::DartProject project(L"data");
 
-  std::vector<std::string> command_line_arguments =
-      GetCommandLineArguments();
-
   project.set_dart_entrypoint_arguments(std::move(command_line_arguments));
 
-  FlutterWindow window(project);
+  FlutterWindow window(project, std::move(invite));
   Win32Window::Point origin(10, 10);
   Win32Window::Size size(1280, 720);
-  if (!window.Create(L"2PChat Preview", origin, size)) {
+  if (!window.Create(kWindowTitle, origin, size)) {
     return EXIT_FAILURE;
   }
   window.SetQuitOnClose(true);

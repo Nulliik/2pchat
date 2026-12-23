@@ -630,8 +630,7 @@ class MessengerHub extends ChangeNotifier {
   String? searchAddressFor(String peer) {
     final name = shownProfile(peer).name.trim();
     if (name.isEmpty || !isPeerFingerprint(peer)) return null;
-    final digest = sha256.convert(utf8.encode(peer)).toString();
-    final code = digest.substring(0, 20);
+    final code = peerSearchCode(peer);
     return '$name#${code.substring(0, 8)}-${code.substring(8, 12)}-'
         '${code.substring(12, 16)}-${code.substring(16)}';
   }
