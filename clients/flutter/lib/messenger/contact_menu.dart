@@ -9,6 +9,7 @@ import '../peer/peer_route_labels.dart';
 import '../peer/peer_routes.dart';
 import '../wallpaper/wallpaper_page.dart';
 import 'messenger_hub.dart';
+import 'network_state.dart';
 import 'profile_dialog.dart';
 
 /// Rename, fingerprint, clearing and deletion for one conversation.
@@ -72,6 +73,13 @@ class ContactMenu extends StatelessWidget {
             leadingIcon: const Icon(Icons.hub_outlined),
             onPressed: () => showContactRoute(context, hub, peer),
             child: Text(strings.contactRoute),
+          ),
+        if (saved)
+          MenuItemButton(
+            key: const ValueKey('contact-network'),
+            leadingIcon: const Icon(Icons.network_check_rounded),
+            onPressed: () => showNetworkState(context, hub, peer),
+            child: Text(strings.networkState),
           ),
         MenuItemButton(
           leadingIcon: Icon(

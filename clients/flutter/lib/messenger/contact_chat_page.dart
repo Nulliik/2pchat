@@ -60,7 +60,6 @@ class ContactChatPage extends StatefulWidget {
     this.notifications,
     this.openAt,
     this.onBack,
-    this.onSettings,
   });
 
   final MessengerHub hub;
@@ -68,7 +67,6 @@ class ContactChatPage extends StatefulWidget {
   final ConversationPreferences preferences;
   final PeerNotifications? notifications;
   final VoidCallback? onBack;
-  final VoidCallback? onSettings;
 
   /// Shown first instead of the last messages.
   final PeerMessage? openAt;
@@ -1420,13 +1418,6 @@ class _ContactChatPageState extends State<ContactChatPage> {
                 onPressed: _searchHistory,
                 icon: const Icon(Icons.search_rounded),
               ),
-              if (widget.onSettings != null)
-                IconButton.filledTonal(
-                  key: const ValueKey('thread-settings'),
-                  tooltip: strings.settings,
-                  onPressed: widget.onSettings,
-                  icon: const Icon(Icons.settings_outlined),
-                ),
               ContactMenu(
                 hub: widget.hub,
                 peer: widget.peer,

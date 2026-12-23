@@ -27,7 +27,7 @@ func laneOf(req *engineRequest) string {
 	case "fileSend", "fileAccept", "attachment", "wallpaperSend":
 		return "files:" + req.Peer
 	case "connect", "findTrackers", "findDht", "findAddress", "stopFind", "stopRoute",
-		"traffic", "mediaOpen", "mediaOpenOneTime", "mediaClose", "fileRefuse", "fileCancel", "portMapping", "filePreview",
+		"traffic", "mediaOpen", "mediaOpenOneTime", "mediaClose", "fileRefuse", "fileCancel", "portMapping", "attempts", "filePreview",
 		"updateCheck", "updateDownload", "updateProgress", "updateCancel":
 		return laneFree
 	case "encodePicture", "animationStart", "animationFrame", "animationEnd", "muxVoice", "hashCode",

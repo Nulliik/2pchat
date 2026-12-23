@@ -123,6 +123,7 @@ type engineResponse struct {
 	Update      *update.Release          `json:"update,omitempty"`
 	Code        string                   `json:"code,omitempty"`
 	Requests    []string                 `json:"requests,omitempty"`
+	Attempts    []engine.Attempt         `json:"attempts,omitempty"`
 }
 
 func errorCode(err error) string {
@@ -328,6 +329,8 @@ func engineDispatch(req engineRequest) engineResponse {
 	case "portMapping":
 		state, endpoint := e.PortMapping()
 		return engineResponse{State: state, Endpoint: endpoint}
+	case "attempts":
+		return engineResponse{Attempts: e.Attempts(req.Peer)}
 	case "publicEndpoint":
 		return engineResponse{Endpoint: e.PublicEndpoint()}
 	case "setPublicLookup":

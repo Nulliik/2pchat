@@ -30,6 +30,7 @@ type peer struct {
 	urgent    atomic.Int32 // frames that go before those of groups
 
 	dials      map[Route]*dialState
+	attempts   []Attempt // the last one at each address, the newest last
 	explicit   int       // dials of the user
 	retry      time.Time // no round before it
 	upgradeAt  time.Time
@@ -190,7 +191,7 @@ func (e *Engine) SetContacts(contacts []Contact) error {
 	}
 	for p, contact := range was {
 		if contact && !p.contact {
-			p.endpoints, p.restricted, p.only = nil, nil, ""
+			p.endpoints, p.attempts, p.restricted, p.only = nil, nil, nil, ""
 			delete(e.pairing, p.fingerprint)
 			e.forgetProfileLocked(p.fingerprint)
 			e.forgetSigningLocked(p.fingerprint)

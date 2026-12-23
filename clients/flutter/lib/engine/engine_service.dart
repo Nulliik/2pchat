@@ -110,6 +110,27 @@ class IncomingReceipt extends EngineEvent {
   final String id;
 }
 
+/// How an attempt to connect ended.
+enum DialOutcome {
+  running,
+  connected,
+
+  /// No answer in time.
+  silent,
+
+  /// The host answered that the port is closed.
+  refused,
+  unreachable,
+
+  /// Someone answered, but no session with the contact came of it.
+  rejected,
+
+  /// Broken off, mostly as another address was first.
+  stopped,
+}
+
+typedef DialAttempt = ({String endpoint, DateTime at, DialOutcome outcome});
+
 enum ControlKind {
   read,
   edit,
@@ -990,6 +1011,22 @@ class EngineService extends ChangeNotifier {
         receivedItems: (entry['receivedItems'] as num).toInt(),
       ),
   };
+
+  /// The last attempt to connect to [peer] at each address since the engine
+  /// started, the newest first.
+  Future<List<DialAttempt>> attempts(String peer) async => [
+    for (final entry
+        in ((await _call('attempts', {'peer': peer}))['attempts'] as List? ??
+                const [])
+            .cast<Map<String, Object?>>())
+      (
+        endpoint: entry['endpoint'] as String,
+        at: DateTime.fromMillisecondsSinceEpoch((entry['at'] as num).toInt()),
+        outcome:
+            DialOutcome.values.asNameMap()[entry['state']] ??
+            DialOutcome.unreachable,
+      ),
+  ];
 
   /// Asks the router to forward the Direct port, or no longer does.
   Future<void> setPortMapping(bool on) =>

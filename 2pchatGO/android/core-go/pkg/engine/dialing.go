@@ -224,11 +224,13 @@ func (e *Engine) startRoundsLocked(p *peer, now time.Time, busy bool) {
 // whether the peer has a session now.
 func (e *Engine) dialAny(ctx context.Context, fingerprint string, route Route, targets []string, mode dialMode) bool {
 	for len(targets) > 0 && ctx.Err() == nil && e.usable(fingerprint, route) {
-		conn, endpoint, proxy := e.race(ctx, route, targets)
+		conn, endpoint, proxy := e.race(ctx, fingerprint, route, targets)
 		if conn == nil {
 			return false
 		}
-		if e.handshake(ctx, conn, fingerprint, route, endpoint, proxy, mode) == nil {
+		err := e.handshake(ctx, conn, fingerprint, route, endpoint, proxy, mode)
+		e.handshakeEnds(ctx, fingerprint, endpoint, err)
+		if err == nil {
 			return true
 		}
 		targets = slices.DeleteFunc(slices.Clone(targets), func(t string) bool { return t == endpoint })
@@ -242,7 +244,7 @@ type raced struct {
 	proxy    string
 }
 
-func (e *Engine) race(ctx context.Context, route Route, targets []string) (net.Conn, string, string) {
+func (e *Engine) race(ctx context.Context, fingerprint string, route Route, targets []string) (net.Conn, string, string) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	results := make(chan raced, len(targets))
@@ -252,7 +254,7 @@ func (e *Engine) race(ctx context.Context, route Route, targets []string) (net.C
 			defer e.wg.Done()
 			select {
 			case <-time.After(time.Duration(i) * dialStagger):
-				conn, proxy, _ := e.connect(ctx, route, endpoint)
+				conn, proxy, _ := e.connect(ctx, fingerprint, route, endpoint)
 				results <- raced{conn, endpoint, proxy}
 			case <-ctx.Done():
 				results <- raced{}
@@ -269,6 +271,7 @@ func (e *Engine) race(ctx context.Context, route Route, targets []string) (net.C
 			cancel()
 		default:
 			closeQuietly(r.conn)
+			e.attemptEnds(fingerprint, r.endpoint, AttemptStopped)
 		}
 	}
 	return won.conn, won.endpoint, won.proxy
@@ -292,9 +295,10 @@ func (e *Engine) dialNow(ctx context.Context, fingerprint string, route Route, e
 	e.mu.Unlock()
 	defer e.wg.Done()
 	e.publishPresence(fingerprint)
-	conn, proxy, err := e.connect(ctx, route, endpoint)
+	conn, proxy, err := e.connect(ctx, fingerprint, route, endpoint)
 	if err == nil {
 		err = e.handshake(ctx, conn, fingerprint, route, endpoint, proxy, mode)
+		e.handshakeEnds(ctx, fingerprint, endpoint, err)
 	}
 	e.mu.Lock()
 	p.explicit--
@@ -306,7 +310,8 @@ func (e *Engine) dialNow(ctx context.Context, fingerprint string, route Route, e
 }
 
 // connect opens a connection and returns the proxy of the user it went through.
-func (e *Engine) connect(ctx context.Context, route Route, endpoint string) (net.Conn, string, error) {
+// The attempt is recorded for fingerprint, unless it is empty.
+func (e *Engine) connect(ctx context.Context, fingerprint string, route Route, endpoint string) (net.Conn, string, error) {
 	e.mu.Lock()
 	r := e.routes[route]
 	if e.closed || r == nil {
@@ -322,21 +327,35 @@ func (e *Engine) connect(ctx context.Context, route Route, endpoint string) (net
 	if err != nil {
 		return nil, "", ErrRoute
 	}
+	e.attemptBegins(fingerprint, route, endpoint)
+	asked := ctx
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	stop := context.AfterFunc(e.ctx, cancel)
 	defer stop()
 	dial := dialer.DialContext
-	if route == Direct && proxy != "" && preview.UsesProxy(endpoint) {
+	proxied := route != Direct || proxy != "" && preview.UsesProxy(endpoint)
+	if route == Direct && proxied {
 		dial = func(ctx context.Context, network, address string) (net.Conn, error) {
 			return preview.ProxyDial(ctx, proxy, network, address)
 		}
 	}
 	conn, err := dial(ctx, "tcp", endpoint)
 	if err != nil {
+		e.attemptEnds(fingerprint, endpoint, dialOutcome(asked, err, proxied))
 		return nil, "", ErrOffline
 	}
 	return conn, proxy, nil
+}
+
+// handshakeEnds records the outcome of an attempt that connected. A session of
+// its own is recorded by handshake: without an error the peer may have another.
+func (e *Engine) handshakeEnds(ctx context.Context, fingerprint, endpoint string, err error) {
+	state := AttemptRejected
+	if err == nil || ctx.Err() != nil {
+		state = AttemptStopped
+	}
+	e.attemptEnds(fingerprint, endpoint, state)
 }
 
 // handshake makes conn a session with the peer, or closes it. It returns nil
@@ -420,6 +439,7 @@ func (e *Engine) handshake(ctx context.Context, conn net.Conn, fingerprint strin
 	if !e.adopt(s, route, true, endpoint, mode, time.Now()) {
 		return ErrPeer
 	}
+	e.attemptEnds(fingerprint, endpoint, AttemptConnected)
 	return nil
 }
 
