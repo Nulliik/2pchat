@@ -473,6 +473,42 @@ class StickerPacks extends ChangeNotifier {
         ),
       );
 
+  /// Opens a received pack into temporary local sticker files for preview.
+  Future<StickerPack> previewReceived(String peer, PeerMessage message) async {
+    final value = await _engine.importStickers(
+      peer: peer,
+      meta: message.file!.meta,
+      outgoing: message.outgoing,
+    );
+    return StickerPack(
+      key: '',
+      id: value['id'] as String,
+      title: value['title'] as String,
+      author: value['author'] as String,
+      stickers: StickerPack.decodeStickers(value['stickers']),
+    );
+  }
+
+  /// Keeps a previously previewed pack in this device's collection.
+  Future<String> installPreview(StickerPack preview) async {
+    return _add(
+      StickerPack(
+        key: _newKey(),
+        id: preview.id,
+        title: preview.title,
+        author: preview.author,
+        stickers: preview.stickers,
+      ),
+    );
+  }
+
+  /// Deletes temporary sticker files after a preview is dismissed.
+  Future<void> discardPreview(StickerPack preview) async {
+    for (final sticker in preview.stickers) {
+      await _delete(sticker.meta);
+    }
+  }
+
   Future<String> installFile(String file) async =>
       _install(await _engine.importStickers(path: file));
 
@@ -572,6 +608,7 @@ final _stickerName = RegExp(
   r'^2psticker_([a-z0-9_-]{1,40}?)--([a-z0-9_-]{1,40})\.webp$',
 );
 final _packName = RegExp(r'^2pstickerpack_[a-z0-9_-]{1,40}\.2psticker$');
+final _packFileId = RegExp(r'^2pstickerpack_([a-z0-9_-]{1,40})\.2psticker$');
 
 /// Whether a file claims to be a sticker. The engine checks what it is.
 bool isSticker(String name, int size) =>
@@ -580,6 +617,10 @@ bool isSticker(String name, int size) =>
     name.endsWith('.webp');
 
 bool isStickerPack(String name) => _packName.hasMatch(name);
+
+/// The ID encoded in a sticker pack attachment name, or null.
+String? stickerPackFileId(String name) =>
+    _packFileId.firstMatch(name)?.group(1);
 
 /// The pack a sticker says it belongs to.
 String? stickerPackId(String name) => _stickerName.firstMatch(name)?.group(1);

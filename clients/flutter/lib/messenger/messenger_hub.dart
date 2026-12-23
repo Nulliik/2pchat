@@ -181,6 +181,7 @@ class MessengerHub extends ChangeNotifier {
   List<ContactRecord> _records = const [];
   List<PeerThread> _history = const [];
   final _files = <String, HubFiles>{};
+  final _stickerPackRequests = <(String, String)>{};
   StreamSubscription<void>? _events;
   Timer? _resend;
   final _textExpiry = <(String, String), Timer>{};
@@ -1187,6 +1188,36 @@ class MessengerHub extends ChangeNotifier {
     id: id,
   );
 
+  /// Requests the complete sticker pack attached to a sticker from [peer].
+  Future<void> requestStickerPack(String peer, String pack) async {
+    final request = (peer, pack);
+    final added = _stickerPackRequests.add(request);
+    try {
+      await engine.askStickers(peer, pack);
+    } catch (_) {
+      if (added) _stickerPackRequests.remove(request);
+      rethrow;
+    }
+  }
+
+  bool _requestedStickerPack(String peer, String meta) {
+    try {
+      final name = (jsonDecode(meta) as Map)['file_name'] as String? ?? '';
+      final id = stickerPackFileId(name);
+      return id != null && _stickerPackRequests.contains((peer, id));
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Claims the ready response so the chat opens its preview once.
+  bool takeStickerPackRequest(String peer, PeerMessage message) {
+    final file = message.file;
+    if (file == null || file.state != FileState.ready) return false;
+    final id = stickerPackFileId(file.name);
+    return id != null && _stickerPackRequests.remove((peer, id));
+  }
+
   /// Sends a saved GIF, as a new file.
   Future<void> sendGif(
     String peer,
@@ -1413,6 +1444,7 @@ class MessengerHub extends ChangeNotifier {
   /// Forgets a contact: it is disconnected and can no longer connect. The
   /// conversation stays until [clearHistory].
   Future<void> removeContact(String peer) async {
+    _stickerPackRequests.removeWhere((request) => request.$1 == peer);
     await _contacts.remove(peer);
     final result = await _finishContactRemoval(peer);
     if (!result.stateCleaned || !result.listRefreshed) {
@@ -1490,6 +1522,7 @@ class MessengerHub extends ChangeNotifier {
   }
 
   Future<HistoryClearResult> clearHistoryResult(String peer) async {
+    _stickerPackRequests.removeWhere((request) => request.$1 == peer);
     var attachmentsCleaned = true;
     for (final message in await store.files(peer)) {
       final file = message.file;
@@ -2151,14 +2184,16 @@ class MessengerHub extends ChangeNotifier {
     final FileEvent(:peer, :id) = event;
     switch (event.kind) {
       case FileEventKind.offer:
+        final requestedPack = _requestedStickerPack(peer, event.meta);
         final automatic =
             event.consent &&
-            isUnaskedOffer(
-              event.meta,
-              limitMiB: _records.any((r) => r.fingerprint == peer)
-                  ? autoReceiveMiB
-                  : 0,
-            );
+            (requestedPack ||
+                isUnaskedOffer(
+                  event.meta,
+                  limitMiB: _records.any((r) => r.fingerprint == peer)
+                      ? autoReceiveMiB
+                      : 0,
+                ));
         final (:message, :fresh) = await store.receiveFile(
           peer,
           id,

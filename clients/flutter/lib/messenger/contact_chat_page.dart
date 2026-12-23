@@ -29,6 +29,7 @@ import '../pictures/album_page.dart';
 import '../pictures/picture_editor.dart';
 import '../stickers/sticker_message.dart';
 import '../stickers/sticker_motion.dart';
+import '../stickers/sticker_pack_preview.dart';
 import '../stickers/sticker_packs.dart';
 import '../stickers/sticker_sheet.dart';
 import '../wallpaper/wallpaper_page.dart';
@@ -104,6 +105,7 @@ class _ContactChatPageState extends State<ContactChatPage> {
   final _stickerEntrances = StickerEntranceTracker();
   bool _awayFromLatest = false;
   bool _covered = false;
+  bool _showingPackPreview = false;
   int? _historyAnchor;
   int? _latestSequenceBoundary;
   int _navigation = 0;
@@ -145,6 +147,7 @@ class _ContactChatPageState extends State<ContactChatPage> {
     final covered = ModalRoute.of(context)?.isCurrent == false;
     if (_covered && !covered) _markRead();
     _covered = covered;
+    if (!covered) _openRequestedPackPreview(_messages);
   }
 
   void _notice(String text) {
@@ -889,10 +892,38 @@ class _ContactChatPageState extends State<ContactChatPage> {
         _failed = false;
       });
       _syncOneTimeTextTimers(messages);
+      _openRequestedPackPreview(messages);
       _markRead();
     } catch (_) {
       if (mounted && run == _reloads) setState(() => _failed = true);
     }
+  }
+
+  void _openRequestedPackPreview(List<PeerMessage> messages) {
+    if (!mounted || _covered || _showingPackPreview) return;
+    final message = messages.reversed
+        .where(
+          (message) => widget.hub.takeStickerPackRequest(widget.peer, message),
+        )
+        .firstOrNull;
+    if (message == null) return;
+    _showingPackPreview = true;
+    unawaited(() async {
+      try {
+        await showStickerPackPreview(
+          context: context,
+          load: () => widget.hub.stickers.previewReceived(widget.peer, message),
+          add: widget.hub.stickers.installPreview,
+          discard: widget.hub.stickers.discardPreview,
+          picture: widget.hub.stickers.picture,
+        );
+      } finally {
+        if (mounted) {
+          _showingPackPreview = false;
+          _openRequestedPackPreview(_messages);
+        }
+      }
+    }());
   }
 
   void _syncOneTimeTextTimers(List<PeerMessage> messages) {

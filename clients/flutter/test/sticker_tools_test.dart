@@ -55,6 +55,16 @@ void main() {
     );
   });
 
+  test('sticker pack attachment names expose only safe pack IDs', () {
+    expect(stickerPackFileId('2pstickerpack_animals.2psticker'), 'animals');
+    expect(
+      stickerPackFileId('2pstickerpack_funny_animals.2psticker'),
+      'funny_animals',
+    );
+    expect(stickerPackFileId('other.2psticker'), isNull);
+    expect(stickerPackFileId('2pstickerpack_Animals.2psticker'), isNull);
+  });
+
   testWidgets('cutting out removes what was asked for', (tester) async {
     await tester.runAsync(() async {
       final cutout = await Cutout.of(await _picture());

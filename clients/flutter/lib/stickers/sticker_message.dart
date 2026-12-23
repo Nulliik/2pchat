@@ -62,7 +62,7 @@ class _StickerMessageState extends State<StickerMessage> {
       name: file.name,
       emoji: file.label,
       onAsk: !message.outgoing
-          ? (pack) => widget.hub.engine.askStickers(widget.peer, pack)
+          ? (pack) => widget.hub.requestStickerPack(widget.peer, pack)
           : null,
       onKeep: (key, emoji) =>
           widget.hub.stickers.addReceived(key, widget.peer, message, emoji),
@@ -158,7 +158,7 @@ Future<void> showStickerActions({
           TextButton(
             key: const ValueKey('sticker-ask'),
             onPressed: () => Navigator.pop(context, 'ask'),
-            child: Text(strings.stickerAskPack),
+            child: Text(strings.stickerViewPack),
           ),
         TextButton(
           key: const ValueKey('sticker-keep'),
