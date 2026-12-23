@@ -495,7 +495,6 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
                                   preferences: _preferences,
                                   notifications: widget.notifications,
                                   onBack: onBack,
-                                  onSettings: wide ? null : _settings,
                                 )
                               : group != null
                               ? GroupPage(
@@ -505,7 +504,6 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
                                   preferences: _preferences,
                                   notifications: widget.notifications,
                                   onBack: onBack,
-                                  onSettings: wide ? null : _settings,
                                   onOpenPeer: _openContact,
                                   onOpenGroup: _openGroup,
                                   onGone: () {
@@ -524,7 +522,6 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
                                   preferences: _preferences,
                                   files: _files,
                                   onBack: onBack,
-                                  onSettings: wide ? null : _settings,
                                 ),
                         ),
                     ],

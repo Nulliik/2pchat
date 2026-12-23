@@ -81,6 +81,21 @@ AddressKind? _kind(InternetAddress ip) {
   return isInternetAddress(ip) ? AddressKind.internet : AddressKind.local;
 }
 
+IconData addressIcon(AddressKind kind) => switch (kind) {
+  AddressKind.internet => Icons.public_rounded,
+  AddressKind.local => Icons.lan_outlined,
+  AddressKind.yggdrasil => Icons.hub_outlined,
+  AddressKind.tor => Icons.security_rounded,
+};
+
+String addressLabel(AppLocalizations strings, AddressKind kind) =>
+    switch (kind) {
+      AddressKind.internet => strings.peerPublicAddress,
+      AddressKind.local => strings.peerLocalNetworkAddress,
+      AddressKind.yggdrasil => peerRouteLabel(strings, PeerRoute.yggdrasil),
+      AddressKind.tor => peerRouteLabel(strings, PeerRoute.tor),
+    };
+
 /// The known addresses of a contact: the best one of each kind, and the others
 /// on request.
 class KnownAddresses extends StatefulWidget {
@@ -138,30 +153,14 @@ class _KnownAddressesState extends State<KnownAddresses> {
             padding: const EdgeInsets.only(top: 6),
             child: Row(
               children: [
-                Icon(switch (address.kind) {
-                  AddressKind.internet => Icons.public_rounded,
-                  AddressKind.local => Icons.lan_outlined,
-                  AddressKind.yggdrasil => Icons.hub_outlined,
-                  AddressKind.tor => Icons.security_rounded,
-                }, color: colors.onSurfaceVariant),
+                Icon(addressIcon(address.kind), color: colors.onSurfaceVariant),
                 const SizedBox(width: 14),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        switch (address.kind) {
-                          AddressKind.internet => strings.peerPublicAddress,
-                          AddressKind.local => strings.peerLocalNetworkAddress,
-                          AddressKind.yggdrasil => peerRouteLabel(
-                            strings,
-                            PeerRoute.yggdrasil,
-                          ),
-                          AddressKind.tor => peerRouteLabel(
-                            strings,
-                            PeerRoute.tor,
-                          ),
-                        },
+                        addressLabel(strings, address.kind),
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: colors.onSurfaceVariant,
                         ),

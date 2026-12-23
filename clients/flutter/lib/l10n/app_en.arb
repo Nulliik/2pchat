@@ -575,6 +575,66 @@
     }
   },
   "contactRouteStrict": "No other route replaces the chosen one. The contact must have an address on it.",
+  "networkState": "Network state",
+  "attemptRunning": "Trying to connect since {time}",
+  "@attemptRunning": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "attemptConnected": "Connected at {time}",
+  "@attemptConnected": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "attemptSilent": "No answer, {time}",
+  "@attemptSilent": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "attemptRefused": "Port closed, {time}",
+  "@attemptRefused": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "attemptUnreachable": "Unreachable, {time}",
+  "@attemptUnreachable": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "attemptRejected": "Answered, but no session started, {time}",
+  "@attemptRejected": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "attemptStopped": "Attempt stopped, {time}",
+  "@attemptStopped": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "attemptNone": "Not tried yet",
+  "networkStateHint": "The last attempt at each address since the app started. An attempt stops when another address answers first.",
+  "networkStateEmpty": "No addresses of this contact are known yet.",
   "networkModeMesh": "Yggdrasil only",
   "networkModeMeshHint": "Everything goes through Yggdrasil or not at all: no direct connections, no local network, no Tor. Contacts do not see your internet address; the nodes you connect to do.",
   "groupShared": "Media, files and links",

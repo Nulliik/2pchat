@@ -62,7 +62,6 @@ class GroupPage extends StatefulWidget {
     required this.onOpenPeer,
     required this.onOpenGroup,
     this.onBack,
-    this.onSettings,
   });
 
   final MessengerHub hub;
@@ -75,7 +74,6 @@ class GroupPage extends StatefulWidget {
   final void Function(String peer, PeerMessage? message) onOpenPeer;
   final ValueChanged<String> onOpenGroup;
   final VoidCallback? onBack;
-  final VoidCallback? onSettings;
 
   @override
   State<GroupPage> createState() => _GroupPageState();
@@ -1269,13 +1267,6 @@ class _GroupPageState extends State<GroupPage> {
                 onPressed: details == null ? null : _openDetails,
                 icon: const Icon(Icons.info_outline_rounded),
               ),
-              if (widget.onSettings != null)
-                IconButton.filledTonal(
-                  key: const ValueKey('thread-settings'),
-                  tooltip: strings.settings,
-                  onPressed: widget.onSettings,
-                  icon: const Icon(Icons.settings_outlined),
-                ),
             ],
           ),
           body: ListenableBuilder(

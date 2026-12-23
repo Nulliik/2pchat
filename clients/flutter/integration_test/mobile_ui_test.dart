@@ -33,6 +33,7 @@ import 'package:twopchat_preview/messenger/file_transfer_files.dart';
 import 'package:twopchat_preview/messenger/message_actions.dart';
 import 'package:twopchat_preview/messenger/message_search.dart';
 import 'package:twopchat_preview/messenger/messenger_hub.dart';
+import 'package:twopchat_preview/messenger/network_state.dart';
 import 'package:twopchat_preview/messenger/pair_page.dart';
 import 'package:twopchat_preview/messenger/profile_avatar_crop.dart';
 import 'package:twopchat_preview/messenger/profile_dialog.dart';
@@ -541,6 +542,7 @@ void main() {
       (c) => showContactDetails(c, hub: hub, peer: peer),
     );
     await check('route', base, (c) => showContactRoute(c, hub, peer));
+    await check('network', base, (c) => showNetworkState(c, hub, peer));
     await check('fingerprint', base, (c) => showFingerprint(c, hub, peer));
     await check(
       'search',

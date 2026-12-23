@@ -292,7 +292,7 @@ func (e *Engine) reach(ctx context.Context, route Route, candidates []string, co
 		if i == maxCandidates || ctx.Err() != nil {
 			break
 		}
-		conn, proxy, err := e.connect(ctx, route, endpoint)
+		conn, proxy, err := e.connect(ctx, "", route, endpoint)
 		if err != nil {
 			continue
 		}
