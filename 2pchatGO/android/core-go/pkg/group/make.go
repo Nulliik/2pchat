@@ -129,6 +129,9 @@ func (s *State) control(k Signer, kind Kind, content Fields, target string, next
 	if !s.IsOwner() {
 		return Event{}, nil, ErrDenied
 	}
+	if s.Returning {
+		return Event{}, nil, ErrNoKey
+	}
 	if next {
 		content["next_epoch"] = s.Epoch + 1
 	}
@@ -457,13 +460,14 @@ func CheckInfo(info Info) error {
 	return nil
 }
 
-// MakePoll asks the group.
-func (s *State) MakePoll(k Signer, question string, options []string, now int64) (Event, []Change, error) {
+// MakePoll asks the group. Clients do not show who voted in an anonymous poll, but
+// votes are signed like all events.
+func (s *State) MakePoll(k Signer, question string, options []string, anonymous bool, now int64) (Event, []Change, error) {
 	list := make([]any, 0, len(options))
 	for _, o := range options {
 		list = append(list, strings.TrimSpace(o))
 	}
-	f := Fields{"question": strings.TrimSpace(question), "options": list, "anonymous": false}
+	f := Fields{"question": strings.TrimSpace(question), "options": list, "anonymous": anonymous}
 	if _, _, ok := parsePoll(f); !ok {
 		return Event{}, nil, ErrFrame
 	}

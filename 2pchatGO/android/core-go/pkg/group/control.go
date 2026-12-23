@@ -119,7 +119,12 @@ func (s *State) allowed(by *Person, c control, e Event) bool {
 	target := s.People[c.device]
 	if by.Device != s.Owner {
 		// In this suite administrators of the Kotlin client remove members
-		// themselves. Nothing else comes from anyone but the owner.
+		// themselves, and a successor claims the group. Nothing else comes from
+		// anyone but the owner.
+		if c.kind == OwnershipTransferred {
+			ok, _ := s.claimed(by, c, e)
+			return ok
+		}
 		if c.kind != MemberRemoved || by.Role != Administrator {
 			return false
 		}
@@ -238,6 +243,7 @@ func (s *State) applyControl(e Event) error {
 		old.Role, old.Permissions = Administrator, DefaultPermissions(Administrator)
 		p.Role, p.Permissions, s.Owner = Owner, DefaultPermissions(Owner), p.Device
 		s.Lineage = append(s.Lineage, c.transition)
+		s.heirs = Heirs{}
 	case GroupUpdated:
 		s.Info.Title, s.Info.About = c.info.Title, c.info.About
 		if c.hasAvatar {

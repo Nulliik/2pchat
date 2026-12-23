@@ -117,6 +117,7 @@ type Engine struct {
 	discover  map[Route]*announcer
 	searching map[Route]addressSearch
 	declined  map[string]time.Time
+	blocked   map[string]bool // see SetBlocked
 
 	files fileTable
 
@@ -133,7 +134,8 @@ type Engine struct {
 	// stay there.
 	torGroups map[string]bool
 
-	traffic traffic
+	traffic   traffic
+	linkSlots chan struct{} // see linkpreview.go
 
 	groupHub atomic.Pointer[groups] // see groups.go
 	groupsOn atomic.Bool
@@ -179,8 +181,8 @@ func Open(seed []byte, cfg Config) (*Engine, error) {
 		Fingerprint: id.Fingerprint(), cfg: cfg, identity: id, prekey: priv, prekeyPub: pub,
 		ctx: ctx, cancel: cancel, bus: newBus(),
 		routes: make(map[Route]*routeState), peers: make(map[string]*peer), pairing: make(map[string]time.Time),
-		handshakes: make(map[[crypto.KeySize]byte]bool),
-		files:      fileTable{in: map[string]*inboundFile{}, out: map[string]*outboundFile{}, slots: map[string]chan struct{}{}},
+		handshakes: make(map[[crypto.KeySize]byte]bool), linkSlots: make(chan struct{}, maxLinkFetches),
+		files: fileTable{in: map[string]*inboundFile{}, out: map[string]*outboundFile{}, slots: map[string]chan struct{}{}},
 	}
 	e.loadShared()
 	e.signing = map[string]ed25519.PublicKey{}

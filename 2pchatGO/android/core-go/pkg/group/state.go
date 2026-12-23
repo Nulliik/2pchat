@@ -252,6 +252,11 @@ type State struct {
 	reads       map[string]string    // by device: the last message it has read
 	onions      map[string]OnionNote // by device
 	begun       map[int64]string     // control event that began an epoch
+	heirs       Heirs
+	// Returning: the owner was away for so long that a successor may have taken
+	// over. Until the members say otherwise it does not change the group. It is not
+	// stored.
+	Returning bool
 }
 
 func newState() *State {
@@ -541,6 +546,7 @@ func (s *State) applyCreate(c Create, again bool) error {
 			s.unhold(id)
 		}
 		s.heads, s.children = map[string]string{}, map[string]string{}
+		s.heirs = Heirs{}
 		s.Frozen = nil
 	}
 	s.heads[c.Head] = ""
@@ -623,6 +629,7 @@ func (s *State) applyPlace(e Event, p Place) error {
 		s.repin()
 	case e.Kind == System:
 		s.noteOnion(e)
+		s.noteHeir(e)
 	case e.Kind == ReadReceipt:
 		s.noteRead(e)
 	case e.Kind == Pin || e.Kind == Unpin:

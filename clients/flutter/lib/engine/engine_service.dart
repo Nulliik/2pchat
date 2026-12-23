@@ -62,6 +62,14 @@ class PeerState {
 }
 
 /// A saved contact handed to the engine for inbound trust and redials.
+/// What the page of a link says about itself, with a small JPEG.
+typedef LinkPreview = ({
+  String site,
+  String title,
+  String text,
+  Uint8List? picture,
+});
+
 typedef EngineContact = ({
   String fingerprint,
   PeerRoute route,
@@ -409,6 +417,20 @@ class EngineService extends ChangeNotifier {
     await _fileCall(command, args);
   }
 
+  /// Asks the page at [address] about itself. With [tor] only Tor is used.
+  Future<LinkPreview> linkPreview(String address, {required bool tor}) async {
+    final link =
+        (await _call('linkPreview', {'text': address, 'tor': tor}))['link']
+            as Map;
+    final picture = link['picture'] as String?;
+    return (
+      site: link['site'] as String,
+      title: link['title'] as String? ?? '',
+      text: link['text'] as String? ?? '',
+      picture: picture == null ? null : base64Decode(picture),
+    );
+  }
+
   /// Whether this build knows the key that signs versions.
   Future<bool> get updateReady async =>
       (await _call('updateReady'))['more'] == true;
@@ -468,18 +490,22 @@ class EngineService extends ChangeNotifier {
   Future<void> superviseRoute(PeerRoute route, int pid) =>
       _run('superviseRoute', {'route': route.name, 'pid': pid});
 
-  Future<void> setContacts(Iterable<EngineContact> contacts) =>
-      _run('contacts', {
-        'contacts': [
-          for (final c in contacts)
-            {
-              'fingerprint': c.fingerprint,
-              'route': c.route.name,
-              'endpoints': c.endpoints,
-              'only': ?c.only?.name,
-            },
-        ],
-      });
+  /// Requests of [blocked] are refused; they must not be among [contacts].
+  Future<void> setContacts(
+    Iterable<EngineContact> contacts, {
+    Iterable<String> blocked = const [],
+  }) => _run('contacts', {
+    'blocked': [...blocked],
+    'contacts': [
+      for (final c in contacts)
+        {
+          'fingerprint': c.fingerprint,
+          'route': c.route.name,
+          'endpoints': c.endpoints,
+          'only': ?c.only?.name,
+        },
+    ],
+  });
 
   /// Allows only these routes. The others stop and cannot start.
   Future<void> setRoutes(Iterable<PeerRoute> routes) => _run('setRoutes', {

@@ -20,6 +20,7 @@ class MessageNotifier {
       await _hub.send(peer, text);
       return true;
     };
+    settings.readHandler = _markRead;
     _lifecycle = AppLifecycleListener(onStateChange: _onState);
   }
 
@@ -46,6 +47,25 @@ class MessageNotifier {
       unawaited(settings.clear());
     }
     _foreground = foreground;
+  }
+
+  Future<bool> _markRead(String conversation) async {
+    final thread = _hub.threads
+        .where(
+          (t) => PeerNotifications.peerConversation(t.peer) == conversation,
+        )
+        .firstOrNull;
+    if (thread != null) {
+      await _hub.markRead(thread.peer);
+      return true;
+    }
+    final row = _hub.groups.rows
+        .where((r) => PeerNotifications.groupConversation(r.id) == conversation)
+        .firstOrNull;
+    final last = row?.last;
+    if (row == null || last == null) return false;
+    await _hub.groups.read(row.id, last.id);
+    return true;
   }
 
   void _onIncoming(String peer) {

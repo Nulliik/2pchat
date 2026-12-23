@@ -483,6 +483,7 @@ type GroupCommand struct {
 	Role    string   `json:"role,omitempty"`
 	Rights  int64    `json:"rights,omitempty"`
 	On      bool     `json:"on,omitempty"`
+	Days    int64    `json:"days,omitempty"` // of silence, for "successor"
 	Options []string `json:"options,omitempty"`
 	Option  int      `json:"option,omitempty"`
 	// Of "update".
@@ -551,7 +552,7 @@ func (e *Engine) GroupDo(id string, c GroupCommand) (string, error) {
 			}
 			return r.made(now)(s.Emit(k, kind, group.Fields{}, c.Event, ms))
 		case "poll":
-			return r.made(now)(s.MakePoll(k, c.Text, c.Options, ms))
+			return r.made(now)(s.MakePoll(k, c.Text, c.Options, c.On, ms))
 		case "vote":
 			return r.made(now)(s.Vote(k, c.Event, c.Option, ms))
 		case "read":
@@ -578,6 +579,13 @@ func (e *Engine) GroupDo(id string, c GroupCommand) (string, error) {
 			return r.update(s, c, now)
 		case "transfer":
 			return r.made(now)(s.Transfer(k, device, ms))
+		case "successor": // none without a peer
+			return r.made(now)(s.Appoint(k, device, c.Days, ms))
+		case "claim":
+			if !r.informed(now) {
+				return "", group.ErrNoKey
+			}
+			return r.made(now)(s.Claim(k, ms))
 		case "leave":
 			return "", r.depart(s, now)
 		case "resign": // the owner ends the group for everyone

@@ -88,6 +88,9 @@ void main() {
 }
 
 class _Hub extends Fake with ChangeNotifier implements MessengerHub {
+  @override
+  bool isBlocked(String peer) => false;
+
   final service = _Engine();
   List<String> known = const [];
 

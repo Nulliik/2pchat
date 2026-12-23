@@ -34,6 +34,7 @@ class MessageBubble extends StatelessWidget {
     this.onReaction,
     this.onActions,
     this.body,
+    this.below,
     this.plain = false,
     this.author,
     this.onAuthor,
@@ -70,6 +71,9 @@ class MessageBubble extends StatelessWidget {
 
   /// Shown instead of [text], for example a file.
   final Widget? body;
+
+  /// Shown under the text, for example what a link leads to.
+  final Widget? below;
 
   /// Who wrote it, in a conversation of several people.
   final String? author;
@@ -239,6 +243,7 @@ class MessageBubble extends StatelessWidget {
                       SelectableText(text, style: messageStyle)
                     else
                       Text.rich(markedText(text, marks), style: messageStyle),
+                    ?below,
                     if (chips.isNotEmpty) ...[
                       const SizedBox(height: 6),
                       Wrap(

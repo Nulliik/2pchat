@@ -8,6 +8,7 @@ import '../peer/peer_notifications.dart';
 import '../peer/peer_route_labels.dart';
 import '../peer/peer_routes.dart';
 import '../wallpaper/wallpaper_page.dart';
+import 'blocked.dart';
 import 'messenger_hub.dart';
 import 'network_state.dart';
 import 'profile_dialog.dart';
@@ -126,6 +127,18 @@ class ContactMenu extends StatelessWidget {
           leadingIcon: const Icon(Icons.fingerprint_rounded),
           onPressed: () => showFingerprint(context, hub, peer),
           child: Text(strings.contactFingerprint),
+        ),
+        MenuItemButton(
+          key: const ValueKey('contact-block'),
+          leadingIcon: Icon(
+            hub.isBlocked(peer)
+                ? Icons.person_outline_rounded
+                : Icons.person_off_outlined,
+          ),
+          onPressed: () => toggleBlocked(context, hub, peer),
+          child: Text(
+            hub.isBlocked(peer) ? strings.contactUnblock : strings.contactBlock,
+          ),
         ),
         MenuItemButton(
           leadingIcon: const Icon(Icons.delete_sweep_outlined),

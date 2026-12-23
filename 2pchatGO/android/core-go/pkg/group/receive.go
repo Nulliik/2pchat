@@ -228,6 +228,11 @@ func (s *State) receiveControl(e Event, by *Person, content Fields, via string) 
 		return s.skip(e)
 	}
 	c, err := parseControl(e.Kind, content)
+	if err == nil {
+		if _, wait := s.claimed(by, c, e); wait {
+			return s.hold(e, via)
+		}
+	}
 	if errors.Is(err, ErrSuite) && by.Device == s.Owner {
 		return Outcome{}, []Change{{Freeze: &Freeze{FrozenEpoch, []Fields{e.Fields()}}}}, ErrFrozen
 	}
@@ -258,10 +263,23 @@ func (s *State) forks(e Event, by *Person, content Fields, next Event) bool {
 	if by.Device == s.Owner {
 		return true
 	}
+	// A good claim divides those who heard of it from an owner who came back and
+	// did not. After one, what the owner before did comes too late.
+	if c, err := parseControl(e.Kind, content); err == nil {
+		if ok, _ := s.claimed(by, c, e); ok {
+			return true
+		}
+	}
+	if _, ok := s.claim(next); ok {
+		return false
+	}
 	owner := s.Owner // when next was made
 	for id := s.Head; id != ""; id = s.heads[id] {
 		if entry := s.Entries[id]; entry != nil && entry.Event.Kind == OwnershipTransferred {
 			owner = entry.Event.Device
+			if old, ok := s.claim(entry.Event); ok {
+				owner = old
+			}
 		}
 		if id == next.ID {
 			break

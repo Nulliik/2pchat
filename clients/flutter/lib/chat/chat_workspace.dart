@@ -15,8 +15,10 @@ import '../network/network_debugger_page.dart';
 import '../network/traffic_page.dart';
 import '../messenger/app_icon_page.dart';
 import '../messenger/background_mode.dart';
+import '../messenger/blocked.dart';
 import '../messenger/contact_chat_page.dart';
 import '../messenger/contact_requests.dart';
+import '../messenger/message_selection.dart';
 import '../messenger/messenger_hub.dart';
 import '../messenger/pair_page.dart';
 import '../messenger/profile_dialog.dart';
@@ -109,6 +111,7 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
   bool? _backgroundEnabled;
   bool _creating = false;
   OpenedInvite? _invite;
+  final _back = BackGuard();
 
   @override
   void initState() {
@@ -464,6 +467,18 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
               onLock: widget.lock == null
                   ? null
                   : () => openLockSettings(context, widget.lock!),
+              onBlocked: hub == null
+                  ? null
+                  : () => Navigator.push<void>(
+                      context,
+                      MaterialPageRoute(builder: (_) => BlockedPage(hub: hub)),
+                    ),
+              linkPreviews: hub?.linkPreviews,
+              onLinkPreviewsChanged: hub == null
+                  ? null
+                  : (on) => unawaited(
+                      hub.setLinkPreviews(on).catchError((Object _) {}),
+                    ),
               onProfile: hub == null
                   ? null
                   : () => showDialog<void>(
@@ -523,6 +538,7 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
                                   preferences: _preferences,
                                   notifications: widget.notifications,
                                   onBack: onBack,
+                                  back: _back,
                                 )
                               : group != null
                               ? GroupPage(
@@ -532,6 +548,7 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
                                   preferences: _preferences,
                                   notifications: widget.notifications,
                                   onBack: onBack,
+                                  back: _back,
                                   onOpenPeer: _openContact,
                                   onOpenGroup: _openGroup,
                                   onGone: () {
@@ -557,7 +574,7 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
             return PopScope(
               canPop: wide || (!showThread && !showSettings && !showContacts),
               onPopInvokedWithResult: (didPop, _) {
-                if (!didPop && !wide) {
+                if (!didPop && !wide && !_back.take()) {
                   if (_showSettings) {
                     setState(() {
                       _showSettings = false;

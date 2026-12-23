@@ -12,7 +12,9 @@ class PeerNotifications extends ChangeNotifier {
   static const _platform = MethodChannel('2pchat/preview_notifications');
   static const _replyPlatform = MethodChannel('2pchat/notification_reply');
   static final _clock = Stopwatch()..start();
-  static Duration _nextNotice = Duration.zero;
+
+  /// When each conversation may notify again.
+  static final _nextNotice = <String, Duration>{};
 
   final PreviewProfile _profile;
   bool _enabled = false;
@@ -24,7 +26,8 @@ class PeerNotifications extends ChangeNotifier {
   bool get showMessageText => _showMessageText;
   bool get quickReply => _quickReply;
   Future<bool> Function(String peer, String text)? _replyHandler;
-  bool _replyHandlerInstalled = false;
+  Future<bool> Function(String conversation)? _readHandler;
+  bool _actionHandlerInstalled = false;
 
   PeerNotifications(this._profile);
 
@@ -32,15 +35,30 @@ class PeerNotifications extends ChangeNotifier {
   /// start the process, and waits in the channel until there is a handler.
   set replyHandler(Future<bool> Function(String peer, String text) handler) {
     _replyHandler = handler;
+    _handleActions();
+  }
+
+  /// Marks a conversation as read from its notice; set like [replyHandler].
+  set readHandler(Future<bool> Function(String conversation) handler) {
+    _readHandler = handler;
+    _handleActions();
+  }
+
+  void _handleActions() {
     _replyPlatform.setMethodCallHandler((call) async {
-      if (call.method != 'notificationReply') return null;
       final arguments = call.arguments as Map<dynamic, dynamic>?;
+      if (call.method == 'notificationRead') {
+        final conversation = arguments?['conversation'] as String? ?? '';
+        if (conversation.isEmpty) return false;
+        return await _readHandler?.call(conversation) ?? false;
+      }
+      if (call.method != 'notificationReply') return null;
       final peer = arguments?['peer'] as String? ?? '';
       final text = (arguments?['text'] as String? ?? '').trim();
       if (!_quickReply || peer.isEmpty || text.isEmpty) return false;
       return await _replyHandler?.call(peer, text) ?? false;
     });
-    _replyHandlerInstalled = true;
+    _actionHandlerInstalled = true;
   }
 
   Future<void> load() async {
@@ -245,8 +263,10 @@ class PeerNotifications extends ChangeNotifier {
     String conversation = '',
     bool? showText,
   }) async {
-    if (!_enabled || _clock.elapsed < _nextNotice) return;
-    _nextNotice = _clock.elapsed + const Duration(seconds: 3);
+    final now = _clock.elapsed;
+    _nextNotice.removeWhere((_, next) => next <= now);
+    if (!_enabled || _nextNotice.containsKey(conversation)) return;
+    _nextNotice[conversation] = now + const Duration(seconds: 3);
     final shouldShowText =
         (showText ??
             showMessageTextFor(
@@ -257,6 +277,7 @@ class PeerNotifications extends ChangeNotifier {
       await _platform.invokeMethod<void>('show', {
         'generic': genericMessage,
         'peer': peer,
+        'conversation': conversation,
         'title': title,
         'message': shouldShowText ? message : genericMessage,
         'showText': shouldShowText,
@@ -267,7 +288,7 @@ class PeerNotifications extends ChangeNotifier {
     }
   }
 
-  /// Takes back the notification that is shown, if any.
+  /// Takes back the notifications that are shown, if any.
   Future<void> clear() async {
     if (!_enabled) return;
     try {
@@ -278,11 +299,12 @@ class PeerNotifications extends ChangeNotifier {
   }
 
   void close() {
-    if (_replyHandlerInstalled) {
+    if (_actionHandlerInstalled) {
       _replyPlatform.setMethodCallHandler(null);
-      _replyHandlerInstalled = false;
+      _actionHandlerInstalled = false;
     }
     _replyHandler = null;
+    _readHandler = null;
     super.dispose();
   }
 

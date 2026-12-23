@@ -76,7 +76,10 @@ String groupChangeText(
       groupRoleText(strings, change.role),
     ),
     'member_restricted' => strings.groupLogRestricted(change.by, name),
-    'ownership_transferred' => strings.groupLogTransferred(change.by, name),
+    'ownership_transferred' =>
+      change.status == 'CLAIMED'
+          ? strings.groupLogClaimed(name)
+          : strings.groupLogTransferred(change.by, name),
     _ => strings.groupLogUpdated(change.by, change.title),
   };
 }

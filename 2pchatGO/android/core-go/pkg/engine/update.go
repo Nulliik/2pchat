@@ -5,6 +5,7 @@ import (
 	"net"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"time"
 
 	"twopchat/core/pkg/preview"
@@ -36,6 +37,12 @@ func (e *Engine) updateClient(tor bool) (*update.Client, error) {
 
 // updateDial returns how the internet may be reached now.
 func (e *Engine) updateDial(tor bool) (func(ctx context.Context, network, address string) (net.Conn, error), error) {
+	return e.internetDial(tor, nil)
+}
+
+// internetDial returns how the internet may be reached now. check sees the
+// address of a connection that no proxy makes.
+func (e *Engine) internetDial(tor bool, check func(network, address string, c syscall.RawConn) error) (func(ctx context.Context, network, address string) (net.Conn, error), error) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	proxy := ""
@@ -50,7 +57,7 @@ func (e *Engine) updateDial(tor bool) (func(ctx context.Context, network, addres
 			return nil, ErrRoute
 		}
 	case e.proxy == "":
-		return (&net.Dialer{Timeout: 15 * time.Second}).DialContext, nil
+		return (&net.Dialer{Timeout: 15 * time.Second, Control: check}).DialContext, nil
 	default:
 		proxy = e.proxy
 	}

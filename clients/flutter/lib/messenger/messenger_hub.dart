@@ -53,6 +53,7 @@ class HubThread {
     this.unread = 0,
     this.last,
     this.muted = false,
+    this.blocked = false,
     this.verified = false,
     this.profile = const UserProfile(),
   });
@@ -70,6 +71,7 @@ class HubThread {
   final int unread;
   final PeerMessage? last;
   final bool muted;
+  final bool blocked;
 
   /// The user compared the fingerprint.
   final bool verified;
@@ -331,8 +333,8 @@ class MessengerHub extends ChangeNotifier {
       unawaited(_watchNetwork());
       unawaited(traffic.refresh().catchError((Object _) {}));
     });
-    await reloadContacts();
     await _choices.load();
+    await reloadContacts();
     await engine.setGroupAutoReceive(autoReceiveMiB).catchError((Object _) {});
     await _purgeViewedFiles();
     await _restoreTextExpiry();
@@ -956,14 +958,15 @@ class MessengerHub extends ChangeNotifier {
     _history = await store.threads();
     await engine.setContacts([
       for (final record in _records)
-        if (_route(record.route) case final route?)
-          (
-            fingerprint: record.fingerprint,
-            route: route,
-            endpoints: record.endpoints,
-            only: _only(record),
-          ),
-    ]);
+        if (!isBlocked(record.fingerprint))
+          if (_route(record.route) case final route?)
+            (
+              fingerprint: record.fingerprint,
+              route: route,
+              endpoints: record.endpoints,
+              only: _only(record),
+            ),
+    ], blocked: _choices.blocked);
     notifyListeners();
   }
 
@@ -990,6 +993,7 @@ class MessengerHub extends ChangeNotifier {
             unread: activity[peer]?.unread ?? 0,
             last: activity[peer]?.last,
             muted: isMuted(peer),
+            blocked: isBlocked(peer),
             verified: isVerified(peer),
             profile: _profiles[peer] ?? const UserProfile(),
           ),
@@ -1325,12 +1329,73 @@ class MessengerHub extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Whether pages of links in messages are asked for their title and picture.
+  bool get linkPreviews => _choices.linkPreviews;
+
+  Future<void> setLinkPreviews(bool on) async {
+    _choices.linkPreviews = on;
+    _links.clear();
+    notifyListeners();
+    await _choices.save();
+  }
+
+  /// What was asked lately, in memory only.
+  final _links = <String, Future<LinkPreview?>>{};
+
+  /// What the page at [address] says about itself; null if it cannot be asked
+  /// now or says nothing. With [torOnly] it is asked over Tor or not at all.
+  Future<LinkPreview?> linkPreview(String address, {bool torOnly = false}) {
+    if (!linkPreviews) return Future.value();
+    final tor = torOnly || hidesAddress;
+    final key = '$tor $address';
+    if (_links.length >= 100 && !_links.containsKey(key)) {
+      _links.remove(_links.keys.first);
+    }
+    return _links[key] ??= () async {
+      try {
+        return await engine.linkPreview(address, tor: tor);
+      } on EngineFailure catch (failure) {
+        // Only the page itself has the last word; a route may come later.
+        if (failure.code != 'link') unawaited(_links.remove(key));
+        return null;
+      }
+    }();
+  }
+
   bool isMuted(String peer) => _choices.muted.contains(peer);
 
   Future<void> setMuted(String peer, bool muted) async {
     muted ? _choices.muted.add(peer) : _choices.muted.remove(peer);
     notifyListeners();
     await _choices.save();
+  }
+
+  bool isBlocked(String peer) => _choices.blocked.contains(peer);
+
+  /// Everyone the user blocked, also who is no contact.
+  List<String> get blocked => [..._choices.blocked];
+
+  /// Ends the connection with [peer] and takes nothing from it any more. The
+  /// contact and the conversation stay, for when it is unblocked.
+  Future<void> setBlocked(String peer, bool blocked) async {
+    if (!(blocked
+        ? _choices.blocked.add(peer)
+        : _choices.blocked.remove(peer))) {
+      return;
+    }
+    if (blocked) {
+      _requests.remove(peer);
+      _stated.remove(peer);
+    }
+    notifyListeners();
+    try {
+      await _choices.save();
+    } catch (_) {
+      blocked ? _choices.blocked.remove(peer) : _choices.blocked.add(peer);
+      notifyListeners();
+      rethrow;
+    }
+    await reloadContacts();
   }
 
   /// Whether the user compared the fingerprint of [peer]. Only the user sets
@@ -1973,6 +2038,7 @@ class MessengerHub extends ChangeNotifier {
 
   /// Allows a fingerprint the user verified and dials it over [route].
   Future<void> pair(PeerRoute route, String peer, String endpoint) async {
+    await setBlocked(peer, false);
     await engine.allowPairing(peer);
     await engine.connect(peer, route, endpoint);
   }
@@ -1983,6 +2049,7 @@ class MessengerHub extends ChangeNotifier {
     PeerRoute? route,
     List<String> endpoints = const [],
   }) async {
+    await setBlocked(peer, false);
     final known = engine.peer(peer);
     await _contacts.saveRecord(
       peer,
@@ -2047,7 +2114,8 @@ class MessengerHub extends ChangeNotifier {
   }
 
   Future<void> _onEvent(EngineEvent event) async {
-    if (_closed) return;
+    // What was on its way when the user blocked the peer.
+    if (_closed || event is! GroupEvent && isBlocked(event.peer)) return;
     try {
       switch (event) {
         case IncomingMessage(
@@ -2575,8 +2643,13 @@ class _ContactChoices {
 
   int autoReceiveMiB = 0;
 
+  bool linkPreviews = false;
+
   /// Contacts whose messages do not notify.
   final muted = <String>{};
+
+  /// Peers that may not connect.
+  final blocked = <String>{};
 
   /// Whether this user asked a contact not to forward. A lifted request stays
   /// recorded, so that a contact that was offline still learns of it.
@@ -2604,7 +2677,9 @@ class _ContactChoices {
       if (limit is int && MessengerHub.autoReceiveOptions.contains(limit)) {
         autoReceiveMiB = limit;
       }
+      linkPreviews = value['linkPreviews'] == true;
       muted.addAll(list('muted'));
+      blocked.addAll(list('blocked'));
       restricted.addAll(list('restricted'));
       verified.addAll(list('verified'));
       asked.addAll((value['asked'] as Map).cast<String, bool>());
@@ -2618,7 +2693,9 @@ class _ContactChoices {
       _saving = _saving.catchError((Object _) {}).then((_) async {
         final text = jsonEncode({
           'autoReceiveMiB': autoReceiveMiB,
+          'linkPreviews': linkPreviews,
           'muted': [...muted],
+          'blocked': [...blocked],
           'restricted': [...restricted],
           'verified': [...verified],
           'asked': asked,

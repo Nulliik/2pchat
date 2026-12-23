@@ -4,7 +4,11 @@ import '../l10n/app_localizations.dart';
 import '../keyboard_privacy.dart';
 import 'group_models.dart';
 
-typedef GroupPollDraft = ({String question, List<String> options});
+typedef GroupPollDraft = ({
+  String question,
+  List<String> options,
+  bool anonymous,
+});
 
 Future<GroupPollDraft?> askForPoll(BuildContext context) =>
     showDialog<GroupPollDraft>(
@@ -22,6 +26,7 @@ class _PollDialog extends StatefulWidget {
 class _PollDialogState extends State<_PollDialog> {
   static const _max = 10;
   final _question = TextEditingController();
+  var _anonymous = false;
   final _options = [TextEditingController(), TextEditingController()];
 
   @override
@@ -85,8 +90,15 @@ class _PollDialogState extends State<_PollDialog> {
               ),
             ),
           const SizedBox(height: 12),
+          SwitchListTile(
+            key: const ValueKey('poll-anonymous'),
+            contentPadding: EdgeInsets.zero,
+            value: _anonymous,
+            title: Text(strings.groupPollAnonymous),
+            onChanged: (on) => setState(() => _anonymous = on),
+          ),
           Text(
-            strings.groupPollOpen,
+            _anonymous ? strings.groupPollHidden : strings.groupPollOpen,
             style: Theme.of(context).textTheme.bodySmall,
           ),
         ],
@@ -102,6 +114,7 @@ class _PollDialogState extends State<_PollDialog> {
               ? () => Navigator.pop(context, (
                   question: _question.text.trim(),
                   options: _texts,
+                  anonymous: _anonymous,
                 ))
               : null,
           child: Text(strings.create),
@@ -124,7 +137,7 @@ class GroupPollView extends StatelessWidget {
   Widget build(BuildContext context) {
     final strings = AppLocalizations.of(context);
     final theme = Theme.of(context);
-    final total = post.options.fold(0, (sum, o) => sum + o.by.length);
+    final total = post.options.fold(0, (sum, o) => sum + o.votes);
     final vote = onVote;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -161,19 +174,25 @@ class GroupPollView extends StatelessWidget {
                         ),
                         const SizedBox(width: 8),
                         Expanded(child: Text(option.text)),
-                        Text('${option.by.length}'),
+                        Text('${option.votes}'),
                       ],
                     ),
                     const SizedBox(height: 4),
                     LinearProgressIndicator(
-                      value: total == 0 ? 0 : option.by.length / total,
+                      value: total == 0 ? 0 : option.votes / total,
                     ),
                   ],
                 ),
               ),
             ),
           ),
-        Text(strings.groupVotes(total), style: theme.textTheme.bodySmall),
+        Text(
+          [
+            strings.groupVotes(total),
+            if (post.anonymous) strings.groupPollAnonymous,
+          ].join(' · '),
+          style: theme.textTheme.bodySmall,
+        ),
       ],
     );
   }
