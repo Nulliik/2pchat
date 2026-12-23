@@ -140,6 +140,7 @@ enum MessageAction {
   forward,
   pin,
   edit,
+  select,
   delete,
   deleteForAll,
 }
@@ -222,6 +223,11 @@ Future<MessageChoice?> showMessageActions(
               item(MessageAction.copy, Icons.copy_rounded, strings.messageCopy),
             if (message.outgoing && message.delivered && message.file == null)
               item(MessageAction.edit, Icons.edit_rounded, strings.messageEdit),
+            item(
+              MessageAction.select,
+              Icons.check_circle_outline_rounded,
+              strings.messageSelect,
+            ),
             item(
               MessageAction.delete,
               Icons.delete_outline_rounded,

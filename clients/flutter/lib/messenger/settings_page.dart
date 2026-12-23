@@ -28,6 +28,9 @@ class SettingsPage extends StatefulWidget {
     this.profileAvatar,
     this.onErase,
     this.onLock,
+    this.onBlocked,
+    this.linkPreviews,
+    this.onLinkPreviewsChanged,
     this.onNetwork,
     this.onYggdrasil,
     this.onTor,
@@ -61,6 +64,11 @@ class SettingsPage extends StatefulWidget {
   final Uint8List? profileAvatar;
   final VoidCallback? onErase;
   final VoidCallback? onLock;
+  final VoidCallback? onBlocked;
+
+  /// Null hides the switch.
+  final bool? linkPreviews;
+  final ValueChanged<bool>? onLinkPreviewsChanged;
   final VoidCallback? onNetwork;
   final VoidCallback? onYggdrasil;
   final VoidCallback? onTor;
@@ -98,12 +106,16 @@ enum SettingsSection { appearance, messaging, network, language, privacy }
 class _SettingsPageState extends State<SettingsPage> {
   late bool? _background = widget.background;
   late bool? _portMapping = widget.portMapping;
+  late bool? _linkPreviews = widget.linkPreviews;
 
   @override
   void didUpdateWidget(SettingsPage old) {
     super.didUpdateWidget(old);
     if (widget.portMapping != old.portMapping) {
       _portMapping = widget.portMapping;
+    }
+    if (widget.linkPreviews != old.linkPreviews) {
+      _linkPreviews = widget.linkPreviews;
     }
   }
 
@@ -140,6 +152,13 @@ class _SettingsPageState extends State<SettingsPage> {
           profileAvatar: widget.profileAvatar,
           onErase: widget.onErase,
           onLock: widget.onLock,
+          onBlocked: widget.onBlocked,
+          linkPreviews: _linkPreviews,
+          onLinkPreviewsChanged: (on) {
+            // For when the section is opened again.
+            _linkPreviews = on;
+            widget.onLinkPreviewsChanged?.call(on);
+          },
           onNetwork: widget.onNetwork,
           onYggdrasil: widget.onYggdrasil,
           onTor: widget.onTor,
@@ -425,6 +444,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 ],
                 if (widget.section == null &&
                     (widget.onLock != null ||
+                        widget.onBlocked != null ||
                         KeyboardPrivacyScope.of(context).supported)) ...[
                   Card(
                     child: Column(
@@ -471,6 +491,31 @@ class _SettingsPageState extends State<SettingsPage> {
                             iconColor: const Color(0xff42a5f5),
                             title: strings.lockSettings,
                             onTap: onLock,
+                          ),
+                        if (_linkPreviews case final previews?)
+                          SwitchListTile(
+                            key: const ValueKey('settings-link-previews'),
+                            secondary: compact
+                                ? null
+                                : const _SettingsIcon(
+                                    icon: Icons.link_rounded,
+                                    color: Color(0xffab47bc),
+                                  ),
+                            title: Text(strings.linkPreviews),
+                            subtitle: Text(strings.linkPreviewsHint),
+                            value: previews,
+                            onChanged: (on) {
+                              setState(() => _linkPreviews = on);
+                              widget.onLinkPreviewsChanged?.call(on);
+                            },
+                          ),
+                        if (widget.onBlocked case final onBlocked?)
+                          _SettingsRow(
+                            key: const ValueKey('settings-blocked'),
+                            icon: Icons.person_off_outlined,
+                            iconColor: const Color(0xffef5350),
+                            title: strings.blockedTitle,
+                            onTap: onBlocked,
                           ),
                       ],
                     ),

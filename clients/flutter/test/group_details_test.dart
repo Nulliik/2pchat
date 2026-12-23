@@ -152,6 +152,57 @@ void main() {
     });
   }
 
+  testWidgets('the owner names a successor', (tester) async {
+    final groups = await _open(tester, _details());
+    await tester.tap(_key('group-open-settings'));
+    await tester.pumpAndSettle();
+    await tester.tap(_key('group-settings-successor'));
+    await tester.pumpAndSettle();
+    expect(_key('successor-a'), findsNothing);
+    await tester.tap(_key('successor-b'));
+    await tester.pump();
+    await tester.ensureVisible(_key('successor-days-90'));
+    await tester.tap(_key('successor-days-90'));
+    await tester.pump();
+    await tester.tap(_key('successor-save'));
+    await tester.pumpAndSettle();
+    expect(groups.actions.single.$1, 'successor');
+    expect(groups.actions.single.$2, {'peer': 'b', 'days': 90});
+  });
+
+  testWidgets('the successor takes over when the time has come', (
+    tester,
+  ) async {
+    Json heir(Duration left, {bool ready = false}) => {
+      ..._details(admin: false),
+      'successor': {
+        'fingerprint': 'b',
+        'name': 'Boris',
+        'me': true,
+        'days': 30,
+        'from': DateTime.now().add(left).millisecondsSinceEpoch,
+        'ready': ready,
+      },
+    };
+    await _open(tester, heir(const Duration(days: 20)));
+    expect(_key('group-successor-soon'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+    await _open(tester, heir(const Duration(days: 3)));
+    expect(_key('group-successor-soon'), findsOneWidget);
+    expect(_key('group-claim'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+    final groups = await _open(
+      tester,
+      heir(const Duration(days: -1), ready: true),
+    );
+    await tester.tap(_key('group-claim'));
+    await tester.pumpAndSettle();
+    expect(groups.actions, isEmpty);
+    await tester.tap(find.byType(FilledButton).last);
+    await tester.pumpAndSettle();
+    expect(groups.actions.single.$1, 'claim');
+  });
+
   testWidgets('a member sees only what they may do', (tester) async {
     await _open(tester, _details(admin: false));
     expect(_key('group-add'), findsNothing);

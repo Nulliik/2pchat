@@ -140,6 +140,33 @@ class GroupPerson {
   bool get mayManage => canRemove || canBan || canRole || canRestrict;
 }
 
+/// Who may take the group over once the owner is silent for long enough.
+@immutable
+class GroupSuccessor {
+  GroupSuccessor(Json json)
+    : fingerprint = json['fingerprint'] as String,
+      name = _text(json['name']),
+      me = _flag(json['me']),
+      days = _int(json['days']),
+      from = _time(json['from']),
+      ready = _flag(json['ready']);
+
+  final String fingerprint;
+  final String name;
+  final bool me;
+  final int days;
+
+  /// When that will be, if the owner says nothing more.
+  final DateTime from;
+
+  /// This user may do it now.
+  final bool ready;
+
+  /// The last quarter of the time has begun, or the last week.
+  bool soon(DateTime now) =>
+      from.difference(now) <= Duration(days: days ~/ 4 < 7 ? days ~/ 4 : 7);
+}
+
 /// All about one group but its messages.
 @immutable
 class GroupDetails {
@@ -160,7 +187,10 @@ class GroupDetails {
       canPin = _flag(json['canPin']),
       canInvite = _flag(json['canInvite']),
       canInfo = _flag(json['canInfo']),
-      receipts = _flag(json['receipts']);
+      receipts = _flag(json['receipts']),
+      successor = json['successor'] == null
+          ? null
+          : GroupSuccessor((json['successor'] as Map).cast<String, Object?>());
 
   final GroupRow row;
   final String about;
@@ -185,6 +215,7 @@ class GroupDetails {
 
   /// Others learn what this user has read.
   final bool receipts;
+  final GroupSuccessor? successor;
 
   bool get canPost => row.canPost;
   bool get canMedia => row.canMedia;
@@ -233,11 +264,15 @@ class GroupOption {
   GroupOption(Json json)
     : text = _text(json['text']),
       mine = _flag(json['mine']),
-      by = _strings(json['by']);
+      by = _strings(json['by']),
+      votes = _int(json['votes']);
 
   final String text;
   final bool mine;
+
+  /// Empty in an anonymous poll.
   final List<String> by;
+  final int votes;
 }
 
 @immutable

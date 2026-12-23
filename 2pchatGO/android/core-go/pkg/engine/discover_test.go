@@ -173,6 +173,38 @@ func TestDeclinedStrangerIsRefused(t *testing.T) {
 	}
 }
 
+func TestBlockedPeerIsRefused(t *testing.T) {
+	a := startNode(t, newSeed(t), t.TempDir())
+	b := startNode(t, newSeed(t), t.TempDir())
+	if err := a.SetDiscoverable(Direct, "alice", noTracker, "", ""); err != nil {
+		t.Fatal(err)
+	}
+	a.contacts(t, b)
+	b.contacts(t, a)
+	eventually(t, "connected", func() bool { return a.state(b.Fingerprint) == StateOnline })
+	// As the application blocks: first refused, then no contact any more.
+	if err := a.SetBlocked([]string{b.Fingerprint}); err != nil {
+		t.Fatal(err)
+	}
+	a.contacts(t)
+	eventually(t, "disconnected", func() bool { return b.state(a.Fingerprint) != StateOnline })
+	code := searchCode(a.Fingerprint)
+	if _, err := reachCode(b, a, code); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("a blocked peer came back: %v", err)
+	}
+	if len(a.Requests()) != 0 {
+		t.Fatal("a blocked peer sent a request")
+	}
+	if err := a.SetBlocked(nil); err != nil {
+		t.Fatal(err)
+	}
+	a.contacts(t, b)
+	eventually(t, "connected again", func() bool { return a.state(b.Fingerprint) == StateOnline })
+	if a.SetBlocked([]string{"x"}) == nil {
+		t.Fatal("took a malformed fingerprint")
+	}
+}
+
 func TestHidingEndsRequests(t *testing.T) {
 	a := startNode(t, newSeed(t), t.TempDir())
 	stranger := startNode(t, newSeed(t), t.TempDir())

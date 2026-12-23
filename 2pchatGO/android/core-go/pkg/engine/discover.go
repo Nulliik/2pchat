@@ -176,7 +176,7 @@ func (e *Engine) announce(ctx context.Context, a *announcer, route Route, key [2
 // requestableLocked reports whether a stranger may complete an inbound
 // handshake over route as a request. Callers hold e.mu.
 func (e *Engine) requestableLocked(fingerprint string, route Route) bool {
-	if fingerprint == e.Fingerprint || e.discover[route] == nil || time.Now().Before(e.declined[fingerprint]) {
+	if fingerprint == e.Fingerprint || e.blocked[fingerprint] || e.discover[route] == nil || time.Now().Before(e.declined[fingerprint]) {
 		return false
 	}
 	open := 0
@@ -230,6 +230,36 @@ func (e *Engine) DeclineRequest(fingerprint string) error {
 	if p := e.peers[fingerprint]; p != nil && p.request && !p.personalLocked() {
 		e.endLocked(p)
 	}
+	return nil
+}
+
+// SetBlocked replaces the fingerprints whose requests are refused for good. The
+// application leaves them out of SetContacts too, so they get no session but
+// that of a member of a common group, which carries nothing personal. An
+// explicit pairing by the user still counts.
+func (e *Engine) SetBlocked(fingerprints []string) error {
+	blocked := make(map[string]bool, len(fingerprints))
+	for _, fingerprint := range fingerprints {
+		if !validFingerprint(fingerprint) {
+			return ErrPeer
+		}
+		blocked[fingerprint] = true
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.closed {
+		return ErrClosed
+	}
+	for fingerprint := range blocked {
+		if e.blocked[fingerprint] {
+			continue
+		}
+		delete(e.pairing, fingerprint)
+		if p := e.peers[fingerprint]; p != nil && !p.contact && !e.members[fingerprint] {
+			e.endLocked(p)
+		}
+	}
+	e.blocked = blocked
 	return nil
 }
 

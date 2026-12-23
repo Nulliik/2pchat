@@ -140,6 +140,8 @@ type groupRun struct {
 	onionAt   time.Time // when the address is told
 	onionTold time.Time
 	files     groupFiles
+
+	synced time.Time // when a member last told all that is new
 }
 
 type groupFrame struct {
@@ -320,6 +322,7 @@ func (g *groups) start(st *group.Store) *groupRun {
 		proposed: map[string]proposedAt{}, dropped: map[string]bool{}, fresh: freshEvents{}, stale: map[string]bool{}, renewed: map[string]time.Time{},
 	}
 	r.files.init(r)
+	r.returns(time.Now())
 	g.mu.Lock()
 	g.all[r.id] = r
 	g.mu.Unlock()
@@ -1026,6 +1029,7 @@ func (r *groupRun) leave(now time.Time) {
 func (r *groupRun) due(now time.Time) bool {
 	s := r.st.S
 	changed := false
+	r.returns(now)
 	if !r.settled {
 		r.settled = true
 		changed = r.settle(now)
@@ -1036,6 +1040,7 @@ func (r *groupRun) due(now time.Time) bool {
 	}
 	changed = r.sendRead(now) || changed
 	changed = r.tellOnion(now) || changed
+	changed = r.tellHeir(now) || changed
 	r.leave(now)
 	if now.After(r.expiryAt) {
 		r.expiryAt = now.Add(time.Hour)
@@ -1405,6 +1410,7 @@ func (r *groupRun) askSync(y *groupSync, now time.Time) {
 		start := y.chunk * group.MaxSyncCursors
 		if start >= len(devices) {
 			r.syncing = nil
+			r.synced, r.st.S.Returning = now, false
 			return
 		}
 		for _, d := range devices[start:min(start+group.MaxSyncCursors, len(devices))] {

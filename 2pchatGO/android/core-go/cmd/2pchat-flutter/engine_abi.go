@@ -49,6 +49,7 @@ type engineRequest struct {
 	Typing     bool                      `json:"typing"`
 	Restricted bool                      `json:"restricted"`
 	Contacts   []engine.Contact          `json:"contacts"`
+	Blocked    []string                  `json:"blocked"`
 	PID        uint32                    `json:"pid"`
 	Trackers   []string                  `json:"trackers"`
 	Name       string                    `json:"name"`
@@ -97,6 +98,7 @@ type engineRequest struct {
 type engineResponse struct {
 	Profile     *engine.Profile          `json:"profile,omitempty"`
 	Meta        string                   `json:"meta,omitempty"`
+	Link        *engine.LinkPreview      `json:"link,omitempty"`
 	Pack        *engine.StickerPack      `json:"pack,omitempty"`
 	Handle      int64                    `json:"handle,omitempty"`
 	Size        int64                    `json:"size,omitempty"`
@@ -131,7 +133,7 @@ func errorCode(err error) string {
 		return code
 	}
 	for _, known := range []error{engine.ErrClosed, engine.ErrRoute, engine.ErrPeer, engine.ErrOffline,
-		engine.ErrSend, engine.ErrSearch, engine.ErrFile, engine.ErrCode, engine.ErrNotFound, preview.ErrText, preview.ErrProfile, preview.ErrTracker,
+		engine.ErrSend, engine.ErrSearch, engine.ErrFile, engine.ErrCode, engine.ErrNotFound, preview.ErrText, preview.ErrProfile, preview.ErrTracker, engine.ErrLink,
 		preview.ErrTrackerWait, preview.ErrAttachment, preview.ErrDHT, preview.ErrDHTWait, preview.ErrBusy,
 		update.ErrSignature, update.ErrUpdate} {
 		if errors.Is(err, known) {
@@ -274,7 +276,9 @@ func engineDispatch(req engineRequest) engineResponse {
 	case "superviseRoute":
 		err = e.SuperviseRoute(req.Route, req.PID)
 	case "contacts":
-		err = e.SetContacts(req.Contacts)
+		if err = e.SetBlocked(req.Blocked); err == nil {
+			err = e.SetContacts(req.Contacts)
+		}
 	case "pair":
 		err = e.AllowPairing(req.Peer)
 	case "discoverable":
@@ -464,6 +468,12 @@ func engineDispatch(req engineRequest) engineResponse {
 		return engineResponse{Profile: &profile}
 	case "nudge":
 		e.Nudge()
+	case "linkPreview":
+		link, err := e.LinkPreview(req.Text, req.Tor)
+		if err != nil {
+			return engineResponse{Error: errorCode(err)}
+		}
+		return engineResponse{Link: link}
 	case "updateReady":
 		return engineResponse{More: update.Key() != nil}
 	case "updateCheck":

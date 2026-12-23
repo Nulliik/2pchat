@@ -25,6 +25,7 @@ type Snapshot struct {
 	Children                   map[string]string
 	Onions                     map[string]OnionNote `json:",omitempty"`
 	Begun                      map[int64]string     `json:",omitempty"`
+	Heirs                      Heirs
 }
 
 // Filled is an entry of a snapshot.
@@ -40,7 +41,7 @@ func (s *State) snapshot() *Snapshot {
 		ID: s.ID, Local: s.Local, Owner: s.Owner, Head: s.Head, Info: s.Info, Epoch: s.Epoch, Cleared: s.Cleared, NextOwn: s.NextOwn,
 		LastOwn: s.LastOwn, Responded: s.Responded, Pinned: s.Pinned, People: s.People, Keys: s.Keys, Issued: s.Issued, Clock: s.Clock,
 		Executed: s.Executed, Bases: map[string]int64{}, Heads: s.heads, Children: s.children,
-		Onions: s.onions, Begun: s.begun,
+		Onions: s.onions, Begun: s.begun, Heirs: s.heirs,
 	}
 	for _, t := range s.Lineage {
 		c.Lineage = append(c.Lineage, t.Fields())
@@ -92,6 +93,7 @@ func (s *State) restore(c Snapshot) error {
 	maps.Copy(s.children, c.Children)
 	maps.Copy(s.onions, c.Onions)
 	maps.Copy(s.begun, c.Begun)
+	s.heirs = c.Heirs
 	if c.Begun == nil { // of an earlier version
 		for epoch, k := range s.Keys {
 			s.begun[epoch] = k.Head

@@ -25,6 +25,7 @@ import '../peer/peer_attachment.dart';
 import '../peer/peer_attachment_tile.dart';
 import '../peer/peer_message_store.dart';
 import '../peer/peer_notifications.dart';
+import '../peer/peer_routes.dart';
 import '../pictures/album_page.dart';
 import '../pictures/picture_editor.dart';
 import '../stickers/sticker_message.dart';
@@ -34,6 +35,7 @@ import '../stickers/sticker_packs.dart';
 import '../stickers/sticker_sheet.dart';
 import '../wallpaper/wallpaper_page.dart';
 import 'album_message.dart';
+import 'blocked.dart';
 import 'contact_chat_title.dart';
 import 'contact_composer.dart';
 import 'contact_details.dart';
@@ -41,9 +43,11 @@ import 'contact_history.dart';
 import 'contact_menu.dart';
 import 'file_message.dart';
 import 'file_transfer_files.dart';
+import 'link_card.dart';
 import 'message_actions.dart';
 import 'message_notifier.dart';
 import 'message_search.dart';
+import 'message_selection.dart';
 import 'messenger_hub.dart';
 import 'one_time_picture.dart';
 import 'pinned_message_banner.dart';
@@ -60,6 +64,7 @@ class ContactChatPage extends StatefulWidget {
     this.notifications,
     this.openAt,
     this.onBack,
+    this.back,
   });
 
   final MessengerHub hub;
@@ -67,6 +72,7 @@ class ContactChatPage extends StatefulWidget {
   final ConversationPreferences preferences;
   final PeerNotifications? notifications;
   final VoidCallback? onBack;
+  final BackGuard? back;
 
   /// Shown first instead of the last messages.
   final PeerMessage? openAt;
@@ -87,6 +93,9 @@ class _ContactChatPageState extends State<ContactChatPage> {
   PeerMessage? _replyTo;
   PeerMessage? _editing;
   PeerMessage? _pinned;
+
+  /// Sequences of the messages that are selected.
+  final _selected = <int>{};
   bool _fileBusy = false;
   bool _oneTime = false;
   int _reloads = 0;
@@ -728,6 +737,7 @@ class _ContactChatPageState extends State<ContactChatPage> {
     );
     if (choice == null || !mounted) return;
     if ((message.oneTime || message.file?.oneTime == true) &&
+        choice.action != MessageAction.select &&
         choice.action != MessageAction.delete &&
         choice.action != MessageAction.deleteForAll) {
       return;
@@ -783,6 +793,8 @@ class _ContactChatPageState extends State<ContactChatPage> {
           });
           _draft.text = message.text;
           _composerFocus.requestFocus();
+        case MessageAction.select:
+          _toggleSelected(message);
         case MessageAction.delete:
           await widget.hub.deleteMessage(widget.peer, message);
           Haptics.press();
@@ -792,6 +804,105 @@ class _ContactChatPageState extends State<ContactChatPage> {
       }
     } catch (_) {
       if (mounted) _notice(AppLocalizations.of(context).peerHistoryError);
+    }
+  }
+
+  /// Selects a message, with its album, or takes it out again.
+  void _toggleSelected(PeerMessage message) {
+    Haptics.select();
+    final album = message.file?.album?.id;
+    final sequences = [
+      for (final other in _messages)
+        if (other.sequence == message.sequence ||
+            album != null &&
+                other.outgoing == message.outgoing &&
+                other.file?.album?.id == album)
+          other.sequence,
+    ];
+    setState(
+      () => _selected.contains(message.sequence)
+          ? _selected.removeAll(sequences)
+          : _selected.addAll(sequences),
+    );
+    widget.back?.cancel = _selected.isEmpty ? null : _endSelection;
+  }
+
+  void _endSelection() {
+    widget.back?.cancel = null;
+    if (mounted) setState(_selected.clear);
+  }
+
+  /// What is selected, the oldest first.
+  List<PeerMessage> get _selection => [
+    for (final message in _messages.reversed)
+      if (_selected.contains(message.sequence)) message,
+  ];
+
+  SelectionBar _selectionBar(List<PeerMessage> selection) {
+    bool once(PeerMessage m) => m.oneTime || m.file?.oneTime == true;
+    final texts = [
+      for (final message in selection)
+        if (!once(message) &&
+            message.text.isNotEmpty &&
+            (message.file == null || message.file!.label.isNotEmpty))
+          message.text,
+    ];
+    final forwards =
+        widget.hub.mayForward(widget.peer) &&
+        selection.every(
+          (m) =>
+              !once(m) && (m.file == null || m.file!.state == FileState.ready),
+        );
+    return SelectionBar(
+      count: selection.length,
+      onClose: _endSelection,
+      onCopy: texts.isEmpty
+          ? null
+          : () {
+              unawaited(
+                Clipboard.setData(ClipboardData(text: texts.join('\n'))),
+              );
+              Haptics.select();
+              _endSelection();
+            },
+      onForward: forwards ? () => _forwardSelected(selection) : null,
+      onDelete: () => _deleteSelected(selection),
+    );
+  }
+
+  Future<void> _forwardSelected(List<PeerMessage> selection) async {
+    final to = await chooseRecipient(
+      context,
+      widget.hub,
+      file: selection.any((message) => message.file != null),
+    );
+    if (to == null || !mounted) return;
+    _endSelection();
+    // One by one: they arrive in this order.
+    await _file(() async {
+      for (final message in selection) {
+        await widget.hub.forward(widget.peer, message, to);
+      }
+    });
+  }
+
+  Future<void> _deleteSelected(List<PeerMessage> selection) async {
+    final strings = AppLocalizations.of(context);
+    final forAll = await askDeleteSelected(
+      context,
+      selection.length,
+      here: true,
+      everywhere: selection.every((message) => message.outgoing),
+    );
+    if (forAll == null || !mounted) return;
+    _endSelection();
+    try {
+      for (final message in selection) {
+        await widget.hub.deleteMessage(widget.peer, message, forPeer: forAll);
+      }
+      Haptics.press();
+    } catch (_) {
+      _notice(strings.peerHistoryError);
     }
   }
 
@@ -808,6 +919,7 @@ class _ContactChatPageState extends State<ContactChatPage> {
 
   @override
   void dispose() {
+    widget.back?.cancel = null;
     widget.hub.voice.onHeard = null;
     unawaited(widget.hub.voice.stop());
     unawaited(_voice.close());
@@ -888,7 +1000,9 @@ class _ContactChatPageState extends State<ContactChatPage> {
         _hasMore = page.hasMore;
         _pinned = pinned;
         _failed = false;
+        _selected.retainAll({for (final m in messages) m.sequence});
       });
+      if (_selected.isEmpty) widget.back?.cancel = null;
       _syncOneTimeTextTimers(messages);
       _openRequestedPackPreview(messages);
       _markRead();
@@ -1082,7 +1196,9 @@ class _ContactChatPageState extends State<ContactChatPage> {
           ..addAll(page.messages);
         _hasMore = page.hasMore;
         _loading = _failed = false;
+        _selected.clear();
       });
+      widget.back?.cancel = null;
       _scrollToEnd();
     } catch (_) {
       if (mounted && navigation == _navigation) {
@@ -1246,6 +1362,22 @@ class _ContactChatPageState extends State<ContactChatPage> {
   }
 
   Widget _historyItem(BuildContext context, int index, HubThread? thread) {
+    final message = _messages[index];
+    final entry = _historyEntry(context, index, thread);
+    if (_selected.isEmpty ||
+        message.notice ||
+        (albumAt(_messages, index)?.isEmpty ?? false)) {
+      return entry;
+    }
+    return SelectableMessage(
+      key: ValueKey('select-${message.sequence}'),
+      selected: _selected.contains(message.sequence),
+      onToggle: () => _toggleSelected(message),
+      child: entry,
+    );
+  }
+
+  Widget _historyEntry(BuildContext context, int index, HubThread? thread) {
     final strings = AppLocalizations.of(context);
     final message = _messages[index];
     if (message.notice) {
@@ -1328,6 +1460,14 @@ class _ContactChatPageState extends State<ContactChatPage> {
                       onOpen: () => unawaited(_openOneTimeText(message)),
                     )
                   : _body(message, thread),
+              below: message.oneTime || (thread?.blocked ?? true)
+                  ? null
+                  : LinkCard.of(
+                      widget.hub,
+                      message.text,
+                      torOnly:
+                          widget.hub.contactOnly(widget.peer) == PeerRoute.tor,
+                    ),
               plain: _isSticker(message),
               outgoing: message.outgoing,
               time: message.time,
@@ -1397,34 +1537,37 @@ class _ContactChatPageState extends State<ContactChatPage> {
         final thread = widget.hub.thread(widget.peer);
         final files = widget.hub.files(widget.peer);
         final title = thread?.title ?? '${widget.peer.substring(0, 12)}…';
+        final selection = _selection;
         return Scaffold(
-          appBar: AppBar(
-            titleSpacing: widget.onBack == null ? null : 4,
-            leadingWidth: widget.onBack == null ? null : 48,
-            leading: widget.onBack == null
-                ? null
-                : BackButton(onPressed: widget.onBack),
-            title: ContactChatTitle(
-              title: title,
-              thread: thread,
-              missing: widget.hub.missingRoute(widget.peer),
-              route: widget.hub.engine.peer(widget.peer)?.route,
-              onTap: _openContactDetails,
-            ),
-            actions: [
-              IconButton(
-                key: const ValueKey('contact-search'),
-                tooltip: strings.messageSearch,
-                onPressed: _searchHistory,
-                icon: const Icon(Icons.search_rounded),
-              ),
-              ContactMenu(
-                hub: widget.hub,
-                peer: widget.peer,
-                notifications: widget.notifications,
-              ),
-            ],
-          ),
+          appBar: selection.isNotEmpty
+              ? _selectionBar(selection)
+              : AppBar(
+                  titleSpacing: widget.onBack == null ? null : 4,
+                  leadingWidth: widget.onBack == null ? null : 48,
+                  leading: widget.onBack == null
+                      ? null
+                      : BackButton(onPressed: widget.onBack),
+                  title: ContactChatTitle(
+                    title: title,
+                    thread: thread,
+                    missing: widget.hub.missingRoute(widget.peer),
+                    route: widget.hub.engine.peer(widget.peer)?.route,
+                    onTap: _openContactDetails,
+                  ),
+                  actions: [
+                    IconButton(
+                      key: const ValueKey('contact-search'),
+                      tooltip: strings.messageSearch,
+                      onPressed: _searchHistory,
+                      icon: const Icon(Icons.search_rounded),
+                    ),
+                    ContactMenu(
+                      hub: widget.hub,
+                      peer: widget.peer,
+                      notifications: widget.notifications,
+                    ),
+                  ],
+                ),
           body: ChatWallpaperView(
             wallpapers: widget.hub.wallpapers,
             peer: widget.peer,
@@ -1475,85 +1618,93 @@ class _ContactChatPageState extends State<ContactChatPage> {
                             if (files.outgoing case final file?)
                               _fileTile(file, outgoing: true),
                             const Divider(height: 1),
-                            if (_editing == null)
-                              StickerSuggestions(
-                                packs: widget.hub.stickers,
+                            if (thread?.blocked ?? false)
+                              BlockedBar(hub: widget.hub, peer: widget.peer)
+                            else ...[
+                              if (_editing == null)
+                                StickerSuggestions(
+                                  packs: widget.hub.stickers,
+                                  draft: _draft,
+                                  onChosen: (choice, {required whole}) =>
+                                      _file(() async {
+                                        final submitted = _draft.text;
+                                        await _sendSticker(choice);
+                                        // A longer text was not meant as the sticker.
+                                        if (whole) {
+                                          widget.preferences.clearDraftIf(
+                                            _draftKey,
+                                            submitted,
+                                          );
+                                          if (mounted &&
+                                              _draft.text == submitted) {
+                                            _draft.clear();
+                                          }
+                                        }
+                                      }),
+                                ),
+                              if (_editing ?? _replyTo case final target?)
+                                ListTile(
+                                  key: const ValueKey('contact-target'),
+                                  dense: true,
+                                  leading: Icon(
+                                    _editing != null
+                                        ? Icons.edit_rounded
+                                        : Icons.reply_rounded,
+                                  ),
+                                  title: Text(
+                                    messagePreview(strings, target),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                  trailing: IconButton(
+                                    tooltip: strings.cancel,
+                                    onPressed: () {
+                                      if (_editing != null) _endEditing();
+                                      setState(() => _replyTo = null);
+                                    },
+                                    icon: const Icon(Icons.close_rounded),
+                                  ),
+                                ),
+                              ContactComposer(
                                 draft: _draft,
-                                onChosen: (choice, {required whole}) => _file(() async {
-                                  final submitted = _draft.text;
-                                  await _sendSticker(choice);
-                                  // A longer text was not meant as the sticker.
-                                  if (whole) {
-                                    widget.preferences.clearDraftIf(
+                                focus: _composerFocus,
+                                voice: _voice,
+                                editing: _editing != null,
+                                busy: _fileBusy,
+                                onChanged: (text) {
+                                  if (_editing == null) {
+                                    widget.preferences.updateDraft(
                                       _draftKey,
-                                      submitted,
+                                      text,
                                     );
-                                    if (mounted && _draft.text == submitted) {
-                                      _draft.clear();
-                                    }
                                   }
-                                }),
+                                },
+                                onSend: _send,
+                                onVoiceError: _voiceError,
+                                onVoiceShort: () => _notice(strings.voiceShort),
+                                onSticker: _fileBusy
+                                    ? null
+                                    : () => _file(_sticker),
+                                onAttach: _fileBusy
+                                    ? null
+                                    : () => _file(_attach),
+                                onGallery: _fileBusy
+                                    ? null
+                                    : () => _file(
+                                        () => _attach(mimeType: 'image/*'),
+                                      ),
+                                onVideo: _fileBusy
+                                    ? null
+                                    : () => _file(
+                                        () => _attach(mimeType: 'video/*'),
+                                      ),
+                                onFile: _fileBusy ? null : () => _file(_attach),
+                                onGif: _fileBusy ? null : () => _file(_gif),
+                                onSendOneTime: _editing == null
+                                    ? () => _send(oneTime: true)
+                                    : null,
                               ),
-                            if (_editing ?? _replyTo case final target?)
-                              ListTile(
-                                key: const ValueKey('contact-target'),
-                                dense: true,
-                                leading: Icon(
-                                  _editing != null
-                                      ? Icons.edit_rounded
-                                      : Icons.reply_rounded,
-                                ),
-                                title: Text(
-                                  messagePreview(strings, target),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                                trailing: IconButton(
-                                  tooltip: strings.cancel,
-                                  onPressed: () {
-                                    if (_editing != null) _endEditing();
-                                    setState(() => _replyTo = null);
-                                  },
-                                  icon: const Icon(Icons.close_rounded),
-                                ),
-                              ),
-                            ContactComposer(
-                              draft: _draft,
-                              focus: _composerFocus,
-                              voice: _voice,
-                              editing: _editing != null,
-                              busy: _fileBusy,
-                              onChanged: (text) {
-                                if (_editing == null) {
-                                  widget.preferences.updateDraft(
-                                    _draftKey,
-                                    text,
-                                  );
-                                }
-                              },
-                              onSend: _send,
-                              onVoiceError: _voiceError,
-                              onVoiceShort: () => _notice(strings.voiceShort),
-                              onSticker: _fileBusy
-                                  ? null
-                                  : () => _file(_sticker),
-                              onAttach: _fileBusy ? null : () => _file(_attach),
-                              onGallery: _fileBusy
-                                  ? null
-                                  : () => _file(
-                                      () => _attach(mimeType: 'image/*'),
-                                    ),
-                              onVideo: _fileBusy
-                                  ? null
-                                  : () => _file(
-                                      () => _attach(mimeType: 'video/*'),
-                                    ),
-                              onFile: _fileBusy ? null : () => _file(_attach),
-                              onGif: _fileBusy ? null : () => _file(_gif),
-                              onSendOneTime: _editing == null
-                                  ? () => _send(oneTime: true)
-                                  : null,
-                            ),
+                            ],
                           ],
                         ),
                       ),

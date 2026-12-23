@@ -228,6 +228,55 @@ void main() {
     expect(sent, [('peer', 'hello')]);
   });
 
+  test('each chat has its own notice, which marks it as read', () async {
+    final directory = Directory.systemTemp.createTempSync(
+      '2pchat-notification-read-',
+    );
+    addTearDown(() => directory.deleteSync(recursive: true));
+    final shown = <Object?>[];
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'enable') return true;
+      if (call.method == 'show') {
+        shown.add((call.arguments as Map)['conversation']);
+      }
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    final settings = PeerNotifications(_TestProfile(directory));
+    addTearDown(settings.close);
+    await settings.load();
+    await settings.setEnabled(true);
+    for (final conversation in ['peer:read-a', 'peer:read-b', 'peer:read-a']) {
+      await settings.show(
+        genericMessage: 'New message',
+        peer: '',
+        title: '',
+        message: '',
+        conversation: conversation,
+      );
+    }
+    // The same chat not again at once, another one yes.
+    expect(shown, ['peer:read-a', 'peer:read-b']);
+
+    final read = <String>[];
+    settings.readHandler = (conversation) async {
+      read.add(conversation);
+      return true;
+    };
+    const codec = StandardMethodCodec();
+    final answer = await messenger.handlePlatformMessage(
+      replyChannel.name,
+      codec.encodeMethodCall(
+        const MethodCall('notificationRead', {'conversation': 'peer:read-a'}),
+      ),
+      null,
+    );
+    expect(codec.decodeEnvelope(answer!), isTrue);
+    expect(read, ['peer:read-a']);
+  });
+
   testWidgets('returning to the application takes its notification back', (
     tester,
   ) async {

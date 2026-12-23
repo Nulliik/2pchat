@@ -25,8 +25,10 @@ import '../messenger/contact_composer.dart';
 import '../messenger/contact_history.dart';
 import '../messenger/file_message.dart';
 import '../messenger/file_transfer_files.dart';
+import '../messenger/link_card.dart';
 import '../messenger/message_actions.dart';
 import '../messenger/message_notifier.dart';
+import '../messenger/message_selection.dart';
 import '../messenger/messenger_hub.dart';
 import '../messenger/pinned_message_banner.dart';
 import '../messenger/profile_dialog.dart';
@@ -62,6 +64,7 @@ class GroupPage extends StatefulWidget {
     required this.onOpenPeer,
     required this.onOpenGroup,
     this.onBack,
+    this.back,
   });
 
   final MessengerHub hub;
@@ -74,6 +77,7 @@ class GroupPage extends StatefulWidget {
   final void Function(String peer, PeerMessage? message) onOpenPeer;
   final ValueChanged<String> onOpenGroup;
   final VoidCallback? onBack;
+  final BackGuard? back;
 
   @override
   State<GroupPage> createState() => _GroupPageState();
@@ -90,6 +94,9 @@ class _GroupPageState extends State<GroupPage> {
 
   /// The newest first.
   var _posts = <GroupPost>[];
+
+  /// Events of the messages that are selected.
+  final _selected = <String>{};
   GroupDetails? _details;
   var _mentions = GroupMentions(const []);
   StreamSubscription<String>? _changes;
@@ -144,6 +151,7 @@ class _GroupPageState extends State<GroupPage> {
 
   @override
   void dispose() {
+    widget.back?.cancel = null;
     unawaited(widget.hub.voice.stop());
     unawaited(_voice.close());
     _typingIdle?.cancel();
@@ -264,6 +272,7 @@ class _GroupPageState extends State<GroupPage> {
         _posts = posts.reversed.toList();
         _more = more;
         _failed = false;
+        _keepSelected();
       });
       _markRead();
     } catch (_) {
@@ -372,6 +381,7 @@ class _GroupPageState extends State<GroupPage> {
         _anchor = event;
         _posts = page.posts.reversed.toList();
         _more = page.more;
+        _keepSelected();
       });
     } catch (_) {
       _notice(strings.messageUnavailable);
@@ -677,6 +687,7 @@ class _GroupPageState extends State<GroupPage> {
       await _groups.run(widget.group, 'poll', {
         'text': poll.question,
         'options': poll.options,
+        'on': poll.anonymous,
       });
       await _latest();
     });
@@ -773,6 +784,11 @@ class _GroupPageState extends State<GroupPage> {
                       Icons.done_all_rounded,
                       strings.groupWhoRead,
                     ),
+                  item(
+                    'select',
+                    Icons.check_circle_outline_rounded,
+                    strings.messageSelect,
+                  ),
                   if (post.canDelete)
                     item(
                       'delete',
@@ -820,6 +836,8 @@ class _GroupPageState extends State<GroupPage> {
         });
         _draft.text = post.text;
         _focus.requestFocus();
+      case 'select':
+        _toggleSelected(post);
       case 'readBy':
         await _showReaders(post);
       case 'delete':
@@ -827,6 +845,93 @@ class _GroupPageState extends State<GroupPage> {
           () => _groups.run(widget.group, 'delete', {'event': post.id}),
         );
     }
+  }
+
+  void _toggleSelected(GroupPost post) {
+    Haptics.select();
+    setState(
+      () => _selected.contains(post.id)
+          ? _selected.remove(post.id)
+          : _selected.add(post.id),
+    );
+    widget.back?.cancel = _selected.isEmpty ? null : _endSelection;
+  }
+
+  /// Drops what is not shown any more.
+  void _keepSelected() {
+    _selected.retainAll({
+      for (final post in _posts)
+        if (!post.deleted) post.id,
+    });
+    if (_selected.isEmpty) widget.back?.cancel = null;
+  }
+
+  void _endSelection() {
+    widget.back?.cancel = null;
+    if (mounted) setState(_selected.clear);
+  }
+
+  /// What is selected, the oldest first.
+  List<GroupPost> get _selection => [
+    for (final post in _posts.reversed)
+      if (_selected.contains(post.id)) post,
+  ];
+
+  SelectionBar _selectionBar(List<GroupPost> selection) {
+    final texts = [
+      for (final post in selection)
+        if (post.text.isNotEmpty) post.text,
+    ];
+    return SelectionBar(
+      count: selection.length,
+      onClose: _endSelection,
+      onCopy: texts.isEmpty
+          ? null
+          : () {
+              unawaited(
+                Clipboard.setData(ClipboardData(text: texts.join('\n'))),
+              );
+              Haptics.select();
+              _endSelection();
+            },
+      onForward: selection.every((post) => post.mayForward)
+          ? () => _forwardSelected(selection)
+          : null,
+      onDelete: selection.every((post) => post.canDelete)
+          ? () => _deleteSelected(selection)
+          : null,
+    );
+  }
+
+  Future<void> _forwardSelected(List<GroupPost> selection) async {
+    final file = selection.any((post) => post.files.isNotEmpty);
+    final to = await chooseRecipient(context, widget.hub, file: file);
+    if (to == null || !mounted) return;
+    _endSelection();
+    // One by one: they arrive in this order.
+    Future<void> run() async {
+      for (final post in selection) {
+        await widget.hub.forwardPost(widget.group, post, to);
+      }
+    }
+
+    await (file ? _file(run) : _try(run));
+  }
+
+  Future<void> _deleteSelected(List<GroupPost> selection) async {
+    final sure = await askDeleteSelected(
+      context,
+      selection.length,
+      here: false,
+      everywhere: true,
+    );
+    if (sure != true || !mounted) return;
+    _endSelection();
+    await _try(() async {
+      for (final post in selection) {
+        await _groups.run(widget.group, 'delete', {'event': post.id});
+      }
+    });
   }
 
   Future<void> _forward(GroupPost post) async {
@@ -1035,6 +1140,18 @@ class _GroupPageState extends State<GroupPage> {
       post.from == neighbor.from;
 
   Widget _item(BuildContext context, int index) {
+    final post = _posts[index];
+    final entry = _entry(context, index);
+    if (_selected.isEmpty || post.deleted || post.waiting) return entry;
+    return SelectableMessage(
+      key: ValueKey('select-${post.id}'),
+      selected: _selected.contains(post.id),
+      onToggle: () => _toggleSelected(post),
+      child: entry,
+    );
+  }
+
+  Widget _entry(BuildContext context, int index) {
     final strings = AppLocalizations.of(context);
     final post = _posts[index];
     final older = index + 1 < _posts.length ? _posts[index + 1] : null;
@@ -1081,6 +1198,13 @@ class _GroupPageState extends State<GroupPage> {
           : (emoji) => unawaited(_react(post, emoji)),
       status: _status(post, strings),
       body: _body(post),
+      below: post.deleted
+          ? null
+          : LinkCard.of(
+              widget.hub,
+              post.text,
+              torOnly: _details?.torOnly ?? true,
+            ),
       plain: _isSticker(post) && !post.deleted,
       onActions: () => _actions(post),
     );
@@ -1215,60 +1339,65 @@ class _GroupPageState extends State<GroupPage> {
         final details = _details;
         final typing = _groups.typing(widget.group);
         final pinned = details?.pinned ?? '';
+        final selection = _selection;
         return Scaffold(
-          appBar: AppBar(
-            titleSpacing: widget.onBack == null ? null : 4,
-            leadingWidth: widget.onBack == null ? null : 48,
-            leading: widget.onBack == null
-                ? null
-                : BackButton(onPressed: widget.onBack),
-            title: InkWell(
-              key: const ValueKey('group-title'),
-              onTap: details == null ? null : _openDetails,
-              child: Row(
-                children: [
-                  GroupAvatar(groups: _groups, row: row ?? details?.row),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+          appBar: selection.isNotEmpty
+              ? _selectionBar(selection)
+              : AppBar(
+                  titleSpacing: widget.onBack == null ? null : 4,
+                  leadingWidth: widget.onBack == null ? null : 48,
+                  leading: widget.onBack == null
+                      ? null
+                      : BackButton(onPressed: widget.onBack),
+                  title: InkWell(
+                    key: const ValueKey('group-title'),
+                    onTap: details == null ? null : _openDetails,
+                    child: Row(
                       children: [
-                        Text(
-                          (row ?? details?.row)?.title ?? '',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        Text(
-                          typing.isNotEmpty
-                              ? strings.groupTyping(typing.take(3).join(', '))
-                              : strings.groupMembers(
-                                  (row ?? details?.row)?.members ?? 0,
-                                ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context).textTheme.bodySmall,
+                        GroupAvatar(groups: _groups, row: row ?? details?.row),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                (row ?? details?.row)?.title ?? '',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              Text(
+                                typing.isNotEmpty
+                                    ? strings.groupTyping(
+                                        typing.take(3).join(', '),
+                                      )
+                                    : strings.groupMembers(
+                                        (row ?? details?.row)?.members ?? 0,
+                                      ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: Theme.of(context).textTheme.bodySmall,
+                              ),
+                            ],
+                          ),
                         ),
                       ],
                     ),
                   ),
-                ],
-              ),
-            ),
-            actions: [
-              IconButton(
-                key: const ValueKey('group-search'),
-                tooltip: strings.messageSearch,
-                onPressed: _search,
-                icon: const Icon(Icons.search_rounded),
-              ),
-              IconButton(
-                key: const ValueKey('group-info'),
-                tooltip: strings.groupInfo,
-                onPressed: details == null ? null : _openDetails,
-                icon: const Icon(Icons.info_outline_rounded),
-              ),
-            ],
-          ),
+                  actions: [
+                    IconButton(
+                      key: const ValueKey('group-search'),
+                      tooltip: strings.messageSearch,
+                      onPressed: _search,
+                      icon: const Icon(Icons.search_rounded),
+                    ),
+                    IconButton(
+                      key: const ValueKey('group-info'),
+                      tooltip: strings.groupInfo,
+                      onPressed: details == null ? null : _openDetails,
+                      icon: const Icon(Icons.info_outline_rounded),
+                    ),
+                  ],
+                ),
           body: ListenableBuilder(
             listenable: widget.hub.wallpapers,
             builder: (context, _) {

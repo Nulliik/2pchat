@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../l10n/app_localizations.dart';
 import '../keyboard_privacy.dart';
+import 'blocked.dart';
 import 'messenger_hub.dart';
 import '../chat/haptics.dart';
 
@@ -150,6 +151,16 @@ class _RequestDialogState extends State<_RequestDialog> {
         ),
       ),
       actions: [
+        TextButton(
+          key: const ValueKey('request-block'),
+          onPressed: () async {
+            await toggleBlocked(context, widget.hub, widget.peer);
+            if (context.mounted && widget.hub.isBlocked(widget.peer)) {
+              Navigator.pop(context);
+            }
+          },
+          child: Text(strings.contactBlock),
+        ),
         TextButton(
           key: const ValueKey('request-decline'),
           onPressed: () => Navigator.pop(context, ''),

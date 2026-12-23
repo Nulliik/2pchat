@@ -7,6 +7,7 @@ import (
 	"errors"
 	"slices"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -88,6 +89,7 @@ type GroupDetails struct {
 	CanInvite  bool          `json:"canInvite,omitempty"`
 	CanInfo    bool          `json:"canInfo,omitempty"`
 	Receipts   bool          `json:"receipts,omitempty"`
+	Successor  *GroupHeir    `json:"successor,omitempty"`
 }
 
 // GroupReaction is an emoji under a message.
@@ -99,9 +101,10 @@ type GroupReaction struct {
 
 // GroupOption of a poll.
 type GroupOption struct {
-	Text string   `json:"text"`
-	Mine bool     `json:"mine,omitempty"`
-	By   []string `json:"by"`
+	Text  string   `json:"text"`
+	Mine  bool     `json:"mine,omitempty"`
+	Votes int      `json:"votes"`
+	By    []string `json:"by"` // empty in an anonymous poll
 }
 
 // GroupAttachment of a message.
@@ -311,6 +314,7 @@ func (e *Engine) GroupInfo(id string) (GroupDetails, error) {
 	}
 	d.CanReact, d.CanPin = s.CanAct(group.AddReactions), s.CanAct(group.PinMessages)
 	d.CanInvite, d.CanInfo = s.CanAct(group.InviteMembers), s.CanAct(group.ManageInfo)
+	d.Successor = r.heir(time.Now())
 	d.Receipts = len(s.Participants()) <= smallGroup
 	for device, p := range s.People {
 		if p.Status == group.Left || p.Status == group.Banned {
@@ -460,7 +464,11 @@ func (r *groupRun) message(id string, full bool) GroupPost {
 			question, options, anonymous, _ := s.PollOf(id)
 			m.Text, m.Anonymous = question, anonymous
 			for _, o := range options {
-				m.Options = append(m.Options, GroupOption{Text: o.Text, Mine: slices.Contains(o.By, s.Local), By: r.fingerprints(o.By)})
+				option := GroupOption{Text: o.Text, Mine: slices.Contains(o.By, s.Local), Votes: len(o.By), By: []string{}}
+				if !anonymous {
+					option.By = r.fingerprints(o.By)
+				}
+				m.Options = append(m.Options, option)
 			}
 		case group.Media:
 			list := s.Manifests(id)
@@ -613,6 +621,9 @@ func (e *Engine) GroupLog(id string) ([]GroupChange, error) {
 		c := GroupChange{Kind: string(l.Event.Kind), By: r.name(l.Event.Device), Status: string(l.Status), Role: string(l.Role), Title: l.Title, Time: l.Event.Clock.Physical}
 		if p := r.st.S.People[l.Device]; p != nil {
 			c.Peer, c.Name = p.Fingerprint, r.name(l.Device)
+		}
+		if l.Event.Kind == group.OwnershipTransferred && l.Device == l.Event.Device {
+			c.Status = "CLAIMED"
 		}
 		out = append(out, c)
 	}

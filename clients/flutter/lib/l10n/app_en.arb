@@ -1102,5 +1102,65 @@
   "groupTabEmpty": "No groups yet",
   "chatsUnreadOnly": "Unread chats",
   "chatsUnreadEmpty": "No unread conversations",
-  "chatsShowAll": "Show all chats"
+  "chatsShowAll": "Show all chats",
+  "contactBlock": "Block",
+  "contactUnblock": "Unblock",
+  "contactBlockHint": "Nothing from this contact reaches you, and nothing is sent to it. You look offline to it; it is not told why. The conversation stays. Groups you share go on.",
+  "contactBlocked": "You blocked this contact",
+  "blockedTitle": "Blocked",
+  "blockedEmpty": "Nobody is blocked",
+  "linkPreviews": "Link previews",
+  "linkPreviewsHint": "Shows the title and picture of the page under a message. This device asks the site itself, as soon as the message is on the screen: the site sees your internet address, unless Tor is on.",
+  "messageSelect": "Select",
+  "selectedCount": "Selected: {count}",
+  "@selectedCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "selectionDelete": "Delete",
+  "selectionDeleteTitle": "{count, plural, =1{Delete 1 message?} other{Delete {count} messages?}}",
+  "@selectionDeleteTitle": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "groupPollAnonymous": "Anonymous poll",
+  "groupPollHidden": "The app shows only the number of votes. Votes are still signed, so a modified app could tell who voted.",
+  "groupSuccessor": "Successor",
+  "groupSuccessorNone": "None",
+  "groupSuccessorHint": "May take over the group if you do not open the app for this long. If you come back later, the group stays with them. Everyone needs the latest version of the app.",
+  "groupSuccessorDays": "{count, plural, =1{1 day} other{{count} days}}",
+  "@groupSuccessorDays": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "groupSuccessorSoon": "The owner has not been seen for a long time. {name} may take over the group from {when}.",
+  "@groupSuccessorSoon": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "when": {
+        "type": "String"
+      }
+    }
+  },
+  "groupClaim": "Take over the group",
+  "groupClaimHint": "The owner has been silent for too long. You become the owner, and they become an administrator.",
+  "groupLogClaimed": "{name} took over the group as the successor",
+  "@groupLogClaimed": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  }
 }

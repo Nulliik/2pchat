@@ -83,6 +83,7 @@ void main() {
                   'text': 'A question that is rather long for this window?',
                   'options': [
                     {
+                      'votes': 2,
                       'text': 'An answer that is long too',
                       'by': ['a', 'b'],
                     },
@@ -135,6 +136,51 @@ void main() {
     await tester.pumpAndSettle();
     expect(made!.question, 'Which?');
     expect(made!.options, ['One', 'Two']);
+  });
+
+  testWidgets('an anonymous poll shows only the numbers', (tester) async {
+    GroupPollDraft? made;
+    await tester.pumpWidget(
+      _app(
+        Column(
+          children: [
+            GroupPollView(
+              post: _post({
+                'kind': 'poll',
+                'text': '?',
+                'anonymous': true,
+                'options': [
+                  {'text': 'a', 'by': <String>[], 'votes': 3},
+                  {'text': 'b', 'by': <String>[], 'votes': 0},
+                ],
+              }),
+              onVote: null,
+            ),
+            Builder(
+              builder: (context) => TextButton(
+                onPressed: () async => made = await askForPoll(context),
+                child: const Text('open'),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    expect(find.text('3 votes · Anonymous poll'), findsOneWidget);
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    Finder key(String name) => find.byKey(ValueKey(name));
+    await tester.enterText(key('poll-question'), 'Which?');
+    await tester.enterText(key('poll-option-0'), 'One');
+    await tester.enterText(key('poll-option-1'), 'Two');
+    await tester.pump();
+    await tester.ensureVisible(key('poll-anonymous'));
+    await tester.tap(key('poll-anonymous'));
+    await tester.pump();
+    expect(find.textContaining('still signed'), findsOneWidget);
+    await tester.tap(key('poll-create'));
+    await tester.pumpAndSettle();
+    expect(made?.anonymous, isTrue);
   });
 
   test('what the engine says is read, also when something is missing', () {

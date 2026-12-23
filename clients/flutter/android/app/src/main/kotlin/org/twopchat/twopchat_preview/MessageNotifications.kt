@@ -19,7 +19,8 @@ internal class MessageNotifications(private val context: Context, messenger: Bin
     private val channel = MethodChannel(messenger, "2pchat/preview_notifications")
     private val replyChannel = MethodChannel(messenger, "2pchat/notification_reply")
     private val manager = context.getSystemService(NotificationManager::class.java)
-    private var shown: Notification? = null
+    /** What is shown now, by conversation. */
+    private val shown = mutableMapOf<String, Notification>()
     private var permissionRequest: MethodChannel.Result? = null
 
     /** The visible activity, set while one is attached. */
@@ -30,7 +31,7 @@ internal class MessageNotifications(private val context: Context, messenger: Bin
             when (call.method) {
                 "enable" -> enable(result)
                 "clear", "disable" -> {
-                    manager.cancel(NOTICE)
+                    clear()
                     result.success(null)
                 }
                 "show" -> {
@@ -43,19 +44,25 @@ internal class MessageNotifications(private val context: Context, messenger: Bin
         }
     }
 
-    /** Sends a reply typed in the notification, then calls [done]. */
-    fun reply(peer: String, text: String, done: () -> Unit) {
-        val answered = shown
+    /** Sends a reply typed in the notice of [conversation], then calls [done]. */
+    fun reply(conversation: String, peer: String, text: String, done: () -> Unit) =
+        act(conversation, "notificationReply", mapOf("peer" to peer, "text" to text), done)
+
+    /** Marks [conversation] as read, then calls [done]. */
+    fun read(conversation: String, done: () -> Unit) =
+        act(conversation, "notificationRead", mapOf("conversation" to conversation), done)
+
+    private fun act(conversation: String, method: String, arguments: Map<String, String>, done: () -> Unit) {
+        val answered = shown[conversation]
         fun finish(sent: Boolean) {
-            // The system shows the reply as being sent until the notification changes.
+            // The system shows a reply as being sent until the notice changes.
             // A newer one, about another message, stays.
-            if (shown === answered) {
-                if (sent || answered == null) manager.cancel(NOTICE) else post(answered)
+            if (shown[conversation] === answered) {
+                if (sent) cancel(conversation) else if (answered != null) post(conversation, answered)
             }
             done()
         }
-        val arguments = mapOf("peer" to peer, "text" to text)
-        replyChannel.invokeMethod("notificationReply", arguments, object : MethodChannel.Result {
+        replyChannel.invokeMethod(method, arguments, object : MethodChannel.Result {
             override fun success(result: Any?) = finish(result == true)
             override fun error(code: String, message: String?, details: Any?) = finish(false)
             override fun notImplemented() = finish(false)
@@ -93,6 +100,7 @@ internal class MessageNotifications(private val context: Context, messenger: Bin
     private fun show(data: Map<*, *>) {
         if (!manager.areNotificationsEnabled()) return
         val peer = (data["peer"] as? String).orEmpty().take(128)
+        val conversation = (data["conversation"] as? String).orEmpty().take(160)
         val title = (data["title"] as? String).orEmpty().take(80).ifBlank { "2PChat" }
         val text = (data["message"] as? String).orEmpty().take(256)
         val generic = (data["generic"] as? String).orEmpty().take(128).ifBlank { "New message" }
@@ -100,6 +108,8 @@ internal class MessageNotifications(private val context: Context, messenger: Bin
         val quickReply = data["quickReply"] == true && peer.isNotBlank()
         val open = Intent(context, MainActivity::class.java).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            // Intents that differ only in extras count as one.
+            action = "$OPEN$conversation"
             putExtra("notification_peer", peer)
         }
         val contentIntent = PendingIntent.getActivity(context, NOTICE, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
@@ -118,7 +128,9 @@ internal class MessageNotifications(private val context: Context, messenger: Bin
             .setAutoCancel(true)
         if (quickReply) {
             val replyIntent = Intent(context, NotificationReplyReceiver::class.java)
+                .setAction("${NotificationReplyReceiver.REPLY}$conversation")
                 .putExtra(NotificationReplyReceiver.PEER, peer)
+                .putExtra(NotificationReplyReceiver.CONVERSATION, conversation)
             val replyPendingIntent = PendingIntent.getBroadcast(
                 context,
                 NOTICE + 1,
@@ -139,13 +151,44 @@ internal class MessageNotifications(private val context: Context, messenger: Bin
                     .build(),
             )
         }
-        post(builder.build())
+        if (conversation.isNotEmpty()) {
+            val readIntent = Intent(context, NotificationReplyReceiver::class.java)
+                .setAction("${NotificationReplyReceiver.READ}$conversation")
+                .putExtra(NotificationReplyReceiver.CONVERSATION, conversation)
+            val readPendingIntent = PendingIntent.getBroadcast(
+                context,
+                NOTICE + 2,
+                readIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+            builder.addAction(
+                Notification.Action.Builder(
+                    android.R.drawable.ic_menu_view,
+                    context.getString(R.string.notification_read),
+                    readPendingIntent,
+                ).build(),
+            )
+        }
+        post(conversation, builder.build())
     }
 
-    private fun post(notification: Notification) {
-        shown = notification
+    /** Takes back every notice, also those of an earlier process. */
+    private fun clear() {
+        shown.clear()
+        for (notice in manager.activeNotifications) {
+            if (notice.id == NOTICE) manager.cancel(notice.tag, NOTICE)
+        }
+    }
+
+    private fun cancel(conversation: String) {
+        shown.remove(conversation)
+        manager.cancel(conversation, NOTICE)
+    }
+
+    private fun post(conversation: String, notification: Notification) {
+        shown[conversation] = notification
         try {
-            manager.notify(NOTICE, notification)
+            manager.notify(conversation, NOTICE, notification)
         } catch (_: SecurityException) {
             // The user can revoke permission between the check and delivery.
         }
@@ -159,6 +202,7 @@ internal class MessageNotifications(private val context: Context, messenger: Bin
     private companion object {
         const val REQUEST = 10423
         const val NOTICE = 700
+        const val OPEN = "org.twopchat.notice.OPEN:"
         const val CHANNEL = "peer_messages"
     }
 }

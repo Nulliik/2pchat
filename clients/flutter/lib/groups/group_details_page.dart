@@ -20,6 +20,7 @@ import 'group_models.dart';
 import 'group_page.dart';
 import 'group_person.dart';
 import 'group_shared.dart';
+import 'group_successor.dart';
 import 'group_text.dart';
 import 'groups.dart';
 
@@ -285,9 +286,26 @@ class _GroupDetailsPageState extends State<GroupDetailsPage> {
           await _run('update', {'adminsOnly': on}, asks: true);
         },
         onTorOnly: _torOnly,
+        onSuccessor: _successor,
       ),
     ),
   );
+
+  Future<void> _successor() async {
+    final chosen = await chooseSuccessor(context, _groups, _details!);
+    if (chosen == null || !mounted) return;
+    await _run('successor', {'peer': chosen.peer, 'days': chosen.days});
+  }
+
+  Future<void> _claim() async {
+    final strings = AppLocalizations.of(context);
+    final sure = await askGroup(
+      context,
+      title: strings.groupClaim,
+      text: strings.groupClaimHint,
+    );
+    if (sure && mounted) await _run('claim', const {});
+  }
 
   /// Where the owner is lost, or the group frozen, people go on in another one.
   Future<void> _again() async {
@@ -500,6 +518,15 @@ class _GroupDetailsPageState extends State<GroupDetailsPage> {
                             groups: _groups,
                             details: details,
                           ),
+                          if (details.successor case final successor?)
+                            SuccessorNote(
+                              successor: successor,
+                              name: _groups.nameOf(
+                                successor.fingerprint,
+                                successor.name,
+                              ),
+                              onClaim: _busy ? null : _claim,
+                            ),
                           const SizedBox(height: 16),
                           _GroupActions(
                             children: [
@@ -892,6 +919,7 @@ class _GroupSettingsPage extends StatefulWidget {
     required this.onConnections,
     required this.onAdminsOnly,
     required this.onTorOnly,
+    required this.onSuccessor,
   });
 
   final MessengerHub hub;
@@ -902,6 +930,7 @@ class _GroupSettingsPage extends StatefulWidget {
   final Future<void> Function() onConnections;
   final Future<void> Function(bool) onAdminsOnly;
   final Future<void> Function() onTorOnly;
+  final Future<void> Function() onSuccessor;
 
   @override
   State<_GroupSettingsPage> createState() => _GroupSettingsPageState();
@@ -990,6 +1019,21 @@ class _GroupSettingsPageState extends State<_GroupSettingsPage> {
                       onTap: _busy
                           ? null
                           : () => _perform(widget.onConnections),
+                    ),
+                  if (active && (details.isOwner || details.successor != null))
+                    ListTile(
+                      key: const ValueKey('group-settings-successor'),
+                      leading: const Icon(Icons.person_add_alt_1_outlined),
+                      title: Text(strings.groupSuccessor),
+                      subtitle: Text(switch (details.successor) {
+                        null => strings.groupSuccessorNone,
+                        final successor =>
+                          '${_groups.nameOf(successor.fingerprint, successor.name)}'
+                              ' · ${strings.groupSuccessorDays(successor.days)}',
+                      }),
+                      onTap: _busy || !details.isOwner
+                          ? null
+                          : () => _perform(widget.onSuccessor),
                     ),
                   if (active && details.canInfo) ...[
                     SwitchListTile(
