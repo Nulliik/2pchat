@@ -66,12 +66,35 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    private var scanResult: MethodChannel.Result? = null
+
+    /** Scans a QR code; the scanner asks for the camera itself. */
+    @Suppress("DEPRECATION")
+    internal fun scanInvite(result: MethodChannel.Result) {
+        if (scanResult != null) {
+            result.success(null)
+            return
+        }
+        scanResult = result
+        try {
+            startActivityForResult(InviteLinks.scanner(this), SCAN)
+        } catch (_: ActivityNotFoundException) {
+            scanResult = null
+            result.error("scan", "No scanner", null)
+        }
+    }
+
     @Suppress("DEPRECATION")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == VPN) {
             vpnResult?.success(resultCode == RESULT_OK)
             vpnResult = null
+            return
+        }
+        if (requestCode == SCAN) {
+            scanResult?.success(InviteLinks.scanned(resultCode, data))
+            scanResult = null
             return
         }
         attachmentFiles?.onActivityResult(requestCode, resultCode, data)
@@ -86,11 +109,14 @@ class MainActivity : FlutterActivity() {
     override fun onDestroy() {
         vpnResult?.success(false)
         vpnResult = null
+        scanResult?.success(null)
+        scanResult = null
         if (app.notifications.activity === this) app.notifications.activity = null
         super.onDestroy()
     }
 
     private companion object {
         const val VPN = 7301
+        const val SCAN = 7302
     }
 }

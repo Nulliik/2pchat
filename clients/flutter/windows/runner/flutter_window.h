@@ -5,7 +5,9 @@
 #include <flutter/flutter_view_controller.h>
 
 #include <memory>
+#include <string>
 
+#include "invite_links.h"
 #include "media_channel.h"
 #include "message_notifications.h"
 #include "video_frames.h"
@@ -16,7 +18,8 @@
 class FlutterWindow : public Win32Window {
  public:
   // Creates a new FlutterWindow hosting a Flutter view running |project|.
-  explicit FlutterWindow(const flutter::DartProject& project);
+  // |invite| is the invitation link it was started with, if any.
+  FlutterWindow(const flutter::DartProject& project, std::string invite);
   virtual ~FlutterWindow();
 
  protected:
@@ -29,10 +32,12 @@ class FlutterWindow : public Win32Window {
  private:
   // The project to run.
   flutter::DartProject project_;
+  std::string invite_;
 
   // The Flutter instance hosted by this window.
   std::unique_ptr<flutter::FlutterViewController> flutter_controller_;
   std::unique_ptr<MessageNotifications> notifications_;
+  std::unique_ptr<InviteLinks> invites_;
   std::unique_ptr<VideoFrames> video_frames_;
   std::unique_ptr<MediaChannel> media_;
   std::unique_ptr<VideoTranscoder> transcoder_;

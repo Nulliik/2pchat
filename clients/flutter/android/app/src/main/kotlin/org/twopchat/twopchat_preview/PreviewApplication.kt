@@ -18,6 +18,8 @@ class PreviewApplication : Application() {
         private set
     internal lateinit var notifications: MessageNotifications
         private set
+    internal lateinit var invites: InviteLinks
+        private set
     private val worker = Executors.newSingleThreadExecutor()
     private val routeWorker = Executors.newSingleThreadExecutor()
     private val discovery by lazy { DiscoveryLease(this) }
@@ -28,6 +30,7 @@ class PreviewApplication : Application() {
         val messenger = engine.dartExecutor.binaryMessenger
         HistoryProtection.channel(messenger)
         notifications = MessageNotifications(this, messenger)
+        invites = InviteLinks(messenger) { notifications.activity as? MainActivity }
         MethodChannel(messenger, "2pchat/engine").setMethodCallHandler { call, result ->
             when (call.method) {
                 "oneTimeSecure" -> {

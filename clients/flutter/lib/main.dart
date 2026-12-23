@@ -29,7 +29,11 @@ void main(List<String> args) {
   final profile = PreviewProfile(
     name: Platform.isWindows ? option?.substring('--profile='.length) : null,
   );
-  startArguments = args;
+  // An update starts the application again, without the invitation.
+  startArguments = [
+    for (final arg in args)
+      if (!arg.startsWith('twopchat:')) arg,
+  ];
   WidgetsFlutterBinding.ensureInitialized();
   unawaited(removeOldCopies());
   runApp(

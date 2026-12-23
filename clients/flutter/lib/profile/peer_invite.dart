@@ -1,11 +1,21 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart';
+
 import '../peer/peer_routes.dart';
 
-const maxPeerInviteLength = 256;
+const maxPeerInviteLength = 1024;
 
-typedef PeerInvite = ({String fingerprint, PeerInviteAddress? address});
+/// An invitation has a [name] to search the device by, or an [address] to dial,
+/// or neither when only the fingerprint is known.
+typedef PeerInvite = ({
+  String fingerprint,
+  String? name,
+  PeerInviteAddress? address,
+});
+
+final _control = RegExp(r'[\x00-\x1f\x7f]');
 
 final _fingerprint = RegExp(r'^[A-Za-z0-9+/]{43}=$');
 final _meshEndpoint = RegExp(
@@ -53,6 +63,19 @@ bool isPeerFingerprint(String value) {
   }
 }
 
+/// The whole code of the search address of [fingerprint], without dashes.
+String peerSearchCode(String fingerprint) =>
+    sha256.convert(utf8.encode(fingerprint)).toString().substring(0, 20);
+
+/// The link with which a friend can add this device without knowing where it
+/// is: they look for it under [name], as with a search address.
+String peerNameInviteLink(String fingerprint, String name) => Uri(
+  scheme: 'twopchat',
+  host: 'invite',
+  path: '/v3',
+  queryParameters: {'key': fingerprint, 'name': name.trim()},
+).toString();
+
 String peerInviteLink(String fingerprint, {PeerInviteAddress? address}) => Uri(
   scheme: 'twopchat',
   host: 'invite',
@@ -67,7 +90,9 @@ String peerInviteLink(String fingerprint, {PeerInviteAddress? address}) => Uri(
 PeerInvite? parsePeerInvite(String input) {
   if (input.length > maxPeerInviteLength) return null;
   final value = input.trim();
-  if (isPeerFingerprint(value)) return (fingerprint: value, address: null);
+  if (isPeerFingerprint(value)) {
+    return (fingerprint: value, name: null, address: null);
+  }
   try {
     final uri = Uri.parse(value);
     if (uri.scheme != 'twopchat' ||
@@ -84,7 +109,13 @@ PeerInvite? parsePeerInvite(String input) {
     }
     final fingerprint = keys.single;
     if (uri.path == '/v1' && query.length == 1) {
-      return (fingerprint: fingerprint, address: null);
+      return (fingerprint: fingerprint, name: null, address: null);
+    }
+    if (uri.path == '/v3' && query.length == 2) {
+      final names = query['name'];
+      final name = names?.length == 1 ? names!.single.trim() : '';
+      if (name.isEmpty || name.contains(_control)) return null;
+      return (fingerprint: fingerprint, name: name, address: null);
     }
     if (uri.path != '/v2' || query.length != 3) return null;
     final route = switch (query['route']) {
@@ -101,7 +132,7 @@ PeerInvite? parsePeerInvite(String input) {
         peerInviteLink(fingerprint, address: address) != value) {
       return null;
     }
-    return (fingerprint: fingerprint, address: address);
+    return (fingerprint: fingerprint, name: null, address: address);
   } on FormatException {
     return null;
   }

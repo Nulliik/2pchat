@@ -1,11 +1,13 @@
 #include "flutter_window.h"
 
 #include <optional>
+#include <utility>
 
 #include "flutter/generated_plugin_registrant.h"
 
-FlutterWindow::FlutterWindow(const flutter::DartProject& project)
-    : project_(project) {}
+FlutterWindow::FlutterWindow(const flutter::DartProject& project,
+                             std::string invite)
+    : project_(project), invite_(std::move(invite)) {}
 
 FlutterWindow::~FlutterWindow() {}
 
@@ -27,6 +29,8 @@ bool FlutterWindow::OnCreate() {
   RegisterPlugins(flutter_controller_->engine());
   notifications_ = std::make_unique<MessageNotifications>(
       GetHandle(), flutter_controller_->engine()->messenger());
+  invites_ = std::make_unique<InviteLinks>(
+      flutter_controller_->engine()->messenger(), std::move(invite_));
   media_ = std::make_unique<MediaChannel>(
       flutter_controller_->engine()->messenger(),
       FlutterDesktopRegistrarGetTextureRegistrar(
@@ -51,6 +55,7 @@ bool FlutterWindow::OnCreate() {
 
 void FlutterWindow::OnDestroy() {
   notifications_.reset();
+  invites_.reset();
   video_frames_.reset();
   transcoder_.reset();
   media_.reset();
@@ -67,6 +72,9 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                               LPARAM const lparam) noexcept {
   if (notifications_ && notifications_->HandleMessage(message, wparam, lparam)) {
     return 0;
+  }
+  if (invites_ && invites_->HandleMessage(hwnd, message, lparam)) {
+    return TRUE;
   }
   // Give Flutter, including plugins, an opportunity to handle window messages.
   if (flutter_controller_) {

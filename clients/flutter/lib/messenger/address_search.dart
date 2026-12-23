@@ -6,8 +6,11 @@ import 'package:material_ui/material_ui.dart';
 import '../l10n/app_localizations.dart';
 import '../keyboard_privacy.dart';
 import '../peer/native_peer_api.dart';
+import '../peer/peer_invite_view.dart';
 import '../peer/peer_route_labels.dart';
 import '../peer/peer_routes.dart';
+import '../profile/invite_links.dart';
+import '../profile/peer_invite.dart';
 import 'hub_search.dart';
 import 'messenger_hub.dart';
 import '../chat/haptics.dart';
@@ -44,6 +47,8 @@ class AddressSearchCard extends StatefulWidget {
     required this.hub,
     required this.searches,
     required this.onFound,
+    this.onInvite,
+    this.initialText = '',
   });
 
   final MessengerHub hub;
@@ -60,12 +65,18 @@ class AddressSearchCard extends StatefulWidget {
   final void Function(String peer, SearchAddress address, PeerRoute route)
   onFound;
 
+  /// Takes an invitation that has no name to search by.
+  final ValueChanged<PeerInvite>? onInvite;
+
+  /// The address or invitation to begin with. The user starts the search.
+  final String initialText;
+
   @override
   State<AddressSearchCard> createState() => _AddressSearchCardState();
 }
 
 class _AddressSearchCardState extends State<AddressSearchCard> {
-  final _address = TextEditingController();
+  late final _address = TextEditingController(text: widget.initialText);
   bool _busy = false;
   bool _stopped = false;
   String? _error;
@@ -92,7 +103,7 @@ class _AddressSearchCardState extends State<AddressSearchCard> {
       // Manual entry remains available.
     }
     if (!mounted || _busy || previous != _address.value) return;
-    if (value == null || value.isEmpty || value.characters.length > 300) {
+    if (value == null || value.isEmpty || value.length > maxPeerInviteLength) {
       setState(
         () => _error = AppLocalizations.of(context).searchAddressInvalid,
       );
@@ -105,9 +116,47 @@ class _AddressSearchCardState extends State<AddressSearchCard> {
     setState(() => _error = null);
   }
 
+  Future<void> _scan() async {
+    final strings = AppLocalizations.of(context);
+    final previous = _address.value;
+    String? value;
+    var failed = false;
+    try {
+      value = (await InviteLinks.instance.scan())?.trim();
+    } on PlatformException {
+      failed = true;
+    }
+    if (!mounted || _busy || previous != _address.value) return;
+    if (failed) {
+      setState(() => _error = strings.scanQrFailed);
+      return;
+    }
+    if (value == null || value.isEmpty) return;
+    if (parsePeerInvite(value) == null && parseSearchAddress(value) == null) {
+      setState(() => _error = strings.inviteInvalid);
+      return;
+    }
+    _address.text = value;
+    await _find();
+  }
+
   Future<void> _find() async {
     final strings = AppLocalizations.of(context);
-    final address = parseSearchAddress(_address.text);
+    final text = _address.text.trim();
+    final invite = parsePeerInvite(text);
+    if (invite != null && invite.name == null && widget.onInvite != null) {
+      setState(() => _error = null);
+      widget.onInvite!(invite);
+      return;
+    }
+    if (invite == null && text.startsWith('twopchat:')) {
+      setState(() => _error = strings.inviteInvalid);
+      return;
+    }
+    final address = switch (invite?.name) {
+      final name? => (name: name, code: peerSearchCode(invite!.fingerprint)),
+      null => parseSearchAddress(text),
+    };
     final searches = widget.searches;
     if (address == null || searches.isEmpty) {
       setState(
@@ -224,7 +273,7 @@ class _AddressSearchCardState extends State<AddressSearchCard> {
                 key: const ValueKey('search-address'),
                 controller: _address,
                 enabled: !_busy,
-                maxLength: 300,
+                maxLength: maxPeerInviteLength,
                 autocorrect: false,
                 enableSuggestions: false,
                 textInputAction: TextInputAction.search,
@@ -263,6 +312,15 @@ class _AddressSearchCardState extends State<AddressSearchCard> {
                 onSubmitted: (_) => unawaited(_find()),
               ),
             ),
+            if (InviteLinks.canScan) ...[
+              const SizedBox(height: 12),
+              OutlinedButton.icon(
+                key: const ValueKey('address-scan'),
+                onPressed: _busy ? null : _scan,
+                icon: const Icon(Icons.qr_code_scanner_rounded),
+                label: Text(strings.scanQr),
+              ),
+            ],
             const SizedBox(height: 12),
             if (_busy)
               OutlinedButton.icon(
@@ -370,6 +428,12 @@ class MyAddressCard extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 8),
+              SharePeerInvite(
+                key: const ValueKey('my-address-invite'),
+                fingerprint: hub.fingerprint,
+                name: hub.ownProfile.name,
+                findable: hub.discoverableNow,
+              ),
             ],
             SwitchListTile(
               key: const ValueKey('discoverable'),

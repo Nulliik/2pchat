@@ -141,6 +141,7 @@ tasks.named("preBuild") { dependsOn(buildPreviewCore, syncPreviewMesh, unpackBri
 dependencies {
     implementation(files(legacyAndroid.resolve("app/libs/yggdrasil.aar")))
     implementation("info.guardianproject:tor-android:0.4.9.11")
+    implementation("com.journeyapps:zxing-android-embedded:4.3.0")
     testImplementation("junit:junit:4.13.2")
     bridgeTransport("org.briarproject:lyrebird-android:0.6.2")
 }

@@ -13,6 +13,7 @@ import '../peer/lan_discovery.dart';
 import '../peer/peer_invite_view.dart';
 import '../peer/peer_route_labels.dart';
 import '../peer/peer_routes.dart';
+import '../profile/invite_links.dart';
 import '../profile/peer_invite.dart';
 import 'address_search.dart';
 import 'background_mode.dart';
@@ -29,12 +30,16 @@ class PairPage extends StatefulWidget {
     this.onBack,
     this.onContactAdded,
     this.embedded = false,
+    this.invite,
   });
 
   final MessengerHub hub;
   final VoidCallback? onBack;
   final ValueChanged<String>? onContactAdded;
   final bool embedded;
+
+  /// The invitation link that opened this page.
+  final OpenedInvite? invite;
 
   @override
   State<PairPage> createState() => _PairPageState();
@@ -76,6 +81,16 @@ class _PairPageState extends State<PairPage> {
       },
     );
     unawaited(_loadAddresses());
+  }
+
+  @override
+  void didUpdateWidget(PairPage old) {
+    super.didUpdateWidget(old);
+    // The invitation shows in the search card, which the other view leaves out.
+    if (widget.invite != null && !identical(widget.invite, old.invite)) {
+      _advancedOptions = false;
+      _error = null;
+    }
   }
 
   @override
@@ -173,13 +188,15 @@ class _PairPageState extends State<PairPage> {
     if (invite.address case final address?) {
       // The invitation names its route; the user starts it before dialing.
       _endpoint.text = address.endpoint;
-      if (address.route != _route) {
-        setState(() {
-          _route = address.route;
+      final ready = widget.hub.routeStatus(address.route)?.ready ?? false;
+      setState(() {
+        _route = address.route;
+        if (!ready) {
           _error = strings.inviteRouteMismatch;
-        });
-        return;
-      }
+          _advancedOptions = true;
+        }
+      });
+      if (!ready) return;
     }
     final endpoint = _endpoint.text.trim();
     setState(() {
@@ -204,6 +221,18 @@ class _PairPageState extends State<PairPage> {
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  /// An invitation without a name: it is dialed at its address, if it has one.
+  void _useInvite(PeerInvite invite) {
+    if (invite.address == null) {
+      setState(
+        () => _error = AppLocalizations.of(context).inviteOnlyFingerprint,
+      );
+      return;
+    }
+    _peer.text = peerInviteLink(invite.fingerprint, address: invite.address);
+    unawaited(_verify(dial: true));
   }
 
   Future<void> _toggleNearby() async {
@@ -418,14 +447,18 @@ class _PairPageState extends State<PairPage> {
         ),
       ),
       const SizedBox(height: 12),
-      ValueListenableBuilder(
-        valueListenable: _endpoint,
-        builder: (_, endpoint, _) => Column(
+      ListenableBuilder(
+        listenable: Listenable.merge([_endpoint, _peer]),
+        builder: (_, _) => Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             FilledButton.icon(
               key: const ValueKey('pair-connect'),
-              onPressed: _busy || !routeReady || endpoint.text.trim().isEmpty
+              // An invitation can bring its own address and route.
+              onPressed:
+                  _busy ||
+                      parsePeerInvite(_peer.text)?.address == null &&
+                          (!routeReady || _endpoint.text.trim().isEmpty)
                   ? null
                   : () => _verify(dial: true),
               icon: const Icon(Icons.verified_user_outlined),
@@ -506,7 +539,10 @@ class _PairPageState extends State<PairPage> {
             children: [
               if (!_advancedOptions) ...[
                 AddressSearchCard(
+                  key: ObjectKey(widget.invite),
                   hub: widget.hub,
+                  initialText: widget.invite?.link ?? '',
+                  onInvite: _useInvite,
                   searches: [
                     // Also those still starting: the search waits for them.
                     for (final route in _bitTorrent.keys)
@@ -625,6 +661,8 @@ class _PairPageState extends State<PairPage> {
                                       ),
                                     SharePeerInvite(
                                       fingerprint: fingerprint,
+                                      name: ownName,
+                                      findable: widget.hub.discoverableNow,
                                       address: inviteAddress,
                                     ),
                                   ],
