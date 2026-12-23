@@ -390,6 +390,11 @@ class _PairPageState extends State<PairPage> {
           if (torBootstrapLabel(strings, status.bootstrapIssue)
               case final detail?)
             Text(detail),
+        if (_route == PeerRoute.tor) ...[
+          Text(strings.torBridgesStuck),
+          const SizedBox(height: 8),
+          TorBridgeChooser(hub: widget.hub),
+        ],
       ],
       if (_route != PeerRoute.direct && status != null)
         Wrap(

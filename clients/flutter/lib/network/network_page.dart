@@ -358,13 +358,16 @@ class TorSettingsPage extends StatelessWidget {
               hint: strings.networkTorHint,
               icon: Icons.security_rounded,
               children: [
-                if (hub.routeStatus(PeerRoute.tor) == null)
+                if (hub.routeStatus(PeerRoute.tor) case final status?
+                    when !status.ready)
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                    child: TorBridgeChooser(hub: hub),
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                    child: Text(strings.torBridgesStuck),
                   ),
               ],
             ),
+            _Heading(strings.torBridgesTitle),
+            TorBridgeChooser(hub: hub),
           ],
         ),
       ),
