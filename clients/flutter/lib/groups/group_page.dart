@@ -40,6 +40,7 @@ import '../pictures/picture_editor.dart';
 import '../stickers/sticker_packs.dart';
 import '../stickers/sticker_motion.dart';
 import '../stickers/sticker_message.dart';
+import '../stickers/sticker_pack_preview.dart';
 import '../stickers/sticker_sheet.dart';
 import '../wallpaper/wallpaper_page.dart';
 import '../wallpaper/chat_wallpapers.dart';
@@ -1036,6 +1037,10 @@ class _GroupPageState extends State<GroupPage> {
     final ref = GroupFileRef(widget.group, post.id, index);
     if (!file.complete) return _FileRow(file: file);
     if (isSticker(file.name, file.size)) {
+      final packId = stickerPackId(file.name);
+      final installed = packId == null
+          ? null
+          : widget.hub.stickers.packById(packId);
       return _GroupPicture(
         key: ValueKey(ref.meta),
         id: ref.meta,
@@ -1049,7 +1054,16 @@ class _GroupPageState extends State<GroupPage> {
           bytes: bytes,
           name: file.name,
           emoji: '🙂',
-          onAsk: !post.mine && post.from.isNotEmpty
+          onViewPack: installed == null
+              ? null
+              : () async {
+                  await showStickerPackPreview(
+                    context: context,
+                    load: () => Future.value(installed),
+                    picture: widget.hub.stickers.picture,
+                  );
+                },
+          onAsk: installed == null && !post.mine && post.from.isNotEmpty
               ? (pack) => widget.hub.engine.askStickers(post.from, pack)
               : null,
           onKeep: (key, emoji) async {

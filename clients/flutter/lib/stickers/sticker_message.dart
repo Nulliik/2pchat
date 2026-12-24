@@ -9,6 +9,7 @@ import '../messenger/messenger_hub.dart';
 import '../peer/peer_message_store.dart';
 import 'builtin_stickers.dart';
 import 'sticker_motion.dart';
+import 'sticker_pack_preview.dart';
 import 'sticker_packs.dart';
 import 'sticker_sheet.dart';
 
@@ -55,13 +56,26 @@ class _StickerMessageState extends State<StickerMessage> {
   Future<void> _open(Uint8List bytes) async {
     final message = widget.message;
     final file = message.file!;
+    final packId = stickerPackId(file.name);
+    final installed = packId == null
+        ? null
+        : widget.hub.stickers.packById(packId);
     await showStickerActions(
       context: context,
       hub: widget.hub,
       bytes: bytes,
       name: file.name,
       emoji: file.label,
-      onAsk: !message.outgoing
+      onViewPack: installed == null
+          ? null
+          : () async {
+              await showStickerPackPreview(
+                context: context,
+                load: () => Future.value(installed),
+                picture: widget.hub.stickers.picture,
+              );
+            },
+      onAsk: installed == null && !message.outgoing
           ? (pack) => widget.hub.requestStickerPack(widget.peer, pack)
           : null,
       onKeep: (key, emoji) =>
@@ -139,6 +153,7 @@ Future<void> showStickerActions({
   required String name,
   required String emoji,
   Future<void> Function(String pack)? onAsk,
+  Future<void> Function()? onViewPack,
   required Future<void> Function(String key, String emoji) onKeep,
 }) async {
   final strings = AppLocalizations.of(context);
@@ -152,7 +167,7 @@ Future<void> showStickerActions({
         child: Image.memory(bytes, fit: BoxFit.contain),
       ),
       actions: [
-        if (onAsk != null &&
+        if ((onAsk != null || onViewPack != null) &&
             pack != null &&
             !builtinPackTitles.containsKey(pack))
           TextButton(
@@ -170,7 +185,10 @@ Future<void> showStickerActions({
   );
   if (!context.mounted) return;
   try {
-    if (action == 'ask' && pack != null && onAsk != null) {
+    if (action == 'ask' && pack != null && onViewPack != null) {
+      await onViewPack();
+      return;
+    } else if (action == 'ask' && pack != null && onAsk != null) {
       await onAsk(pack);
       messenger.showSnackBar(SnackBar(content: Text(strings.stickerAsked)));
     } else if (action == 'keep') {

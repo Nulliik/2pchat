@@ -1027,6 +1027,7 @@ class _ContactChatPageState extends State<ContactChatPage> {
           load: () => widget.hub.stickers.previewReceived(widget.peer, message),
           add: widget.hub.stickers.installPreview,
           discard: widget.hub.stickers.discardPreview,
+          isInstalled: (id) => widget.hub.stickers.packById(id) != null,
           picture: widget.hub.stickers.picture,
         );
       } finally {
@@ -1330,7 +1331,12 @@ class _ContactChatPageState extends State<ContactChatPage> {
       outgoing: message.outgoing,
       online: thread?.presence == PeerPresence.online,
       progress: widget.hub.fileProgress(widget.peer, message.id),
-      onInstall: isStickerPack(file.name) ? () => _install(message) : null,
+      onInstall:
+          isStickerPack(file.name) &&
+              widget.hub.stickers.packById(stickerPackFileId(file.name)!) ==
+                  null
+          ? () => _install(message)
+          : null,
       onOpenOneTime: file.oneTime
           ? () => message.outgoing
                 ? _openOutgoingOneTime(message)

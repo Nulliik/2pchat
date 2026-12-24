@@ -28,6 +28,7 @@ void main() {
     required Future<StickerPack> Function() load,
     required Future<void> Function(StickerPack) add,
     required Future<void> Function(StickerPack) discard,
+    bool Function(String)? isInstalled,
   }) => MaterialApp(
     locale: const Locale('en'),
     supportedLocales: AppLocalizations.supportedLocales,
@@ -44,6 +45,7 @@ void main() {
             load: load,
             add: add,
             discard: discard,
+            isInstalled: isInstalled,
             picture: (_) async => null,
           ),
           child: const Text('Open'),
@@ -129,6 +131,48 @@ void main() {
     },
   );
 
+  testWidgets('an installed pack opens locally without requesting it', (
+    tester,
+  ) async {
+    var viewed = false;
+    var asked = false;
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('en'),
+        supportedLocales: AppLocalizations.supportedLocales,
+        localizationsDelegates: const [
+          AppLocalizations.delegate,
+          ...GlobalMaterialLocalizations.delegates,
+        ],
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: TextButton(
+              onPressed: () => showStickerActions(
+                context: context,
+                hub: _UnusedHub(),
+                bytes: stickerImage,
+                name: '2psticker_friends--hello.webp',
+                emoji: '👋',
+                onViewPack: () async => viewed = true,
+                onAsk: (_) async => asked = true,
+                onKeep: (_, _) async {},
+              ),
+              child: const Text('Open actions'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open actions'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('View pack'));
+    await tester.pumpAndSettle();
+
+    expect(viewed, isTrue);
+    expect(asked, isFalse);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('adds the pack and keeps its imported stickers', (tester) async {
     final installed = <StickerPack>[];
     final discarded = <StickerPack>[];
@@ -155,6 +199,32 @@ void main() {
       findsNothing,
     );
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('an already installed pack cannot be added again', (
+    tester,
+  ) async {
+    final discarded = <StickerPack>[];
+    var added = false;
+    await tester.pumpWidget(
+      app(
+        load: () async => pack,
+        add: (_) async => added = true,
+        discard: (value) async => discarded.add(value),
+        isInstalled: (id) => id == pack.id,
+      ),
+    );
+    await tester.tap(find.byKey(const ValueKey('open-preview')));
+    await tester.pumpAndSettle();
+    expect(find.text('Friends'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('sticker-pack-preview-add')),
+      findsNothing,
+    );
+    expect(added, isFalse);
+    await tester.tap(find.byKey(const ValueKey('sticker-pack-preview-close')));
+    await tester.pumpAndSettle();
+    expect(discarded, [pack]);
   });
 
   testWidgets('keeps the preview open when adding fails', (tester) async {

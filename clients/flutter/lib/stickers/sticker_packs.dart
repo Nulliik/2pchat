@@ -149,6 +149,10 @@ class StickerPacks extends ChangeNotifier {
   StickerPack? pack(String key) =>
       _packs.where((pack) => pack.key == key).firstOrNull;
 
+  /// The installed pack with the ID carried by a sticker message.
+  StickerPack? packById(String id) =>
+      _packs.where((pack) => pack.id == id).firstOrNull;
+
   Future<void> load() async {
     final folder = await _folder();
     if (!await folder.exists()) return;

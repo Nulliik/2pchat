@@ -12,8 +12,9 @@ import 'sticker_sheet.dart';
 Future<bool> showStickerPackPreview({
   required BuildContext context,
   required Future<StickerPack> Function() load,
-  required Future<void> Function(StickerPack) add,
-  required Future<void> Function(StickerPack) discard,
+  Future<void> Function(StickerPack)? add,
+  Future<void> Function(StickerPack)? discard,
+  bool Function(String id)? isInstalled,
   required Future<Uint8List?> Function(PackSticker) picture,
 }) async =>
     await showDialog<bool>(
@@ -23,6 +24,7 @@ Future<bool> showStickerPackPreview({
         load: load,
         add: add,
         discard: discard,
+        isInstalled: isInstalled,
         picture: picture,
       ),
     ) ??
@@ -31,14 +33,16 @@ Future<bool> showStickerPackPreview({
 class _StickerPackPreviewDialog extends StatefulWidget {
   const _StickerPackPreviewDialog({
     required this.load,
-    required this.add,
-    required this.discard,
+    this.add,
+    this.discard,
+    this.isInstalled,
     required this.picture,
   });
 
   final Future<StickerPack> Function() load;
-  final Future<void> Function(StickerPack) add;
-  final Future<void> Function(StickerPack) discard;
+  final Future<void> Function(StickerPack)? add;
+  final Future<void> Function(StickerPack)? discard;
+  final bool Function(String id)? isInstalled;
   final Future<Uint8List?> Function(PackSticker) picture;
 
   @override
@@ -64,12 +68,13 @@ class _StickerPackPreviewDialogState extends State<_StickerPackPreviewDialog> {
 
   @override
   void dispose() {
-    if (!_added) {
+    final discard = widget.discard;
+    if (!_added && discard != null) {
       final pack = _pack;
       if (pack != null) {
-        unawaited(widget.discard(pack));
+        unawaited(discard(pack));
       } else {
-        unawaited(_loading.then<void>(widget.discard, onError: (Object _) {}));
+        unawaited(_loading.then<void>(discard, onError: (Object _) {}));
       }
     }
     super.dispose();
@@ -92,7 +97,7 @@ class _StickerPackPreviewDialogState extends State<_StickerPackPreviewDialog> {
       _addFailed = false;
     });
     try {
-      await widget.add(pack);
+      await widget.add!(pack);
       _added = true;
       if (!mounted) return;
       Haptics.done();
@@ -236,20 +241,21 @@ class _StickerPackPreviewDialogState extends State<_StickerPackPreviewDialog> {
                   style: TextStyle(color: Theme.of(context).colorScheme.error),
                 ),
               ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(24, 8, 24, 20),
-              child: FilledButton.icon(
-                key: const ValueKey('sticker-pack-preview-add'),
-                onPressed: _adding ? null : () => _addPack(pack),
-                icon: _adding
-                    ? const SizedBox.square(
-                        dimension: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.add_rounded),
-                label: Text(strings.stickerPackAdd),
+            if (widget.add != null && widget.isInstalled?.call(pack.id) != true)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(24, 8, 24, 20),
+                child: FilledButton.icon(
+                  key: const ValueKey('sticker-pack-preview-add'),
+                  onPressed: _adding ? null : () => _addPack(pack),
+                  icon: _adding
+                      ? const SizedBox.square(
+                          dimension: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.add_rounded),
+                  label: Text(strings.stickerPackAdd),
+                ),
               ),
-            ),
           ],
         );
       },
