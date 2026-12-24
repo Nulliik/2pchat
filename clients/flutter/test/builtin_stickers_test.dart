@@ -16,11 +16,11 @@ void main() {
 
     expect(builtinPackTitles['funny_animals'], 'funny animals');
     expect(builtinPackTitles.containsKey('animals'), isFalse);
-    expect(animals, hasLength(15));
+    expect(animals, hasLength(30));
     expect(animals.every((sticker) => sticker.illustrated), isTrue);
     expect(animals.every((sticker) => sticker.emoji.isNotEmpty), isTrue);
-    expect(animals.map((sticker) => sticker.id).toSet(), hasLength(15));
-    expect(animals.map((sticker) => sticker.emoji).toSet(), hasLength(15));
+    expect(animals.map((sticker) => sticker.id).toSet(), hasLength(30));
+    expect(animals.map((sticker) => sticker.emoji).toSet(), hasLength(30));
   });
 
   test('sticker entrance stays pending until its animation starts', () {
