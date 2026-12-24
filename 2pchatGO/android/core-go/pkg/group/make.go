@@ -474,9 +474,9 @@ func (s *State) MakePoll(k Signer, question string, options []string, anonymous 
 	return s.Emit(k, Poll, f, "", now)
 }
 
-// Vote for an option of a poll, or take the vote back.
+// Vote for an option of a poll. A vote cannot be changed.
 func (s *State) Vote(k Signer, poll string, option int, now int64) (Event, []Change, error) {
-	if s.Entries[poll] == nil {
+	if s.Entries[poll] == nil || s.votedBy(poll, s.Local, s.NextOwn) {
 		return Event{}, nil, ErrDenied
 	}
 	return s.Emit(k, PollVote, Fields{"option_id": int64(option)}, poll, now)

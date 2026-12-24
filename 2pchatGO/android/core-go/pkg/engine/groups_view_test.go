@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -65,7 +66,9 @@ func TestGroupViews(t *testing.T) {
 	all[1].do(t, id, GroupCommand{Do: "react", Event: first, Text: "+", On: true})
 	all[1].do(t, id, GroupCommand{Do: "react", Event: first, Text: "-", On: true})
 	all[2].do(t, id, GroupCommand{Do: "vote", Event: poll, Option: 1})
-	all[2].do(t, id, GroupCommand{Do: "vote", Event: poll, Option: 0})
+	if _, err := all[2].GroupDo(id, GroupCommand{Do: "vote", Event: poll, Option: 0}); !errors.Is(err, group.ErrDenied) {
+		t.Fatalf("a vote was changed: %v", err)
+	}
 	all[0].do(t, id, GroupCommand{Do: "vote", Event: poll, Option: 1})
 	all[0].do(t, id, GroupCommand{Do: "edit", Event: first, Text: "first"})
 	all[0].do(t, id, GroupCommand{Do: "pin", Event: reply, On: true})
@@ -74,8 +77,9 @@ func TestGroupViews(t *testing.T) {
 		eventually(t, "all is seen", func() bool {
 			m, r, p := n.post(t, id, first), n.post(t, id, reply), n.post(t, id, poll)
 			return m.Edited && m.Text == "first" && len(m.Reactions) == 1 && len(m.Reactions[0].By) == 2 && r.Pinned && r.ReplyTo == first &&
-				r.ReplyText == "first" && r.ReplyName == "N0" && len(p.Options) == 2 && p.Options[1].Text == "b" &&
-				slices.Equal(p.Options[0].By, []string{all[2].Fingerprint}) && slices.Equal(p.Options[1].By, []string{all[0].Fingerprint}) && p.Text == "which?"
+				r.ReplyText == "first" && r.ReplyName == "N0" && len(p.Options) == 2 && p.Options[0].Text == "a" && p.Options[1].Text == "b" &&
+				len(p.Options[0].By) == 0 && len(p.Options[1].By) == 2 && slices.Contains(p.Options[1].By, all[0].Fingerprint) &&
+				slices.Contains(p.Options[1].By, all[2].Fingerprint) && p.Text == "which?"
 		})
 	}
 	if m := all[0].post(t, id, first); !m.Mine || !m.CanEdit || !m.CanDelete || m.Reactions[0].Mine {

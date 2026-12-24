@@ -139,6 +139,7 @@ class GroupPollView extends StatelessWidget {
     final theme = Theme.of(context);
     final total = post.options.fold(0, (sum, o) => sum + o.votes);
     final vote = onVote;
+    final voted = post.options.any((o) => o.mine);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
@@ -152,12 +153,12 @@ class GroupPollView extends StatelessWidget {
         const SizedBox(height: 4),
         for (final (index, option) in post.options.indexed)
           Semantics(
-            button: vote != null,
+            button: vote != null && !voted,
             selected: option.mine,
             child: InkWell(
               key: ValueKey('vote-$index'),
               borderRadius: BorderRadius.circular(8),
-              onTap: vote == null || option.mine ? null : () => vote(index),
+              onTap: vote == null || voted ? null : () => vote(index),
               child: Padding(
                 padding: const EdgeInsets.symmetric(vertical: 6),
                 child: Column(

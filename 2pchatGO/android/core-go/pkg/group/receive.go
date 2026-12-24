@@ -323,7 +323,11 @@ func (s *State) permitted(e Event, by *Person, f Fields) (ok, wait bool) {
 		}
 		_, options, good := parsePoll(s.Content(e.Target))
 		n, whole := whole(f["option_id"])
-		return by.may(PostMessages) && target.Event.Kind == Poll && good && whole && n < int64(len(options)), false
+		if !by.may(PostMessages) || target.Event.Kind != Poll || !good || !whole || n < 0 ||
+			n >= int64(len(options)) || s.votedBy(e.Target, by.Device, e.Sequence) {
+			return false, false
+		}
+		return true, false
 	case Edit, Delete:
 		if target == nil {
 			return false, true

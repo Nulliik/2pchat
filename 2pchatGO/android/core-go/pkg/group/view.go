@@ -96,6 +96,7 @@ func (s *State) Reactions(id string) []Reaction {
 }
 
 // PollOf returns the question of a poll and the votes, one of each member.
+// A member's first vote stands; later ones do not change it.
 func (s *State) PollOf(id string) (question string, options []Option, anonymous, ok bool) {
 	f := s.Content(id)
 	question, texts, ok := parsePoll(f)
@@ -103,22 +104,40 @@ func (s *State) PollOf(id string) (question string, options []Option, anonymous,
 		return "", nil, false, false
 	}
 	anonymous, _ = f["anonymous"].(bool)
-	votes := map[string]int64{}
+	type vote struct{ option, sequence int64 }
+	votes := map[string]vote{}
 	s.onTarget(id, func(e Event, f Fields) {
-		if n, whole := whole(f["option_id"]); e.Kind == PollVote && whole && n < int64(len(texts)) {
-			votes[e.Device] = n
+		n, whole := whole(f["option_id"])
+		if e.Kind != PollVote || !whole || n < 0 || n >= int64(len(texts)) {
+			return
+		}
+		if was, ok := votes[e.Device]; !ok || e.Sequence < was.sequence {
+			votes[e.Device] = vote{n, e.Sequence}
 		}
 	})
 	for i, text := range texts {
 		o := Option{Text: text}
 		for _, d := range slices.Sorted(maps.Keys(votes)) {
-			if votes[d] == int64(i) {
+			if votes[d].option == int64(i) {
 				o.By = append(o.By, d)
 			}
 		}
 		options = append(options, o)
 	}
 	return question, options, anonymous, true
+}
+
+// votedBy reports whether device has an accepted vote for poll with a lower
+// sequence than before.
+func (s *State) votedBy(poll, device string, before int64) bool {
+	for _, id := range s.targets[poll] {
+		e := s.Entries[id]
+		if e != nil && e.Verdict == Accepted && e.Event.Kind == PollVote &&
+			e.Event.Device == device && e.Event.Sequence < before {
+			return true
+		}
+	}
+	return false
 }
 
 // Reads returns for every member the last message it said to have read.

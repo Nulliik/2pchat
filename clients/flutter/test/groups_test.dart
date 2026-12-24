@@ -138,6 +138,49 @@ void main() {
     expect(made!.options, ['One', 'Two']);
   });
 
+  testWidgets('a vote in a poll cannot be changed', (tester) async {
+    final votes = <int>[];
+    await tester.pumpWidget(
+      _app(
+        GroupPollView(
+          post: _post({
+            'kind': 'poll',
+            'text': 'Which?',
+            'options': [
+              {'text': 'a', 'by': <String>[], 'votes': 1, 'mine': true},
+              {'text': 'b', 'by': <String>[], 'votes': 0},
+            ],
+          }),
+          onVote: votes.add,
+        ),
+      ),
+    );
+    await tester.tap(find.byKey(const ValueKey('vote-0')));
+    await tester.tap(find.byKey(const ValueKey('vote-1')));
+    expect(votes, isEmpty);
+  });
+
+  testWidgets('a poll without a vote can be answered once', (tester) async {
+    final votes = <int>[];
+    await tester.pumpWidget(
+      _app(
+        GroupPollView(
+          post: _post({
+            'kind': 'poll',
+            'text': 'Which?',
+            'options': [
+              {'text': 'a', 'by': <String>[], 'votes': 0},
+              {'text': 'b', 'by': <String>[], 'votes': 0},
+            ],
+          }),
+          onVote: votes.add,
+        ),
+      ),
+    );
+    await tester.tap(find.byKey(const ValueKey('vote-1')));
+    expect(votes, [1]);
+  });
+
   testWidgets('an anonymous poll shows only the numbers', (tester) async {
     GroupPollDraft? made;
     await tester.pumpWidget(
