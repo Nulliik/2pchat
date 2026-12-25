@@ -16,7 +16,7 @@ P2P-мессенджер без центрального сервера. Соо�
 
 Готовых сборок этого клиента пока нет, его нужно [собрать самому](clients/flutter/README.md). Поддерживаются Windows x64 и Android 7 и новее.
 
-Файлы `app-debug.apk` в разделе [Releases](https://github.com/Nulliik/2pchat/releases) (версии `v0.0.*`) — это прежний клиент на Kotlin. Новый клиент ставится рядом с ним как отдельное приложение, хранит свой профиль и не переносит из прежнего ни ключ, ни контакты, ни переписку.
+Файлы `app-debug.apk` в разделе [Releases](https://github.com/Nulliik/2pchat/releases) (версии `v0.0.*`) — это прежний клиент на Kotlin. Он больше не развивается, его код — в коммите [`3db95294`](https://github.com/Nulliik/2pchat/tree/3db95294407a46007293c8c2611374d0ebb62393/2pchatGO/android). Новый клиент ставится рядом с ним как отдельное приложение, хранит свой профиль и не переносит из прежнего ни ключ, ни контакты, ни переписку.
 
 ## Безопасность
 
@@ -31,7 +31,6 @@ P2P-мессенджер без центрального сервера. Соо�
 | [clients/flutter](clients/flutter/README.md) | Клиент для Windows и Android |
 | [2pchatGO/android/core-go](2pchatGO/android/core-go/README.md) | Ядро на Go |
 | [docs](docs/README.md) | Протоколы и устройство |
-| [2pchatGO/android](2pchatGO/android/README.md) | Прежний Android-клиент на Kotlin, больше не развивается |
 
 ## Лицензия
 
