@@ -3,6 +3,7 @@ package crypto
 import (
 	"bytes"
 	"crypto/rand"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -45,12 +46,10 @@ func TestMnemonicChecksumRejection(t *testing.T) {
 	}
 
 	words := strings.Fields(mnemonic)
-	// Corrupt the last word
-	if words[23] == "zoo" {
-		words[23] = "abandon"
-	} else {
-		words[23] = "zoo"
-	}
+	// The low bits of the last word are the checksum. Any other word there would
+	// also change the seed, and fit it once in 256 times.
+	last := slices.Index(BIP39Wordlist, words[23])
+	words[23] = BIP39Wordlist[last^1]
 
 	corrupted := strings.Join(words, " ")
 	_, err = SeedFromMnemonic(corrupted)
