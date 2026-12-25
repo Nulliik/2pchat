@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>2PChat: мессенджер без сервера</title>
+<meta name="description" content="P2P-мессенджер для Windows и Android. Сообщения, файлы и группы идут напрямую между устройствами: по прямому каналу, через Yggdrasil или Tor.">
+<meta name="theme-color" content="#0a6a50">
+<link rel="canonical" href="https://nulliik.github.io/2pchat/">
+<link rel="alternate" hreflang="ru" href="https://nulliik.github.io/2pchat/">
+<link rel="alternate" hreflang="en" href="https://nulliik.github.io/2pchat/en/">
+<link rel="alternate" hreflang="x-default" href="https://nulliik.github.io/2pchat/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="2PChat: мессенджер без сервера">
+<meta property="og:description" content="Сообщения, файлы и группы напрямую между устройствами. Windows и Android.">
+<meta property="og:url" content="https://nulliik.github.io/2pchat/">
+<meta property="og:image" content="https://nulliik.github.io/2pchat/img/cover-ru.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="img/icon.png">
+<link rel="preload" href="fonts/golos-text-cyrillic-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#main">К содержанию</a>
+
+<div class="hero">
+  <header>
+    <a class="brand" href="./"><img src="img/logo.png" alt="" width="44" height="44">2PChat</a>
+    <nav aria-label="Разделы">
+      <a href="#routes">Каналы</a>
+      <a href="#features">Возможности</a>
+      <a href="#security">Безопасность</a>
+      <a href="#install">Установка</a>
+      <a href="https://github.com/Nulliik/2pchat">GitHub</a>
+    </nav>
+    <div class="lang" role="group" aria-label="Язык">
+      <span aria-current="true">RU</span><a href="en/" lang="en" hreflang="en" aria-label="English">EN</a>
+    </div>
+  </header>
+
+  <div class="intro">
+    <h1>Мессенджер без&nbsp;сервера посередине</h1>
+    <div>
+      <p>Сообщения, файлы и группы идут прямо с устройства на устройство в зашифрованном виде. Телефон и почта для регистрации не нужны.</p>
+      <p class="actions"><a class="button" href="#install">Установить</a><a class="button line" href="https://github.com/Nulliik/2pchat">Исходный код</a></p>
+    </div>
+  </div>
+
+  <div class="stage">
+    <figure class="phone"><img src="img/phone-ru.webp" width="780" height="1600" alt="Чат на телефоне Анны: сообщения, голосовое и стикер с капибарой"></figure>
+    <svg class="wire" viewBox="0 0 200 60" preserveAspectRatio="none" aria-hidden="true"><path d="M0 30H200"/><path class="flow" d="M0 30H200"/></svg>
+    <figure class="screen"><img src="img/desktop-ru.webp" width="2240" height="1520" alt="Тот же чат у Бориса на компьютере: список чатов слева, переписка справа"></figure>
+  </div>
+</div>
+
+<main id="main">
+<section id="routes" class="paper">
+  <h2>Три пути до собеседника</h2>
+  <p class="lead">Приложение само берёт лучший из разрешённых: прямой, затем Yggdrasil, затем Tor. Канал можно закрепить для всех чатов или для одного контакта, и тогда другой его не подменит.</p>
+  <div class="routes">
+    <article>
+      <h3>Прямой</h3>
+      <svg viewBox="0 0 640 90" role="img" aria-label="Прямая линия между двумя устройствами"><path d="M46 45H594"/><path class="flow" d="M46 45H594"/><use href="#ph" x="6" y="9"/><use href="#pc" x="574" y="17"/></svg>
+      <p>Локальная сеть или интернет с открытым портом. Собеседник видит ваш IP-адрес.</p>
+    </article>
+    <article>
+      <h3>Yggdrasil</h3>
+      <svg viewBox="0 0 640 90" role="img" aria-label="Линия через узлы сети Yggdrasil"><path class="web" d="M170 22L300 70L430 20L500 66M170 22L300 20L430 20M190 72L300 70"/><path d="M46 45H120L170 22L300 70L430 20L480 45H594"/><path class="flow" d="M46 45H120L170 22L300 70L430 20L480 45H594"/><g class="node"><circle cx="170" cy="22" r="9"/><circle cx="300" cy="70" r="9"/><circle cx="430" cy="20" r="9"/><circle class="idle" cx="300" cy="20" r="6"/><circle class="idle" cx="190" cy="72" r="6"/><circle class="idle" cx="500" cy="66" r="6"/></g><use href="#ph" x="6" y="9"/><use href="#pc" x="574" y="17"/></svg>
+      <p>Ячеистая сеть, которая работает за любым роутером. Ваш IP видят только узлы, к которым вы подключены.</p>
+    </article>
+    <article>
+      <h3>Tor</h3>
+      <svg viewBox="0 0 640 90" role="img" aria-label="Линия через цепочку узлов Tor"><path d="M46 45H594"/><path class="flow" d="M46 45H594"/><g class="onion"><circle cx="190" cy="45" r="24"/><circle cx="190" cy="45" r="15"/><circle cx="190" cy="45" r="6"/><circle cx="320" cy="45" r="24"/><circle cx="320" cy="45" r="15"/><circle cx="320" cy="45" r="6"/><circle cx="450" cy="45" r="24"/><circle cx="450" cy="45" r="15"/><circle cx="450" cy="45" r="6"/></g><use href="#ph" x="6" y="9"/><use href="#pc" x="574" y="17"/></svg>
+      <p>Скрывает ваш IP от собеседника, но соединяется дольше. Если Tor заблокирован, помогут мосты.</p>
+    </article>
+  </div>
+</section>
+
+<section id="features" class="mint">
+  <div class="split">
+    <figure class="phone"><img loading="lazy" src="img/group-ru.webp" width="780" height="1600" alt="Группа «Походы выходного дня» с опросом о маршруте"></figure>
+    <div>
+      <h2>Всё, чего ждёшь от мессенджера</h2>
+      <dl>
+        <dt>Личные чаты</dt>
+        <dd>Ответы, правка, реакции, голосовые, видео, альбомы, одноразовые сообщения и файлы до 100&nbsp;МиБ.</dd>
+        <dt>Группы</dt>
+        <dd>Роли, опросы, вложения, упоминания и преемник владельца, если тот надолго пропал.</dd>
+        <dt>Поиск собеседника</dt>
+        <dd>По адресу вида <code>anna#a1b2c3d4-e5f6-a7b8-c9d0</code>, по ссылке, QR-коду или в локальной сети.</dd>
+        <dt>Свой вид</dt>
+        <dd>Светлая, тёмная и чёрная темы, четыре цвета, обои и свои наборы стикеров.</dd>
+        <dt>Доставка</dt>
+        <dd>Собеседник не в сети? Сообщение подождёт на вашем устройстве и уйдёт, когда вы оба будете на связи.</dd>
+      </dl>
+    </div>
+  </div>
+  <div class="stickers" aria-hidden="true">
+    <img loading="lazy" src="img/smug_cat.webp" width="300" height="300" alt="">
+    <img loading="lazy" src="img/orange_capybara.webp" width="300" height="300" alt="">
+    <img loading="lazy" src="img/cool_duck.webp" width="300" height="300" alt="">
+    <img loading="lazy" src="img/surprised_red_panda.webp" width="300" height="300" alt="">
+    <img loading="lazy" src="img/peace_sloth.webp" width="300" height="300" alt="">
+    <img loading="lazy" src="img/scheming_raccoon.webp" width="300" height="300" alt="">
+    <img loading="lazy" src="img/happy_axolotl.webp" width="300" height="300" alt="">
+  </div>
+</section>
+
+<section id="security" class="deep">
+  <h2>Что защищено, а что нет</h2>
+  <p class="notice">2PChat остаётся предварительной версией. Независимого аудита не было, поэтому не полагайтесь на него там, где ошибка опасна.</p>
+  <div class="pair">
+    <div>
+      <h3>Защищено</h3>
+      <ul>
+        <li>Личная переписка: Double Ratchet с прямой секретностью.</li>
+        <li>Группы: общий ключ, который меняется вместе с составом.</li>
+        <li>Тексты, названия чатов, контакты и время сообщений на диске: ключом Keystore на Android и DPAPI на Windows.</li>
+        <li>Вход в приложение: код блокировки и отдельный код, который стирает профиль.</li>
+      </ul>
+    </div>
+    <div>
+      <h3>Не скрывается</h3>
+      <ul>
+        <li>Что вы пользуетесь сетью, когда и сколько данных передаёте.</li>
+        <li>Ваш IP-адрес от трекеров при поиске по адресу или коду.</li>
+        <li>Отпечатки участников внутри группы.</li>
+        <li>Прежние сообщения группы, если ключ текущего состава утёк: внутри него прямой секретности нет.</li>
+        <li>Служебные данные базы на диске: ID собеседников, порядок и состояния сообщений, пути к файлам.</li>
+      </ul>
+    </div>
+  </div>
+  <p><a href="https://github.com/Nulliik/2pchat/blob/main/SECURITY.md">Политика безопасности</a> · <a href="https://github.com/Nulliik/2pchat/blob/main/docs/PROTOCOL.md">Описание протокола</a></p>
+</section>
+
+<section id="install" class="paper">
+  <h2>Установка</h2>
+  <div class="pair">
+    <div>
+      <h3>Готовая сборка</h3>
+      <p>Для Windows x64 и Android 7 или новее. Сборки этого клиента выходят с тегом <code>flutter-v…</code>. Если такого выпуска ещё нет, соберите приложение сами.</p>
+      <p><a class="button" href="https://github.com/Nulliik/2pchat/releases">Открыть Releases</a></p>
+      <p class="small">Файлы <code>app-debug.apk</code> с тегами <code>v0.0.*</code> относятся к прежнему клиенту. Он больше не развивается.</p>
+    </div>
+    <div>
+      <h3>Из исходников</h3>
+      <pre tabindex="0"><code>git clone https://github.com/Nulliik/2pchat
+cd 2pchat/clients/flutter
+flutter pub get
+flutter run -d windows</code></pre>
+      <p>Нужны Flutter, Go и компилятор C++. Для Android ещё SDK и NDK. <a href="https://github.com/Nulliik/2pchat/blob/main/clients/flutter/README.md">Подробная инструкция</a></p>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer>
+  <a class="brand" href="./"><img src="img/logo.png" alt="" width="36" height="36">2PChat</a>
+  <p><a href="https://github.com/Nulliik/2pchat">GitHub</a><a href="https://github.com/Nulliik/2pchat/blob/main/docs/README.md">Документация</a><a href="https://github.com/Nulliik/2pchat/blob/main/LICENSE.txt">Лицензия WTFPL+</a></p>
+</footer>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <g id="ph" class="device"><rect width="40" height="72" rx="8"/><path d="M15 63h10"/></g>
+  <g id="pc" class="device"><rect width="60" height="44" rx="6"/><path d="M18 55h24M30 44v11"/></g>
+</defs></svg>
+</body>
+</html>
