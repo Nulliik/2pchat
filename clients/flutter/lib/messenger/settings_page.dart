@@ -38,6 +38,7 @@ class SettingsPage extends StatefulWidget {
     this.onTraffic,
     this.onStorage,
     this.onBackup,
+    this.onMove,
     this.onNetworkReset,
     this.onNetworkDebugger,
     this.portMapping,
@@ -77,6 +78,7 @@ class SettingsPage extends StatefulWidget {
   final VoidCallback? onTraffic;
   final VoidCallback? onStorage;
   final VoidCallback? onBackup;
+  final VoidCallback? onMove;
   final VoidCallback? onNetworkReset;
   final VoidCallback? onNetworkDebugger;
 
@@ -168,6 +170,7 @@ class _SettingsPageState extends State<SettingsPage> {
           onTraffic: widget.onTraffic,
           onStorage: widget.onStorage,
           onBackup: widget.onBackup,
+          onMove: widget.onMove,
           onNetworkReset: widget.onNetworkReset,
           onNetworkDebugger: widget.onNetworkDebugger,
           portMapping: _portMapping,
@@ -788,6 +791,19 @@ class _SettingsPageState extends State<SettingsPage> {
                       title: strings.backup,
                       subtitle: strings.backupHint,
                       onTap: widget.onBackup,
+                    ),
+                  ),
+                ],
+                if (widget.section == null && widget.onMove != null) ...[
+                  const SizedBox(height: 16),
+                  Card(
+                    child: _SettingsRow(
+                      key: const ValueKey('settings-move'),
+                      icon: Icons.phonelink_rounded,
+                      iconColor: const Color(0xff00897b),
+                      title: strings.moveSend,
+                      subtitle: strings.moveHint,
+                      onTap: widget.onMove,
                     ),
                   ),
                 ],
