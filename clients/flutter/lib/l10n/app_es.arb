@@ -450,7 +450,6 @@
   "updateAutomaticHint": "Una vez al día, en GitHub. GitHub ve su dirección de internet, o la de Tor si las conexiones directas están desactivadas.",
   "updateCheck": "Comprobar ahora",
   "updateInstall": "Descargar e instalar",
-  "updateOpenPage": "Abrir página de la versión",
   "updateDownloading": "Descargando la actualización",
   "updateNoRoute": "Las rutas elegidas no permiten comprobar. Active Tor o permita conexiones directas.",
   "updateSignature": "La actualización no está firmada por el proyecto y no se ha aceptado.",

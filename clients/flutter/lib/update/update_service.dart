@@ -178,28 +178,10 @@ class UpdateService extends ChangeNotifier {
   }
 
   /// Fetches and installs the version that was found. On Windows the application
-  /// ends and starts again; on Android the release page opens in the browser so
-  /// the system installer, not this application, handles the package.
+  /// ends and starts again; on Android the system asks the user and installs.
   Future<void> install() async {
     final update = found;
     if (update == null || stage != UpdateStage.idle) return;
-    if (Platform.isAndroid) {
-      problem = null;
-      stage = UpdateStage.installing;
-      _notify();
-      try {
-        final opened = await _android.invokeMethod<bool>('openUpdatePage', {
-          'page': update.page,
-        });
-        if (opened != true) problem = UpdateProblem.failed;
-      } catch (_) {
-        problem = UpdateProblem.failed;
-      } finally {
-        stage = UpdateStage.idle;
-        _notify();
-      }
-      return;
-    }
     stage = UpdateStage.downloading;
     problem = null;
     done = 0;
@@ -222,6 +204,13 @@ class UpdateService extends ChangeNotifier {
       _progress?.cancel();
       stage = UpdateStage.installing;
       _notify();
+      if (Platform.isAndroid) {
+        final taken = await _android.invokeMethod<bool>('installUpdate', {
+          'path': file,
+        });
+        if (taken != true) problem = UpdateProblem.failed;
+        return;
+      }
       await _installWindows(
         file,
         Directory(path.join(folder.path, update.version)),

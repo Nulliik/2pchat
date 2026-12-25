@@ -450,7 +450,6 @@
   "updateAutomaticHint": "Einmal am Tag bei GitHub. GitHub sieht Ihre Internetadresse oder die von Tor, wenn direkte Verbindungen aus sind.",
   "updateCheck": "Jetzt prüfen",
   "updateInstall": "Herunterladen und installieren",
-  "updateOpenPage": "Release-Seite öffnen",
   "updateDownloading": "Aktualisierung wird geladen",
   "updateNoRoute": "Die gewählten Wege lassen keine Prüfung zu. Schalten Sie Tor ein oder erlauben Sie direkte Verbindungen.",
   "updateSignature": "Die Aktualisierung ist nicht vom Projekt signiert und wurde nicht angenommen.",

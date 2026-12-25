@@ -19,7 +19,8 @@ $verified = (Test-Path -LiteralPath $archive -PathType Leaf) -and
 if (!$verified) {
     $download = Join-Path $cache ('download-' + [Guid]::NewGuid().ToString('N'))
     try {
-        Invoke-WebRequest -Uri "https://dist.torproject.org/torbrowser/$version/$name" -OutFile $download
+        # dist.torproject.org keeps only the current versions.
+        Invoke-WebRequest -Uri "https://archive.torproject.org/tor-package-archive/torbrowser/$version/$name" -OutFile $download
         if ((Get-FileHash -Algorithm SHA256 -LiteralPath $download).Hash -ne $expectedHash) {
             throw 'Tor archive checksum mismatch.'
         }

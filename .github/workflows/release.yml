@@ -1,0 +1,169 @@
+name: release
+
+# Started by hand on main, it publishes the version of pubspec.yaml. On a pull
+# request it does the same with keys made on the spot, and publishes nothing.
+"on":
+  workflow_dispatch:
+    inputs:
+      draft:
+        description: Leave the release as a draft
+        type: boolean
+        default: false
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+      - clients/flutter/pubspec.yaml
+      - clients/flutter/tool/*release*
+      - clients/flutter/tool/*.ps1
+      - clients/flutter/android/app/src/main/**/AppUpdate.kt
+      - clients/flutter/lib/update/**
+      - 2pchatGO/android/core-go/cmd/2pchat-release/**
+      - 2pchatGO/android/core-go/cmd/2pchat-update/**
+      - 2pchatGO/android/core-go/pkg/update/**
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # What would fail after half an hour of building fails here.
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Version
+        id: version
+        env:
+          TRIAL: ${{ github.event_name == 'pull_request' && '--trial' || '' }}
+        run: python3 clients/flutter/tool/check_release.py $TRIAL >> "$GITHUB_OUTPUT"
+
+      - name: Keys
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          READY: ${{ secrets.UPDATE_KEY != '' && secrets.ANDROID_KEYSTORE != '' && secrets.ANDROID_KEYSTORE_PASSWORD != '' }}
+        run: |
+          if [ "$GITHUB_REF" != refs/heads/main ]; then
+            echo "::error::Releases are published from main only"; exit 1
+          fi
+          if [ "$READY" != true ] || grep -q 'const publicKey = ""' 2pchatGO/android/core-go/pkg/update/key.go; then
+            echo "::error::The signing keys are not set up, see clients/flutter/README.md"; exit 1
+          fi
+
+  # Knows no secrets.
+  build:
+    needs: check
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: 2pchatGO/android/core-go/go.mod
+          cache-dependency-path: 2pchatGO/android/core-go/go.sum
+
+      - name: Flutter
+        shell: bash
+        run: |
+          git clone -q --depth 1 --branch 3.50.2 https://github.com/flutter/flutter.git /c/flutter
+          echo 'C:\flutter\bin' >> "$GITHUB_PATH"
+
+      - name: Build
+        shell: powershell
+        run: clients/flutter/tool/package_release.ps1
+
+      - name: Update an installed copy
+        shell: powershell
+        run: clients/flutter/tool/verify_update.ps1
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: unsigned
+          path: release/2PChat-*
+          retention-days: 3
+          compression-level: 0
+
+  publish:
+    needs: [check, build]
+    runs-on: windows-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: 2pchatGO/android/core-go/go.mod
+          cache: false
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: unsigned
+          path: release
+
+      - name: Keys for a trial
+        if: github.event_name == 'pull_request'
+        shell: powershell
+        run: |
+          $file = '2pchatGO/android/core-go/pkg/update/key.go'
+          $code = [IO.File]::ReadAllText("$PWD/$file") -replace 'const publicKey = ".*"', 'const publicKey = ""'
+          [IO.File]::WriteAllText("$PWD/$file", $code)
+          clients/flutter/tool/release_keys.ps1 -Folder "$env:RUNNER_TEMP/keys"
+
+      - name: Keys
+        if: github.event_name == 'workflow_dispatch'
+        shell: powershell
+        env:
+          UPDATE_KEY: ${{ secrets.UPDATE_KEY }}
+          ANDROID_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          $secrets = (New-Item -ItemType Directory "$env:RUNNER_TEMP/keys/github-secrets").FullName
+          foreach ($name in 'UPDATE_KEY', 'ANDROID_KEYSTORE', 'ANDROID_KEYSTORE_PASSWORD') {
+            [IO.File]::WriteAllText("$secrets/$name.txt", [Environment]::GetEnvironmentVariable($name).Trim())
+          }
+
+      - name: Sign
+        shell: powershell
+        run: clients/flutter/tool/sign_release.ps1 -Version $env:VERSION -Secrets "$env:RUNNER_TEMP/keys/github-secrets"
+
+      - name: Forget the keys
+        if: always()
+        shell: powershell
+        run: Remove-Item -Recurse -Force "$env:RUNNER_TEMP/keys" -ErrorAction SilentlyContinue
+
+      - name: Publish
+        if: github.event_name == 'workflow_dispatch'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DRAFT: ${{ inputs.draft }}
+        run: |
+          gh release create "flutter-v$VERSION" release/* --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --title "2PChat $VERSION" \
+            --notes-file clients/flutter/release_notes.md --latest --draft="$DRAFT"

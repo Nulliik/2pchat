@@ -6,6 +6,7 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.embedding.engine.FlutterEngineCache
 import io.flutter.embedding.engine.dart.DartExecutor
 import io.flutter.plugin.common.MethodChannel
+import java.io.File
 import java.util.concurrent.Executors
 
 /**
@@ -79,9 +80,10 @@ class PreviewApplication : Application() {
                         }
                     }
                 }
-                "openUpdatePage" -> {
-                    val page = call.argument<String>("page") ?: ""
-                    result.success(runCatching { AppUpdate.open(this, page) }.getOrDefault(false))
+                "installUpdate" -> worker.execute {
+                    runCatching {
+                        AppUpdate.install(this, File(checkNotNull(call.argument<String>("path")))) { result.success(it) }
+                    }.onFailure { MainThread.post { result.success(false) } }
                 }
                 "appIcon" -> result.success(
                     mapOf("current" to AppIcon.current(this), "available" to AppIcon.ids),
@@ -158,7 +160,7 @@ class PreviewApplication : Application() {
     }
 }
 
-private object MainThread {
+internal object MainThread {
     private val handler = android.os.Handler(android.os.Looper.getMainLooper())
     fun post(block: () -> Unit) {
         handler.post(block)
