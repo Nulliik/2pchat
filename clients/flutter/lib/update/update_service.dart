@@ -15,7 +15,7 @@ import '../peer/peer_routes.dart';
 import '../profile/sealed_text.dart';
 
 /// The version of this application, as pubspec.yaml has it.
-const appVersion = '0.1.0';
+const appVersion = '0.1.1';
 
 /// What the application was started with; it is started so again.
 List<String> startArguments = const [];
