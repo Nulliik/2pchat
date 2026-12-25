@@ -1,6 +1,8 @@
 # ADR 001: Primary Android tree
 
-Status: accepted 2026-08-31; retirement decision updated 2026-09-09.
+Status: superseded 2026-12-25. The main client is [clients/flutter](../../../clients/flutter/README.md); this tree holds the Go core and the former Kotlin client. The text below is kept as it was.
+
+Accepted 2026-08-31; retirement decision updated 2026-09-09.
 
 ## Decision
 

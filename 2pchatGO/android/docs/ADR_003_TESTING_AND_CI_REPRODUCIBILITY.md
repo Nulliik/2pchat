@@ -5,6 +5,8 @@
 
 The release workflow currently assembles a debug APK and does not execute the mandatory gates below. The table describes the intended policy, not existing CI enforcement.
 
+> Written for the Kotlin and Python clients. Current CI: `flutter-verify` (analysis and tests of the Flutter client), `go-verify` (Go core), `android-legacy` (Kotlin client, only when its files change).
+
 ## Context
 As 2PChat expanded into a multi-language, multi-platform architecture (Python desktop client, Go native cryptographic/transport core, and Kotlin Android application), test suites and CI checks diverged:
 1. Some tests hardcoded static ports (e.g. `50123`), causing intermittent test failures on Windows and multi-tenant CI runners.

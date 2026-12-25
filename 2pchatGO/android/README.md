@@ -1,6 +1,14 @@
-# 2PChat Android — Go core
+# Former Android client (Kotlin)
 
-Primary Android release target, reviewed 2026-09-05. Kotlin/Jetpack Compose owns UI, relay and SQLCipher storage; `core-go/` owns native sessions, crypto and transport through CGO/JNI. Group runtime remains in Kotlin.
+This client is no longer developed. The main client is [clients/flutter](../../clients/flutter/README.md).
+
+Kotlin/Jetpack Compose owns UI, relay, groups and SQLCipher storage; [core-go](core-go/README.md) owns native sessions, crypto and transport through CGO/JNI.
+
+The Android build of the Flutter client still takes files from this tree, so they cannot be removed with the rest:
+
+- `core-go/`, the whole core;
+- `app/libs/yggdrasil.aar`;
+- `YggdrasilUserSpaceStack.kt`, `MeshTransport.kt` and `UdpRelaySessions.kt` in `app/src/main/java/com/example/twopchat/yggdrasil`.
 
 ## Build inputs
 
@@ -8,7 +16,7 @@ Source-controlled configuration currently declares:
 
 | Input | Value / source |
 | --- | --- |
-| Go | `1.26.3` in [go.mod](core-go/go.mod) |
+| Go | see [go.mod](core-go/go.mod) |
 | Gradle wrapper | `9.5.0` in [gradle-wrapper.properties](gradle/wrapper/gradle-wrapper.properties) |
 | Android Gradle Plugin / Kotlin | `9.3.1` / `2.3.20` in [libs.versions.toml](gradle/libs.versions.toml) |
 | JVM toolchain | 17 in [app/build.gradle.kts](app/build.gradle.kts) |
@@ -39,7 +47,7 @@ Android instrumentation requires a device/emulator.
 
 ## CI scope
 
-[android-release.yml](../../.github/workflows/android-release.yml) builds this tree on `ci-v*` tags or manual dispatch. It assembles a debug APK; it does not currently run the full Python/Go/Android test gates from ADR 003. Its Go setup still specifies `1.22`, whereas `go.mod` declares `1.26.3`; toolchain download/selection must be accounted for before calling this a pinned reproducible build.
+[android-release.yml](../../.github/workflows/android-release.yml) builds this tree on `ci-v*` tags or manual dispatch. It assembles a debug APK and runs no tests. [android-legacy.yml](../../.github/workflows/android-legacy.yml) runs the unit tests and lint when files of this client change.
 
 ## Documents
 

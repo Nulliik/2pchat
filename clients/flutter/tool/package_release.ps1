@@ -2,7 +2,7 @@
 # Usage from the repository root:
 #   powershell -ExecutionPolicy Bypass -File clients\flutter\tool\package_release.ps1
 # -Flutter names flutter.bat if it is not in PATH. Without
-# clients\flutter\android\key.properties the APKs stay unsigned.
+# clients\flutter\android\key.properties the APKs get the debug key of this computer.
 # -Key names the file with the key that signs versions, -Notes a text about this one;
 # without a key the result offers no update to anyone.
 # The results lie in the folder release. The exit code is 1 when a step failed.
@@ -88,7 +88,7 @@ if ($Key) {
     if ($failed) { throw 'Not signed: see above.' }
     if (-not $Notes) { throw 'A signed version needs -Notes.' }
     $signed = & { $Key, $Notes | ForEach-Object { (Resolve-Path $_).Path } }
-    Push-Location (Join-Path $root '2pchatGOndroid\core-go')
+    Push-Location (Join-Path $root '2pchatGO\android\core-go')
     try {
         go run ./cmd/2pchat-release sign $signed[0] $version $signed[1] $out
         if ($LASTEXITCODE -ne 0) { throw 'The version was not signed.' }
@@ -101,6 +101,6 @@ Get-ChildItem $out -File | Get-FileHash -Algorithm SHA256 |
     Set-Content -Encoding ascii (Join-Path $out 'SHA256SUMS.txt')
 Get-Content (Join-Path $out 'SHA256SUMS.txt')
 if (-not (Test-Path (Join-Path $root 'clients\flutter\android\key.properties'))) {
-    Write-Host 'The APKs are not signed.'
+    Write-Host 'The APKs have the debug key of this computer: do not publish them.'
 }
 if ($failed) { exit 1 }
