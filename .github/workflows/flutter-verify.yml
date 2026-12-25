@@ -10,7 +10,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: flutter-verify-${{ github.ref }}
+  # On main each commit gets its own run: the next one may skip what this one changed.
+  group: flutter-verify-${{ github.event_name == 'push' && github.sha || github.ref }}
   cancel-in-progress: true
 
 jobs:
