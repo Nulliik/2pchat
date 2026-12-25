@@ -21,6 +21,7 @@ import 'messenger/messenger_hub.dart';
 import 'onboarding/onboarding_page.dart';
 import 'profile/backup/backup_file.dart';
 import 'profile/backup/backup_page.dart';
+import 'profile/backup/move_page.dart';
 import 'profile/erase_profile.dart';
 import 'profile/preview_profile.dart';
 import 'theme/twopchat_theme.dart';
@@ -276,6 +277,9 @@ typedef _Opened = ({
 
   // Nothing would be lost if another profile took its place.
   bool empty,
+
+  // The profile is on another device now.
+  bool moved,
 });
 
 class _OpenWorkspaceState extends State<_OpenWorkspace> {
@@ -283,6 +287,7 @@ class _OpenWorkspaceState extends State<_OpenWorkspace> {
   // The introduction ended in this run; an erased profile is introduced again.
   bool _introduced = false;
   bool _restoreFailed = false;
+  bool _moveFailed = false;
 
   /// Messages restored so far, or null when nothing is being restored.
   final _restoring = ValueNotifier<int?>(null);
@@ -309,6 +314,19 @@ class _OpenWorkspaceState extends State<_OpenWorkspace> {
         hubFailureCode: null,
         introduce: false,
         empty: false,
+        moved: false,
+      );
+    }
+    if (await isMoved(profile)) {
+      return (
+        store: store,
+        hub: null,
+        notifier: null,
+        hubFailed: false,
+        hubFailureCode: null,
+        introduce: false,
+        empty: false,
+        moved: true,
       );
     }
     return _openWithNetworkFallback(store, profile);
@@ -343,6 +361,7 @@ class _OpenWorkspaceState extends State<_OpenWorkspace> {
             (await store.listConversations()).every(
               (chat) => chat.lastMessage == null,
             ),
+        moved: false,
       );
     } catch (error, stack) {
       notifier?.close();
@@ -364,6 +383,7 @@ class _OpenWorkspaceState extends State<_OpenWorkspace> {
         hubFailureCode: code,
         introduce: true,
         empty: false,
+        moved: false,
       );
     }
   }
@@ -412,7 +432,8 @@ class _OpenWorkspaceState extends State<_OpenWorkspace> {
         );
         widget.onRestored();
       } catch (_) {
-        _restoreFailed = true;
+        _restoreFailed = !backup.moved;
+        _moveFailed = backup.moved;
       } finally {
         await backup.close();
         _restoring.value = null;
@@ -422,7 +443,22 @@ class _OpenWorkspaceState extends State<_OpenWorkspace> {
     }
 
     _restoring.value = 0;
-    _restoreFailed = false;
+    _restoreFailed = _moveFailed = false;
+    setState(() => _opening = reopen());
+  }
+
+  /// Closes a profile that went to another device, or opens it here again.
+  void _reopen({required bool moved}) {
+    final profile = widget.profile!;
+    final opened = _opening;
+    Future<_Opened> reopen() async {
+      final previous = await opened;
+      await WidgetsBinding.instance.endOfFrame;
+      await _close(previous);
+      await setMoved(profile, moved);
+      return _open();
+    }
+
     setState(() => _opening = reopen());
   }
 
@@ -446,6 +482,12 @@ class _OpenWorkspaceState extends State<_OpenWorkspace> {
       // The previous value stays in the snapshot while a new one is awaited.
       if (snapshot.data case final opened?
           when snapshot.connectionState == ConnectionState.done) {
+        if (opened.moved) {
+          return MovedPage(
+            onErase: _erase,
+            onReturn: () => _reopen(moved: false),
+          );
+        }
         if (opened.hubFailed) {
           final strings = AppLocalizations.of(context);
           return Scaffold(
@@ -477,6 +519,7 @@ class _OpenWorkspaceState extends State<_OpenWorkspace> {
             onDone: () => setState(() => _introduced = true),
             onRestore: opened.empty ? _restore : null,
             restoreFailed: _restoreFailed,
+            moveFailed: _moveFailed,
           );
         }
         return ChatWorkspace(
@@ -486,6 +529,7 @@ class _OpenWorkspaceState extends State<_OpenWorkspace> {
           notifications: opened.notifier?.settings,
           hubFailed: opened.hubFailed,
           onErase: widget.profile == null ? null : _erase,
+          onMoved: widget.profile == null ? null : () => _reopen(moved: true),
           lock: widget.lock,
           accent: widget.accent,
           onAccentChanged: widget.onAccentChanged,

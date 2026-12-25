@@ -506,24 +506,38 @@ class MessengerHub extends ChangeNotifier {
   Future<void> setNetworkMode(NetworkMode mode) =>
       _modeChange = _modeChange.catchError((Object _) {}).then((_) async {
         await network.setMode(mode);
-        await engine.setRoutes(mode.routes);
-        if (!mode.allows(PeerRoute.direct)) {
-          _directPort = null;
-        } else {
-          _directPort ??= await engine.startRoute(PeerRoute.direct);
-        }
-        for (final route in _routes.keys.toList()) {
-          if (mode.allows(route)) continue;
-          _paused.add(route);
-          await stopRoute(route);
-        }
-        for (final route in _paused.where(mode.allows).toList()) {
-          _paused.remove(route);
-          unawaited(startRoute(route).catchError((Object _) {}));
-        }
-        await _publishAddresses();
-        notifyListeners();
+        await _useRoutes({...mode.routes});
       });
+
+  /// Ends all connections and allows no new ones, or goes back to the mode the user
+  /// chose. It is not remembered.
+  Future<void> setOffline(bool offline) =>
+      _modeChange = _modeChange.catchError((Object _) {}).then((_) async {
+        // The engine forgets these without a direct route.
+        _mapped = _upgrades = _lookup = null;
+        _announced.clear();
+        await _useRoutes(offline ? const {} : {...network.mode.routes});
+      });
+
+  Future<void> _useRoutes(Set<PeerRoute> allowed) async {
+    await engine.setRoutes(allowed);
+    if (!allowed.contains(PeerRoute.direct)) {
+      _directPort = null;
+    } else {
+      _directPort ??= await engine.startRoute(PeerRoute.direct);
+    }
+    for (final route in _routes.keys.toList()) {
+      if (allowed.contains(route)) continue;
+      _paused.add(route);
+      await stopRoute(route);
+    }
+    for (final route in _paused.where(allowed.contains).toList()) {
+      _paused.remove(route);
+      unawaited(startRoute(route).catchError((Object _) {}));
+    }
+    await _publishAddresses();
+    notifyListeners();
+  }
 
   /// The one route the user allows for [peer], or null for any.
   PeerRoute? contactOnly(String peer) =>
