@@ -64,6 +64,9 @@ android {
         }
     }
 
+    // Tests of the Yggdrasil stack reach android.util.Log.
+    testOptions.unitTests.isReturnDefaultValues = true
+
     buildTypes {
         release {
             // Local sideloadable release builds use the Android debug key until
