@@ -19,6 +19,8 @@ import 'messenger/file_transfer_files.dart';
 import 'messenger/message_notifier.dart';
 import 'messenger/messenger_hub.dart';
 import 'onboarding/onboarding_page.dart';
+import 'profile/backup/backup_file.dart';
+import 'profile/backup/backup_page.dart';
 import 'profile/erase_profile.dart';
 import 'profile/preview_profile.dart';
 import 'theme/twopchat_theme.dart';
@@ -193,6 +195,7 @@ class _TwopchatAppState extends State<TwopchatApp> {
       profile: widget.profile,
       introduce: widget.introduce,
       lock: _lock,
+      onRestored: () => unawaited(_loadPreferences()),
       accent: _accent,
       onAccentChanged: (value) => setState(() {
         _accent = value;
@@ -228,6 +231,7 @@ class _OpenWorkspace extends StatefulWidget {
     required this.profile,
     required this.introduce,
     required this.lock,
+    required this.onRestored,
     required this.accent,
     required this.onAccentChanged,
     required this.themeMode,
@@ -244,6 +248,9 @@ class _OpenWorkspace extends StatefulWidget {
   final PreviewProfile? profile;
   final bool introduce;
   final AppLock? lock;
+
+  /// Other preferences came with a restored profile.
+  final VoidCallback onRestored;
   final TwopchatAccent accent;
   final ValueChanged<TwopchatAccent> onAccentChanged;
   final ThemeMode themeMode;
@@ -266,12 +273,19 @@ typedef _Opened = ({
   bool hubFailed,
   String? hubFailureCode,
   bool introduce,
+
+  // Nothing would be lost if another profile took its place.
+  bool empty,
 });
 
 class _OpenWorkspaceState extends State<_OpenWorkspace> {
   late Future<_Opened> _opening;
   // The introduction ended in this run; an erased profile is introduced again.
   bool _introduced = false;
+  bool _restoreFailed = false;
+
+  /// Messages restored so far, or null when nothing is being restored.
+  final _restoring = ValueNotifier<int?>(null);
 
   @override
   void initState() {
@@ -283,8 +297,9 @@ class _OpenWorkspaceState extends State<_OpenWorkspace> {
   /// Local chats open first; the network engine is optional so a failure there
   /// never hides local history.
   Future<_Opened> _open() async {
-    final store = await widget.openStore();
     final profile = widget.profile;
+    if (profile != null) await clearUnfinishedRestore(profile);
+    final store = await widget.openStore();
     if (profile == null || !(Platform.isWindows || Platform.isAndroid)) {
       return (
         store: store,
@@ -293,6 +308,7 @@ class _OpenWorkspaceState extends State<_OpenWorkspace> {
         hubFailed: false,
         hubFailureCode: null,
         introduce: false,
+        empty: false,
       );
     }
     return _openWithNetworkFallback(store, profile);
@@ -319,6 +335,14 @@ class _OpenWorkspaceState extends State<_OpenWorkspace> {
         hubFailed: false,
         hubFailureCode: null,
         introduce: needsIntroduction || needsProfile,
+        empty:
+            hub.threads.isEmpty &&
+            hub.groups.rows.isEmpty &&
+            hub.groups.damaged == 0 &&
+            hub.groups.invites.isEmpty &&
+            (await store.listConversations()).every(
+              (chat) => chat.lastMessage == null,
+            ),
       );
     } catch (error, stack) {
       notifier?.close();
@@ -339,6 +363,7 @@ class _OpenWorkspaceState extends State<_OpenWorkspace> {
         hubFailed: true,
         hubFailureCode: code,
         introduce: true,
+        empty: false,
       );
     }
   }
@@ -371,6 +396,36 @@ class _OpenWorkspaceState extends State<_OpenWorkspace> {
     return next.then((_) {});
   }
 
+  /// Puts [backup] in place of this profile, which is empty.
+  void _restore(OpenBackup backup) {
+    final profile = widget.profile!;
+    final opened = _opening;
+    Future<_Opened> reopen() async {
+      try {
+        final previous = await opened;
+        // The screens that use these are gone after this frame.
+        await WidgetsBinding.instance.endOfFrame;
+        await _close(previous);
+        await backup.restore(
+          profile,
+          onMessages: (count) => _restoring.value = count,
+        );
+        widget.onRestored();
+      } catch (_) {
+        _restoreFailed = true;
+      } finally {
+        await backup.close();
+        _restoring.value = null;
+      }
+      await widget.lock?.load();
+      return _open();
+    }
+
+    _restoring.value = 0;
+    _restoreFailed = false;
+    setState(() => _opening = reopen());
+  }
+
   static Future<void> _close(_Opened opened) async {
     opened.notifier?.close();
     await opened.hub?.close();
@@ -380,6 +435,7 @@ class _OpenWorkspaceState extends State<_OpenWorkspace> {
   @override
   void dispose() {
     unawaited(_opening.then(_close).catchError((Object _) {}));
+    _restoring.dispose();
     super.dispose();
   }
 
@@ -419,6 +475,8 @@ class _OpenWorkspaceState extends State<_OpenWorkspace> {
           return OnboardingPage(
             hub: hub,
             onDone: () => setState(() => _introduced = true),
+            onRestore: opened.empty ? _restore : null,
+            restoreFailed: _restoreFailed,
           );
         }
         return ChatWorkspace(
@@ -457,7 +515,12 @@ class _OpenWorkspaceState extends State<_OpenWorkspace> {
                     ),
                   ],
                 )
-              : const CircularProgressIndicator(),
+              : ValueListenableBuilder(
+                  valueListenable: _restoring,
+                  builder: (_, count, _) => BackupProgress(
+                    text: count == null ? null : strings.restoreProgress(count),
+                  ),
+                ),
         ),
       );
     },

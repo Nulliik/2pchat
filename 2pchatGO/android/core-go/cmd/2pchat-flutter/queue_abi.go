@@ -16,6 +16,7 @@ const (
 	laneState  = "state" // quick changes, whose order matters
 	laneDisk   = "disk"
 	laneGroups = "groups"
+	laneBackup = "backup"
 	laneFree   = "" // in no order
 )
 
@@ -35,6 +36,9 @@ func laneOf(req *engineRequest) string {
 		"stickerRead", "stickerStore", "stickerPrepare", "stickerImport", "stickerExport",
 		"updateUnpack":
 		return laneDisk
+	case "backupStart", "backupState", "backupBegin", "backupData", "backupEnd", "backupCancel",
+		"restoreOpen", "restoreNext", "restoreRead", "restoreState", "restoreDone", "restoreClose":
+		return laneBackup
 	case "groups", "groupsOpen", "groupCreate", "groupAccept", "groupDecline":
 		return laneGroups
 	case "group", "groupPosts", "groupPostsAround", "groupSearch", "groupLog", "groupPicture":

@@ -21,6 +21,9 @@ String peerMessageExpiryScope(String peer, String id) =>
 class PeerHistoryDatabase {
   PeerHistoryDatabase._(this.database, this._lease, this._lockPath);
 
+  /// Of the layout.
+  static const version = 9;
+
   static final _opened = <String>{};
   final Database database;
   final RandomAccessFile _lease;
@@ -46,7 +49,7 @@ class PeerHistoryDatabase {
       final db = await databaseFactoryFfi.openDatabase(
         path.join(folder, _fileName),
         options: OpenDatabaseOptions(
-          version: 9,
+          version: version,
           singleInstance: false,
           onConfigure: (db) async {
             await db.execute('PRAGMA synchronous = FULL');

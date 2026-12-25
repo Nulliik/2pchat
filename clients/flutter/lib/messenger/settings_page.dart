@@ -37,6 +37,7 @@ class SettingsPage extends StatefulWidget {
     this.onTrackers,
     this.onTraffic,
     this.onStorage,
+    this.onBackup,
     this.onNetworkReset,
     this.onNetworkDebugger,
     this.portMapping,
@@ -75,6 +76,7 @@ class SettingsPage extends StatefulWidget {
   final VoidCallback? onTrackers;
   final VoidCallback? onTraffic;
   final VoidCallback? onStorage;
+  final VoidCallback? onBackup;
   final VoidCallback? onNetworkReset;
   final VoidCallback? onNetworkDebugger;
 
@@ -165,6 +167,7 @@ class _SettingsPageState extends State<SettingsPage> {
           onTrackers: widget.onTrackers,
           onTraffic: widget.onTraffic,
           onStorage: widget.onStorage,
+          onBackup: widget.onBackup,
           onNetworkReset: widget.onNetworkReset,
           onNetworkDebugger: widget.onNetworkDebugger,
           portMapping: _portMapping,
@@ -772,6 +775,19 @@ class _SettingsPageState extends State<SettingsPage> {
                       title: strings.storage,
                       subtitle: strings.storageHint,
                       onTap: widget.onStorage,
+                    ),
+                  ),
+                ],
+                if (widget.section == null && widget.onBackup != null) ...[
+                  const SizedBox(height: 16),
+                  Card(
+                    child: _SettingsRow(
+                      key: const ValueKey('settings-backup'),
+                      icon: Icons.save_alt_rounded,
+                      iconColor: const Color(0xff5c6bc0),
+                      title: strings.backup,
+                      subtitle: strings.backupHint,
+                      onTap: widget.onBackup,
                     ),
                   ),
                 ],

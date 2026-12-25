@@ -279,6 +279,9 @@ func (e *Engine) OpenGroups(root []byte) error {
 	e.wg.Add(1)
 	defer e.wg.Done()
 	e.mu.Unlock()
+	restored := filepath.Join(e.cfg.StateDir, restoredFile)
+	_, err := os.Stat(restored)
+	fresh := err == nil
 	for _, dir := range group.GroupDirs(g.dir) {
 		st, err := g.openDir(dir)
 		if err != nil || st.S.ID == "" || group.GroupDir(g.dir, st.S.ID) != dir || st.S.Local != group.DeviceID(e.Fingerprint) {
@@ -288,7 +291,15 @@ func (e *Engine) OpenGroups(root []byte) error {
 			g.damaged++
 			continue
 		}
+		if fresh && g.afterRestore(st) != nil {
+			st.Close()
+			g.damaged++
+			continue
+		}
 		g.start(st)
+	}
+	if fresh {
+		_ = os.Remove(restored)
 	}
 	g.loadInvites()
 	e.groupsOn.Store(true)

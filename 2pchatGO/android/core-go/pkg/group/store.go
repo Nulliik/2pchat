@@ -495,6 +495,26 @@ func (st *Store) checkCounter() {
 	}
 }
 
+// SkipOwn leaves out the next n numbers of this device's events, for a store that
+// may be older than what others have of it.
+func (st *Store) SkipOwn(n int64) error {
+	if st.dead || n < 1 {
+		return ErrStore
+	}
+	st.S.NextOwn += n
+	st.S.LastOwn = sum("lost\x00" + st.S.ID)
+	raw := binary.BigEndian.AppendUint64(nil, uint64(st.S.NextOwn))
+	sealed, err := crypto.XChaCha20Poly1305Encrypt(st.key, raw, append([]byte(counterFile), st.S.ID...))
+	if err == nil {
+		err = replaceFile(filepath.Join(st.dir, counterFile), sealed)
+	}
+	if err != nil {
+		return ErrStore
+	}
+	st.counter = st.S.NextOwn
+	return nil
+}
+
 func replaceFile(path string, data []byte) error {
 	tmp, err := os.CreateTemp(filepath.Dir(path), ".new-*")
 	if err != nil {

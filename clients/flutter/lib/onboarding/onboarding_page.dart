@@ -10,6 +10,8 @@ import '../keyboard_privacy.dart';
 import '../messenger/messenger_hub.dart';
 import '../network/network_settings.dart';
 import '../peer/peer_routes.dart';
+import '../profile/backup/backup_file.dart';
+import '../profile/backup/backup_page.dart';
 import '../profile/preview_profile.dart';
 import '../profile/user_profile.dart';
 import '../messenger/file_transfer_files.dart';
@@ -20,10 +22,20 @@ import '../messenger/profile_dialog.dart';
 /// lives, the name, the ways to connect, and whether others may find this
 /// device by its address.
 class OnboardingPage extends StatefulWidget {
-  const OnboardingPage({super.key, required this.hub, required this.onDone});
+  const OnboardingPage({
+    super.key,
+    required this.hub,
+    required this.onDone,
+    this.onRestore,
+    this.restoreFailed = false,
+  });
 
   final MessengerHub hub;
   final VoidCallback onDone;
+
+  /// Puts a backup in place of this profile. Null if it is not empty.
+  final void Function(OpenBackup backup)? onRestore;
+  final bool restoreFailed;
 
   static Future<File> _mark(PreviewProfile profile) async =>
       File(path.join((await profile.directory()).path, 'introduced'));
@@ -103,6 +115,16 @@ class _OnboardingPageState extends State<OnboardingPage> {
         duration: const Duration(milliseconds: 250),
         curve: Curves.easeOutCubic,
       );
+    }
+  }
+
+  Future<void> _restore() async {
+    final backup = await RestorePage.show(context);
+    if (backup == null) return;
+    if (mounted && widget.onRestore != null) {
+      widget.onRestore!(backup);
+    } else {
+      await backup.close();
     }
   }
 
@@ -429,6 +451,21 @@ class _OnboardingPageState extends State<OnboardingPage> {
                         ),
                       ),
                       const SizedBox(height: 10),
+                      if (_page == 0 && widget.onRestore != null) ...[
+                        if (widget.restoreFailed)
+                          Text(
+                            strings.restoreFailed,
+                            key: const ValueKey('onboarding-restore-failed'),
+                            textAlign: TextAlign.center,
+                            style: TextStyle(color: theme.colorScheme.error),
+                          ),
+                        TextButton(
+                          key: const ValueKey('onboarding-restore'),
+                          onPressed: _busy ? null : _restore,
+                          child: Text(strings.restoreTitle),
+                        ),
+                        const SizedBox(height: 6),
+                      ],
                       Row(
                         children: [
                           if (_page > 0) ...[

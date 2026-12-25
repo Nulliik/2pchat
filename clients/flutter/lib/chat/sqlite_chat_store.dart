@@ -15,9 +15,15 @@ import 'chat_store.dart';
 class SqliteChatStore implements ChatStore {
   SqliteChatStore._(this._database, this._cipher);
 
+  /// Of the layout.
+  static const version = 4;
+
   static const _pageSize = 40;
   final Database _database;
   final HistoryCipher _cipher;
+
+  /// For a backup, which copies the rows.
+  Database get database => _database;
 
   static Future<SqliteChatStore> open(
     String path, {
@@ -28,7 +34,7 @@ class SqliteChatStore implements ChatStore {
     final database = await databaseFactoryFfi.openDatabase(
       path,
       options: OpenDatabaseOptions(
-        version: 4,
+        version: version,
         onConfigure: (db) async {
           await db.execute('PRAGMA foreign_keys = ON');
           // Freed pages are overwritten: no earlier clear text stays in them.

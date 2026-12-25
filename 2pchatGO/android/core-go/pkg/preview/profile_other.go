@@ -10,6 +10,8 @@ func LoadStoredSeed(_ string) ([]byte, error) {
 	return nil, ErrProfile
 }
 
+func StoreSeed(_ string, _ []byte) error { return ErrProfile }
+
 func ProtectHistory(_ bool, _ string, _ []byte) ([]byte, error) {
 	return nil, ErrProfile
 }

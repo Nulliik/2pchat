@@ -19,12 +19,34 @@ Future<void> eraseProfile(PreviewProfile profile) async {
     }
     return;
   }
+  await _clearFolder(profile);
+}
+
+/// Makes room for a restored profile and returns the folder for the state of the
+/// engine, which must be closed. Unlike [eraseProfile] it leaves the application
+/// running.
+Future<String> clearProfile(PreviewProfile profile) async {
+  final state = Platform.isAndroid
+      ? await _android.invokeMethod<String>('forgetIdentity')
+      : (await profile.directory()).path;
+  if (state == null) {
+    throw const FileSystemException('Could not clear the profile');
+  }
+  await _clearFolder(profile);
+  return state;
+}
+
+/// Stands in the folder of a profile while it is restored; it is removed last.
+const restoreMark = 'restoring';
+
+Future<void> _clearFolder(PreviewProfile profile) async {
   final directory = await profile.directory();
   await _removeClearAttachments(directory);
   final entries = [
     await for (final entry in directory.list(followLinks: false))
       // Named profiles live inside the folder of the unnamed one.
-      if (profile.name != null || path.basename(entry.path) != 'profiles') entry,
+      if (profile.name != null || path.basename(entry.path) != 'profiles')
+        entry,
   ];
   // The key first: if anything remains, it is sealed for good.
   entries.sort((a, b) => _rank(a).compareTo(_rank(b)));
@@ -74,8 +96,11 @@ Future<void> _removeClearAttachments(Directory profile) async {
   }
 }
 
-int _rank(FileSystemEntity entry) =>
-    path.basename(entry.path) == 'profile-key.dpapi' ? 0 : 1;
+int _rank(FileSystemEntity entry) => switch (path.basename(entry.path)) {
+  'profile-key.dpapi' => 0,
+  restoreMark => 2,
+  _ => 1,
+};
 
 Future<bool> _exists(FileSystemEntity entry) async =>
     await FileSystemEntity.type(entry.path, followLinks: false) !=

@@ -5,7 +5,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show listEquals, visibleForTesting;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart'
-    show ConflictAlgorithm, DatabaseExecutor;
+    show Database, ConflictAlgorithm, DatabaseExecutor;
 
 import '../engine/engine_service.dart' show FileAlbum;
 import '../profile/peer_invite.dart';
@@ -96,6 +96,12 @@ class PeerMessageStore {
   final HistoryCipher _cipher;
   String? _owner;
   bool _hasMessages;
+
+  /// For a backup, which copies the rows.
+  Database get database => _history.database;
+
+  /// Whether the file that [meta] describes is to be seen once.
+  static bool isOneTimeFile(String meta) => _fileInfo(meta).oneTime;
 
   /// The rows name peers by random IDs; who they are is sealed.
   final _peers = <String, String>{};

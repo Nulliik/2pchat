@@ -81,6 +81,30 @@ Future<ChosenFile?> chooseFile() async {
   return ChosenFile(source, file.name, temporary: false);
 }
 
+/// A backup of a profile, of any size.
+Future<ChosenFile?> chooseBackup() async {
+  if (Platform.isAndroid) {
+    try {
+      final file = await _android.invokeMapMethod<String, Object?>(
+        'chooseBackup',
+      );
+      if (file == null) return null;
+      return ChosenFile(
+        file['path'] as String,
+        file['name'] as String,
+        temporary: true,
+      );
+    } on PlatformException catch (error) {
+      throw PeerFailure(error.code);
+    }
+  }
+  final file = await FilePicker.pickFile();
+  final source = file?.path;
+  return source == null
+      ? null
+      : ChosenFile(source, file!.name, temporary: false);
+}
+
 /// Several files to send; empty if cancelled.
 /// Stands in for the system's file chooser in tests.
 @visibleForTesting
@@ -187,7 +211,8 @@ Future<void> saveTextFile(String name, String contents) async {
   }
 }
 
-Future<void> saveStoredFile(
+/// Whether it was saved is known on Android and on Windows alike.
+Future<bool> saveStoredFile(
   String name,
   Future<void> Function(String path) export,
 ) async {
@@ -197,18 +222,20 @@ Future<void> saveStoredFile(
   try {
     await export(clear.path);
     if (Platform.isAndroid) {
-      await _android.invokeMethod<bool>('saveFile', {
-        'path': clear.path,
-        'name': name,
-      });
-      return;
+      return await _android.invokeMethod<bool>('saveFile', {
+            'path': clear.path,
+            'name': name,
+          }) ==
+          true;
     }
     // The dialog needs content: the checked file replaces this placeholder.
     final target = await FilePicker.saveFile(
       fileName: name,
       bytes: Uint8List(1),
     );
-    if (target != null) await clear.copy(target.toFilePath());
+    if (target == null) return false;
+    await clear.copy(target.toFilePath());
+    return true;
   } on PlatformException catch (error) {
     throw PeerFailure(error.code);
   } finally {
