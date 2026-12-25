@@ -77,10 +77,11 @@ jobs:
           go-version-file: 2pchatGO/android/core-go/go.mod
           cache-dependency-path: 2pchatGO/android/core-go/go.sum
 
-      - uses: subosito/flutter-action@1508160852fb97248640997f7cfb38da241df0ba # v2.9.1
-        with:
-          channel: stable
-          flutter-version: 3.50.2
+      - name: Flutter
+        shell: bash
+        run: |
+          git clone -q --depth 1 --branch 3.50.2 https://github.com/flutter/flutter.git /c/flutter
+          echo 'C:\flutter\bin' >> "$GITHUB_PATH"
 
       - name: Build
         shell: powershell
