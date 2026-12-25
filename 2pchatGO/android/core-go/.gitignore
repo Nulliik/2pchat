@@ -1,0 +1,5 @@
+/bin/
+*.test
+*.prof
+*.log
+*.pcap

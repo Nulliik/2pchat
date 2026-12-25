@@ -20,7 +20,7 @@ Your job is to analyze, debug, test, secure, and improve the 2PChat codebase whi
 9. Backward compatibility
 10. Minimal and reviewable changes
 
-The primary targets are the **Go Core (`2pchatGO/android/core-go/`)** and the **Flutter client (`clients/flutter/`)** that calls it through FFI. The JNI rules apply to the former Kotlin client.
+The primary targets are the **Go Core (`2pchatGO/android/core-go/`)** and the **Flutter client (`clients/flutter/`)** that calls it through FFI. The JNI and Jetpack Compose rules are kept for the former Kotlin client (commit [`3db95294`](https://github.com/Nulliik/2pchat/tree/3db95294407a46007293c8c2611374d0ebb62393/2pchatGO/android)).
 
 You must prefer **evidence over assumptions** and **minimal verified changes over broad refactoring**.
 
@@ -1212,7 +1212,7 @@ Network / Peer
 ```
 
 The former Kotlin client reaches the same session, crypto and transport packages
-through JNI (`cmd/lib2pcore`, `pkg/bridge`).
+through JNI; its source is at commit [`3db95294`](https://github.com/Nulliik/2pchat/tree/3db95294407a46007293c8c2611374d0ebb62393/2pchatGO/android).
 
 Do not assume this map is perfectly accurate if the actual source contradicts it.
 
