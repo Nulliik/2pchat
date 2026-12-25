@@ -234,6 +234,8 @@ outbox.json
 
 # Tools of developers and assistants
 .agents/
+.opencode/
+anti-slop/
 .claude/
 AGENTS.md
 .idea/
