@@ -691,7 +691,6 @@
   "updateAutomaticHint": "Once a day, on GitHub. GitHub sees your internet address, or that of Tor if direct connections are off.",
   "updateCheck": "Check now",
   "updateInstall": "Download and install",
-  "updateOpenPage": "Open release page",
   "updateDownloading": "Downloading the update",
   "updateNoRoute": "The chosen routes leave no way to check. Turn on Tor, or allow direct connections.",
   "updateSignature": "The update is not signed by the project, so it was not accepted.",

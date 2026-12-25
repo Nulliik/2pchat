@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -98,11 +96,7 @@ class UpdatePage extends StatelessWidget {
                       FilledButton(
                         key: const ValueKey('update-install'),
                         onPressed: idle ? updates.install : null,
-                        child: Text(
-                          Platform.isAndroid
-                              ? strings.updateOpenPage
-                              : strings.updateInstall,
-                        ),
+                        child: Text(strings.updateInstall),
                       ),
                     OutlinedButton(
                       key: const ValueKey('update-check'),
