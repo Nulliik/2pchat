@@ -14,15 +14,33 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # A skipped job counts as passed, unlike a workflow that did not start.
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      code: ${{ steps.parts.outputs.code }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Changed parts
+        id: parts
+        env:
+          BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || github.event.before }}
+        run: scripts/changed-parts.sh "$BASE" >> "$GITHUB_OUTPUT"
+
   go-core:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: 2pchatGO/android/core-go
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v7
         with:
           go-version-file: 2pchatGO/android/core-go/go.mod
           cache-dependency-path: 2pchatGO/android/core-go/go.sum
@@ -45,13 +63,46 @@ jobs:
       - name: Govulncheck
         run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
 
-      - name: Fuzz smoke (declaration parser)
-        run: go test ./pkg/protocol -run '^$' -fuzz FuzzDeclaration -fuzztime 60s -parallel 2
+      - name: Fuzz smoke
+        env:
+          RUN: ${{ github.run_number }}
+        run: '"$GITHUB_WORKSPACE/scripts/fuzz-smoke.sh" "$RUN"'
+
+  # The Yggdrasil node of the Windows client, a module of its own.
+  mesh:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: clients/flutter/windows/mesh_go
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: clients/flutter/windows/mesh_go/go.mod
+          cache-dependency-path: clients/flutter/windows/mesh_go/go.sum
+
+      # Not under the race detector: it reports the logger that Yggdrasil uses.
+      - name: Unit tests
+        run: go test ./... -timeout 5m
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: Vet for Windows
+        env:
+          GOOS: windows
+        run: go vet ./...
+
+      - name: Govulncheck
+        run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
 
   workflows:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Verify workflow security (anti-shell-injection)
         run: python3 scripts/verify-workflows.py
