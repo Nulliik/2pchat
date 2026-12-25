@@ -59,7 +59,7 @@ flutter run -d windows
 
 Build requirements, building the APK and data locations: [clients/flutter](clients/flutter/README.md) (in Russian).
 
-The `app-debug.apk` files tagged `v0.0.*` belong to the former Kotlin client, which is no longer developed. The new client installs next to it as a separate app and does not import its key, contacts or messages.
+The `app-debug.apk` files tagged `v0.0.*` belong to the former Kotlin client, which is no longer developed; its source is in commit [`3db95294`](https://github.com/Nulliik/2pchat/tree/3db95294407a46007293c8c2611374d0ebb62393/2pchatGO/android). The new client installs next to it as a separate app and does not import its key, contacts or messages.
 
 ## Security
 

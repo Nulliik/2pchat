@@ -4,7 +4,7 @@ Independent Cryptographic Test Vector Generator for 2pchat Group Chat.
 Generates deterministic KAT test vectors for roster_hash and event_id using hashlib.sha256.
 Outputs identical JSON files to:
 - android/core-go/testdata/group_crypto_test_vectors.json
-- android/app/src/test/resources/group_crypto_test_vectors.json
+- the tests of the former Kotlin client (commit 3db95294)
 """
 
 import hashlib

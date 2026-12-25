@@ -38,14 +38,44 @@ class SystemMeshProxyTest {
         }
     }
 
-    private fun ask(proxy: SystemMeshProxy, vararg request: Int): ByteArray =
-        Socket("127.0.0.1", proxy.socksPort).use { socket ->
-            socket.soTimeout = 5000
-            socket.getOutputStream().write(byteArrayOf(5, 1, 0))
-            assertArrayEquals(byteArrayOf(5, 0), socket.getInputStream().readNBytes(2))
+    /** "user:secret" and the port of the proxy. */
+    private fun socks(proxy: SystemMeshProxy): Pair<String, Int> =
+        proxy.socksAddress.split('@').let { it[0] to it[1].substringAfter(':').toInt() }
+
+    private fun signIn(socket: Socket, user: String, secret: String): Int {
+        socket.soTimeout = 5000
+        socket.getOutputStream().write(byteArrayOf(5, 1, 2))
+        assertArrayEquals(byteArrayOf(5, 2), socket.getInputStream().readNBytes(2))
+        socket.getOutputStream().write(
+            byteArrayOf(1, user.length.toByte()) + user.toByteArray() +
+                byteArrayOf(secret.length.toByte()) + secret.toByteArray(),
+        )
+        return socket.getInputStream().readNBytes(2)[1].toInt()
+    }
+
+    private fun ask(proxy: SystemMeshProxy, vararg request: Int): ByteArray {
+        val (login, port) = socks(proxy)
+        return Socket("127.0.0.1", port).use { socket ->
+            assertEquals(0, signIn(socket, login.substringBefore(':'), login.substringAfter(':')))
             socket.getOutputStream().write(ByteArray(request.size) { request[it].toByte() })
             socket.getInputStream().readNBytes(2)
         }
+    }
+
+    @Test
+    fun theSecretIsRequired() {
+        SystemMeshProxy(mesh, port()).use { proxy ->
+            val (login, port) = socks(proxy)
+            Socket("127.0.0.1", port).use { socket ->
+                socket.soTimeout = 5000
+                socket.getOutputStream().write(byteArrayOf(5, 1, 0))
+                assertArrayEquals(byteArrayOf(5, -1), socket.getInputStream().readNBytes(2))
+            }
+            Socket("127.0.0.1", port).use { socket ->
+                assertEquals(1, signIn(socket, login.substringBefore(':'), "0".repeat(32)))
+            }
+        }
+    }
 
     @Test
     fun onlyMeshAddressesAreDialed() {
@@ -64,7 +94,7 @@ class SystemMeshProxyTest {
     fun closingEndsEverything() {
         val port = port()
         val proxy = SystemMeshProxy(mesh, port)
-        val socks = proxy.socksPort
+        val socks = socks(proxy).second
         val waiting = Socket("127.0.0.1", socks).apply { soTimeout = 5000 }
         Thread.sleep(100)
         proxy.close()
