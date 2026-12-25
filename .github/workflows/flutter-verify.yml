@@ -14,13 +14,32 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # A skipped job counts as passed, unlike a workflow that did not start.
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      code: ${{ steps.parts.outputs.code }}
+      windows: ${{ steps.parts.outputs.windows }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Changed parts
+        id: parts
+        env:
+          BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || github.event.before }}
+        run: scripts/changed-parts.sh "$BASE" >> "$GITHUB_OUTPUT"
+
   flutter:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: clients/flutter
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: subosito/flutter-action@v2
         with:
@@ -38,19 +57,21 @@ jobs:
         run: flutter test
 
   android:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: clients/flutter
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: 17
 
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v7
         with:
           go-version-file: 2pchatGO/android/core-go/go.mod
           cache-dependency-path: 2pchatGO/android/core-go/go.sum
@@ -67,3 +88,29 @@ jobs:
       - name: Android unit tests
         working-directory: clients/flutter/android
         run: ./gradlew :app:testDebugUnitTest --console=plain
+
+  # Otherwise an error in the runner shows up only when a release is built.
+  windows:
+    needs: changes
+    if: needs.changes.outputs.windows == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: 2pchatGO/android/core-go/go.mod
+          cache-dependency-path: |
+            2pchatGO/android/core-go/go.sum
+            clients/flutter/windows/mesh_go/go.sum
+
+      - name: Flutter
+        shell: bash
+        run: |
+          git clone -q --depth 1 --branch 3.50.2 https://github.com/flutter/flutter.git /c/flutter
+          echo 'C:\flutter\bin' >> "$GITHUB_PATH"
+
+      - name: Build
+        working-directory: clients/flutter
+        run: flutter build windows --debug
