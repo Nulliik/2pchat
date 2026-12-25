@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:path/path.dart' as path;
@@ -32,6 +33,9 @@ class ContactBook {
 
   final PreviewProfile _profile;
   final HistoryCipher cipher;
+
+  /// Of the layout.
+  static const version = 4;
 
   /// What was opened before, by row and content: unsealing is slow.
   static final _opened = <String, ContactRecord>{};
@@ -185,8 +189,9 @@ class ContactBook {
 
   Future<void> remove(String fingerprint) => _withDatabase(
     (db) => db.transaction((txn) async {
-      for (final MapEntry(key: id, value: record)
-          in (await _rows(txn)).entries) {
+      for (final MapEntry(key: id, value: record) in (await _rows(
+        txn,
+      )).entries) {
         if (record.fingerprint != fingerprint) continue;
         await txn.delete('sealed_contact', where: 'id = ?', whereArgs: [id]);
       }
@@ -221,15 +226,21 @@ class ContactBook {
     await db.execute('DROP TABLE contact');
   }
 
-  Future<T> _withDatabase<T>(Future<T> Function(Database) operation) async {
-    final directory = await _profile.directory();
+  Future<T> _withDatabase<T>(Future<T> Function(Database) operation) async =>
+      withDatabaseIn(await _profile.directory(), operation);
+
+  /// Opens the address book in [directory], also for a backup.
+  Future<T> withDatabaseIn<T>(
+    Directory directory,
+    Future<T> Function(Database) operation,
+  ) async {
     sqfliteFfiInit();
     var upgraded = false;
     final db = await databaseFactoryFfi.openDatabase(
       path.join(directory.path, 'peer_contacts.sqlite3'),
       options: OpenDatabaseOptions(
         singleInstance: false,
-        version: 4,
+        version: version,
         onConfigure: (db) async {
           // Allow a second window using this profile to finish a short write.
           await db.rawQuery('PRAGMA busy_timeout = 3000');

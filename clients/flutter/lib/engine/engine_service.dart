@@ -917,6 +917,37 @@ class EngineService extends ChangeNotifier {
     return commands.call({'command': command, 'token': _token, ...args});
   }
 
+  /// Begins a backup at [path] with the identity. What follows goes to [run].
+  Future<void> startBackup(
+    String path,
+    String password,
+    Future<void> Function(EngineCommands commands) run,
+  ) async {
+    if (_closed) throw const EngineFailure('closed');
+    final commands = await EngineCommands.start();
+    try {
+      await commands.call({
+        'command': 'backupStart',
+        'token': _token,
+        'path': path,
+        'text': password,
+      });
+      try {
+        await run(commands);
+        await commands.call({'command': 'backupState', 'token': _token});
+        await commands.call({'command': 'backupEnd'});
+      } catch (_) {
+        // Also removes the unfinished file.
+        await commands
+            .call({'command': 'backupCancel'})
+            .then<void>((_) {}, onError: (_) {});
+        rethrow;
+      }
+    } finally {
+      commands.stop();
+    }
+  }
+
   Future<void> sendReceipt(String peer, String id) =>
       _run('send', {'peer': peer, 'id': id, 'receipt': true});
 

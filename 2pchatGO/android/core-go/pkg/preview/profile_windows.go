@@ -41,6 +41,21 @@ func LoadStoredSeed(directory string) ([]byte, error) {
 	return seed, nil
 }
 
+// StoreSeed makes seed the identity of the profile in directory, which has none.
+func StoreSeed(directory string, seed []byte) error {
+	if !filepath.IsAbs(directory) || len(seed) != crypto.KeySize {
+		return ErrProfile
+	}
+	protected, err := protectSeed(seed)
+	if err == nil {
+		err = writeNewKey(filepath.Join(directory, profileKeyFile), protected)
+	}
+	if err != nil {
+		return ErrProfile
+	}
+	return nil
+}
+
 func loadOrCreateSeed(path string) ([]byte, error) {
 	seed, err := readProtectedSeed(path)
 	if !errors.Is(err, os.ErrNotExist) {

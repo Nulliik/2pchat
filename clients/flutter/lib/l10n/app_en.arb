@@ -1035,7 +1035,7 @@
   "onboardingWelcomeTitle": "A messenger without servers",
   "onboardingWelcomeText": "Messages, files and groups go straight between devices over encrypted sessions: directly, through Yggdrasil or through Tor. No account, no phone number.",
   "onboardingKeysTitle": "Your key stays on this device",
-  "onboardingKeysText": "The key of your profile is made on this device and sealed by the system. Nobody can restore it: if you remove the app or lose the device, your contacts and chats are gone.",
+  "onboardingKeysText": "The key of your profile is made on this device and sealed by the system. Nobody else can restore it. Save a backup in the settings: without one, your contacts and chats are gone if you remove the app or lose the device.",
   "onboardingNameTitle": "What is your name?",
   "onboardingNameText": "Your contacts see this name. With it you also get an address to share. A profile picture is optional.",
   "profileRequired": "Enter a profile name. A picture is optional.",
@@ -1161,5 +1161,31 @@
         "type": "String"
       }
     }
-  }
+  },
+  "backup": "Backup",
+  "backupHint": "Profile, chats and files in one file, to move to another device",
+  "backupText": "The file holds your profile key, contacts, groups, chats and their files, encrypted with a password. With it you can move to another device or get everything back if you lose this one. The app’s passcode is not included, and neither are view-once messages you haven’t opened.",
+  "backupOneDevice": "Use the profile on one device only. If two run at the same time, each message reaches just one of them and groups may stop accepting your messages.",
+  "backupPassword": "Password",
+  "backupPasswordAgain": "Password again",
+  "backupPasswordHint": "Nobody can recover the password. Without it the file can’t be opened.",
+  "backupPasswordShort": "At least {count} characters.",
+  "@backupPasswordShort": {"placeholders":{"count":{"type":"int"}}},
+  "backupPasswordOther": "The passwords don’t match.",
+  "backupSave": "Save backup",
+  "backupProgress": "Making the backup. Don’t close the app.\nMessages: {count}",
+  "@backupProgress": {"placeholders":{"count":{"type":"int"}}},
+  "backupSaved": "The backup is saved. Keep the file outside this device.",
+  "backupUnread": "{count, plural, one{{count} message couldn’t be read and isn’t included.} other{{count} messages couldn’t be read and aren’t included.}}",
+  "@backupUnread": {"placeholders":{"count":{"type":"int"}}},
+  "backupError": "Couldn’t make the backup. Check that there is enough free space.",
+  "restoreTitle": "Restore from a backup",
+  "restoreText": "Choose the .2pbackup file you saved in the settings of the app on your other device, and enter its password.",
+  "restoreChoose": "Choose a file",
+  "restoreStart": "Restore",
+  "restoreProgress": "Restoring the profile. Don’t close the app.\nMessages: {count}",
+  "@restoreProgress": {"placeholders":{"count":{"type":"int"}}},
+  "restorePasswordWrong": "Wrong password, or the file is damaged.",
+  "restoreError": "This file can’t be opened. It may be damaged or made by a newer version of the app.",
+  "restoreFailed": "Couldn’t restore the profile. The backup file is unchanged, so you can try again."
 }

@@ -150,8 +150,39 @@ internal object PreviewIdentity {
         }
     }
 
+    /**
+     * Forgets the identity and the state of the engine, which must be closed, to make
+     * room for a restored profile. Returns the folder for its state.
+     */
+    @Synchronized
+    fun forget(context: Context): String {
+        AtomicFile(seedFile(context)).delete()
+        KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.deleteEntry(ALIAS)
+        val stateDir = File(context.noBackupFilesDir, "engine")
+        check(!stateDir.exists() || stateDir.deleteRecursively())
+        check(stateDir.mkdirs())
+        return stateDir.absolutePath
+    }
+
+    /** Takes the identity of the backup that the engine has open. */
+    @Synchronized
+    fun restore(context: Context) {
+        val file = AtomicFile(seedFile(context))
+        val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        check(!file.baseFile.exists() && !store.containsAlias(ALIAS))
+        val seed = ByteArray(SEED_SIZE)
+        try {
+            check(restoredSeedNative(seed))
+            saveSeed(file, seed)
+        } finally {
+            seed.fill(0)
+        }
+    }
+
+    private fun seedFile(context: Context) = File(context.noBackupFilesDir, "preview-profile-key")
+
     private fun loadSeed(context: Context): ByteArray {
-        val file = AtomicFile(File(context.noBackupFilesDir, "preview-profile-key"))
+        val file = AtomicFile(seedFile(context))
         val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         val key = store.getKey(ALIAS, null) as? SecretKey
         return if (key != null) {
@@ -184,9 +215,16 @@ internal object PreviewIdentity {
     }
 
     private fun createSeed(file: AtomicFile): ByteArray {
+        val seed = ByteArray(SEED_SIZE)
+        SecureRandom().nextBytes(seed)
+        saveSeed(file, seed)
+        return seed
+    }
+
+    /** Seals [seed] with a new key; clears it if that fails. */
+    private fun saveSeed(file: AtomicFile, seed: ByteArray) {
         // Acquire the output file before generating the key.
         val output = file.startWrite()
-        val seed = ByteArray(SEED_SIZE)
         var published = false
         try {
             val key = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore").run {
@@ -200,7 +238,6 @@ internal object PreviewIdentity {
                     .build())
                 generateKey()
             }
-            SecureRandom().nextBytes(seed)
             val cipher = Cipher.getInstance(CIPHER).apply { init(Cipher.ENCRYPT_MODE, key) }
             val iv = cipher.iv
             check(iv.size == IV_SIZE)
@@ -214,13 +251,14 @@ internal object PreviewIdentity {
             } finally {
                 persisted.fill(0)
             }
-            return seed
         } catch (error: Exception) {
             seed.fill(0)
             if (!published) file.failWrite(output)
             throw error
         }
     }
+
+    private external fun restoredSeedNative(seed: ByteArray): Boolean
 
     private external fun openEngineNative(seed: ByteArray, stateDir: String): String?
 }

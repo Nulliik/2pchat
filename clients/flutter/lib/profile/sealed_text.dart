@@ -18,21 +18,31 @@ class SealedText {
   static const _piece = 3000;
   static const _maxParts = 200;
 
+  /// The sealed pieces in the content of a file, each with what it is bound to.
+  static List<(String, Uint8List)> pieces(String scope, List<int> content) {
+    final parts = (jsonDecode(utf8.decode(content)) as List).cast<String>();
+    if (parts.length > _maxParts) throw const FormatException('size');
+    return [
+      for (var i = 0; i < parts.length; i++)
+        (
+          '$scope/$i/${parts.length}',
+          Uint8List.fromList(base64Decode(parts[i])),
+        ),
+    ];
+  }
+
+  /// The content of a file with these [pieces].
+  static List<int> join(List<Uint8List> pieces) => utf8.encode(
+    jsonEncode([for (final piece in pieces) base64Encode(piece)]),
+  );
+
   /// Null if nothing readable is stored.
   Future<String?> load() async {
     try {
       if (!await file.exists() || await file.length() > 1 << 20) return null;
-      final parts = (jsonDecode(await file.readAsString()) as List)
-          .cast<String>();
-      if (parts.length > _maxParts) return null;
       final text = StringBuffer();
-      for (var i = 0; i < parts.length; i++) {
-        text.write(
-          await _cipher.open(
-            '$scope/$i/${parts.length}',
-            Uint8List.fromList(base64Decode(parts[i])),
-          ),
-        );
+      for (final (at, piece) in pieces(scope, await file.readAsBytes())) {
+        text.write(await _cipher.open(at, piece));
       }
       return text.toString();
     } catch (_) {

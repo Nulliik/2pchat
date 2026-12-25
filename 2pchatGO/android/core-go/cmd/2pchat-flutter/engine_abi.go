@@ -13,6 +13,7 @@ import (
 	"time"
 	"unsafe"
 
+	"twopchat/core/pkg/backup"
 	"twopchat/core/pkg/crypto"
 	"twopchat/core/pkg/engine"
 	"twopchat/core/pkg/group"
@@ -135,7 +136,7 @@ func errorCode(err error) string {
 	for _, known := range []error{engine.ErrClosed, engine.ErrRoute, engine.ErrPeer, engine.ErrOffline,
 		engine.ErrSend, engine.ErrSearch, engine.ErrFile, engine.ErrCode, engine.ErrNotFound, preview.ErrText, preview.ErrProfile, preview.ErrTracker, engine.ErrLink,
 		preview.ErrTrackerWait, preview.ErrAttachment, preview.ErrDHT, preview.ErrDHTWait, preview.ErrBusy,
-		update.ErrSignature, update.ErrUpdate} {
+		backup.ErrPassword, backup.ErrBackup, update.ErrSignature, update.ErrUpdate} {
 		if errors.Is(err, known) {
 			return known.Error()
 		}
@@ -250,6 +251,10 @@ func engineDispatch(req engineRequest) engineResponse {
 			return engineResponse{Error: errorCode(err)}
 		}
 		return engineResponse{Data: data}
+	case "backupBegin", "backupData", "backupEnd", "backupCancel":
+		return writeBackup(req)
+	case "restoreOpen", "restoreNext", "restoreRead", "restoreState", "restoreDone", "restoreClose":
+		return readBackup(req)
 	case "routeKey":
 		key, err := engine.RouteKey(req.Route, req.Seed)
 		if err != nil {
@@ -508,6 +513,10 @@ func engineDispatch(req engineRequest) engineResponse {
 		return engineResponse{DHT: &result}
 	case "stopFind":
 		e.StopFind(req.Route, req.SearchID)
+	case "backupStart":
+		err = startBackup(e, req.Path, req.Text)
+	case "backupState":
+		err = backupState(e)
 	case "groupsOpen":
 		defer crypto.Zeroize(req.GroupKey)
 		err = e.OpenGroups(req.GroupKey)

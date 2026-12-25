@@ -27,6 +27,8 @@ import '../messenger/storage_page.dart';
 import '../peer/peer_message_store.dart';
 import '../peer/peer_routes.dart';
 import '../peer/peer_notifications.dart';
+import '../profile/backup/backup_file.dart';
+import '../profile/backup/backup_page.dart';
 import '../profile/invite_links.dart';
 import '../profile/preview_profile.dart';
 import '../theme/twopchat_theme.dart';
@@ -39,6 +41,7 @@ import 'haptics.dart';
 import 'chat_view_model.dart';
 import 'local_files.dart';
 import 'conversation_preferences.dart';
+import 'sqlite_chat_store.dart';
 
 class ChatWorkspace extends StatefulWidget {
   const ChatWorkspace({
@@ -452,6 +455,25 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
               onStorage: hub == null
                   ? null
                   : () => StoragePage.open(context, hub),
+              onBackup: switch (widget.store) {
+                final SqliteChatStore store when hub != null => () => unawaited(
+                  BackupPage.open(context, (
+                    target,
+                    password,
+                    onMessages,
+                  ) async {
+                    await _preferences.flush();
+                    return createBackup(
+                      hub,
+                      store,
+                      target,
+                      password,
+                      onMessages: onMessages,
+                    );
+                  }),
+                ),
+                _ => null,
+              },
               onNetworkReset: hub == null
                   ? null
                   : () => NetworkResetPage.open(context, hub),

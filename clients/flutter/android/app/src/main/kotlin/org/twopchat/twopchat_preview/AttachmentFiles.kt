@@ -17,6 +17,7 @@ internal class AttachmentFiles(private val activity: Activity, messenger: Binary
     private var pending: MethodChannel.Result? = null
     private var copying = false
     private var several = false
+    private var maxFile = MAX_FILE
     private var mimeType = "*/*"
     private var saving: File? = null
 
@@ -26,6 +27,11 @@ internal class AttachmentFiles(private val activity: Activity, messenger: Binary
                 "choose" -> choose(result, copy = false)
                 // Large files: a private copy on the way in, a stream on the way out.
                 "chooseFile" -> choose(result, copy = true)
+                // A backup of a profile may be larger than any file of a message.
+                "chooseBackup" -> {
+                    mimeType = "*/*"
+                    choose(result, copy = true, limit = Long.MAX_VALUE)
+                }
                 "chooseImage" -> chooseImage(result)
                 "chooseFiles" -> {
                     mimeType = call.argument<String>("mimeType") ?: "*/*"
@@ -50,6 +56,7 @@ internal class AttachmentFiles(private val activity: Activity, messenger: Binary
         }
         pending = result
         copying = true
+        maxFile = MAX_FILE
         several = false
         val intent = if (android.os.Build.VERSION.SDK_INT >= 33) {
             // Android's dedicated photo-only picker (not the generic Files UI).
@@ -102,6 +109,7 @@ internal class AttachmentFiles(private val activity: Activity, messenger: Binary
         }
         pending = result
         copying = true
+        maxFile = MAX_FILE
         several = true
         val usePhotoPicker = android.os.Build.VERSION.SDK_INT >= 33 &&
             selectedMimeType == "image/*"
@@ -134,6 +142,7 @@ internal class AttachmentFiles(private val activity: Activity, messenger: Binary
         }
         pending = result
         copying = true
+        maxFile = MAX_FILE
         several = true
         val intent = Intent(Intent.ACTION_GET_CONTENT).apply {
             type = "*/*"
@@ -162,6 +171,7 @@ internal class AttachmentFiles(private val activity: Activity, messenger: Binary
         }
         pending = result
         copying = true
+        maxFile = MAX_FILE
         several = true
         val intent = Intent(Intent.ACTION_PICK).apply {
             setDataAndType(
@@ -180,13 +190,14 @@ internal class AttachmentFiles(private val activity: Activity, messenger: Binary
         }
     }
 
-    private fun choose(result: MethodChannel.Result, copy: Boolean, many: Boolean = false) {
+    private fun choose(result: MethodChannel.Result, copy: Boolean, many: Boolean = false, limit: Long = MAX_FILE) {
         if (pending != null) {
             result.error("attachment", "A document is already being selected", null)
             return
         }
         pending = result
         copying = copy
+        maxFile = limit
         several = many
         val selectedMimeType = mimeType
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
@@ -300,7 +311,7 @@ internal class AttachmentFiles(private val activity: Activity, messenger: Binary
                         val received = input.read(buffer)
                         if (received < 0) break
                         length += received
-                        if (length > MAX_FILE) throw AttachmentSizeException()
+                        if (length > maxFile) throw AttachmentSizeException()
                         output.write(buffer, 0, received)
                     }
                     buffer.fill(0)

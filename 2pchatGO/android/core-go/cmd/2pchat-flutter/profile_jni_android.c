@@ -36,6 +36,28 @@ Java_org_twopchat_twopchat_1preview_PreviewIdentity_openEngineNative(
     return response;
 }
 
+extern int EngineRestoredSeed(unsigned char *buffer, int size);
+
+// Copies the seed of the backup that is open to target.
+JNIEXPORT jboolean JNICALL
+Java_org_twopchat_twopchat_1preview_PreviewIdentity_restoredSeedNative(
+    JNIEnv *env, jobject self, jbyteArray target) {
+    const int seed_size = 32;
+    jbyte seed[32] = {0};
+    if (!target || (*env)->GetArrayLength(env, target) != seed_size) {
+        return JNI_FALSE;
+    }
+    jboolean done = EngineRestoredSeed((unsigned char *)seed, seed_size) == 0;
+    if (done) {
+        (*env)->SetByteArrayRegion(env, target, 0, seed_size, seed);
+    }
+    volatile jbyte *sensitive = seed;
+    for (int i = 0; i < seed_size; ++i) {
+        sensitive[i] = 0;
+    }
+    return done;
+}
+
 extern long long EngineMediaSize(long long handle);
 extern int EngineMediaRead(long long handle, long long offset, unsigned char *buffer, int size);
 

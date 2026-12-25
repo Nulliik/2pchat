@@ -59,6 +59,23 @@ class PreviewApplication : Application() {
                         )
                     }
                 }
+                // Both only while the engine is closed.
+                "forgetIdentity", "restoreIdentity" -> worker.execute {
+                    val reply = runCatching {
+                        if (call.method == "forgetIdentity") {
+                            PreviewIdentity.forget(this)
+                        } else {
+                            PreviewIdentity.restore(this)
+                            null
+                        }
+                    }
+                    MainThread.post {
+                        reply.fold(
+                            onSuccess = { result.success(it) },
+                            onFailure = { result.error("identity", "Could not replace the identity", null) },
+                        )
+                    }
+                }
                 "background" -> result.success(BackgroundMode.enabled(this))
                 "setBackground" -> {
                     BackgroundMode.set(this, call.argument<Boolean>("enabled") == true)
