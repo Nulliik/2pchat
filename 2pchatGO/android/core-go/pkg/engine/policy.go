@@ -7,9 +7,10 @@ import "slices"
 // that would show this device's address to a contact who must not know it.
 
 // SetRoutes allows only these routes, for every contact. The others stop: their
-// listeners, searches and sessions end, and StartRoute refuses them.
+// listeners, searches and sessions end, and StartRoute refuses them. An empty list
+// that is not nil keeps the engine offline.
 func (e *Engine) SetRoutes(routes []Route) error {
-	if len(routes) == 0 || slices.ContainsFunc(routes, func(r Route) bool { return !knownRoute(r) }) {
+	if routes == nil || slices.ContainsFunc(routes, func(r Route) bool { return !knownRoute(r) }) {
 		return ErrRoute
 	}
 	allowed := map[Route]bool{}

@@ -52,7 +52,7 @@ const contactsFile = 'peer_contacts.sqlite3';
 const localChatsFile = 'local_chats.sqlite3';
 
 /// The latest layout of each database that this version can read.
-const _versions = {
+const backupLayouts = {
   historyFile: PeerHistoryDatabase.version,
   contactsFile: ContactBook.version,
   localChatsFile: SqliteChatStore.version,
@@ -432,7 +432,7 @@ Future<void> readProfile(
     await file.writeAsBytes(kept, flush: true);
   }
   // The rest is of no use without them.
-  for (final name in _versions.keys) {
+  for (final name in backupLayouts.keys) {
     if (!done.contains('$_rows$name')) throw backupFailure;
   }
 }
@@ -496,7 +496,7 @@ Future<void> _readDatabase(
   HistoryCipher cipher,
   void Function(int count)? onMessages,
 ) async {
-  final newest = _versions[name];
+  final newest = backupLayouts[name];
   if (newest == null) return; // Of a later version.
   sqfliteFfiInit();
   final db = await databaseFactoryFfi.openDatabase(

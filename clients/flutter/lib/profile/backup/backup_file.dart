@@ -57,6 +57,9 @@ class _EngineSink implements BackupSink {
 class OpenBackup {
   OpenBackup._(this._commands, this._file, this.fingerprint);
 
+  /// Whether it came straight from the old device, which is switched off.
+  bool moved = false;
+
   final EngineCommands _commands;
   final ChosenFile _file;
 
@@ -121,6 +124,22 @@ class OpenBackup {
     }
     _commands.stop();
     await _file.discard();
+  }
+}
+
+Future<File> _moveMark(PreviewProfile profile) async =>
+    File(path.join((await profile.directory()).path, 'moved'));
+
+/// Whether the profile went to another device and must not be used here.
+Future<bool> isMoved(PreviewProfile profile) async =>
+    (await _moveMark(profile)).exists();
+
+Future<void> setMoved(PreviewProfile profile, bool moved) async {
+  final mark = await _moveMark(profile);
+  if (moved) {
+    await mark.writeAsString('', flush: true);
+  } else if (await mark.exists()) {
+    await mark.delete();
   }
 }
 

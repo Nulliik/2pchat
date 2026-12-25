@@ -100,7 +100,7 @@ class _BackupPageState extends State<BackupPage> {
   @override
   Widget build(BuildContext context) {
     final strings = AppLocalizations.of(context);
-    return _BackupScaffold(
+    return BackupScaffold(
       title: strings.backup,
       busy: _busy,
       children: [
@@ -225,7 +225,7 @@ class _RestorePageState extends State<RestorePage> {
   @override
   Widget build(BuildContext context) {
     final strings = AppLocalizations.of(context);
-    return _BackupScaffold(
+    return BackupScaffold(
       title: strings.restoreTitle,
       busy: _busy,
       children: [
@@ -287,8 +287,9 @@ class BackupProgress extends StatelessWidget {
   );
 }
 
-class _BackupScaffold extends StatelessWidget {
-  const _BackupScaffold({
+class BackupScaffold extends StatelessWidget {
+  const BackupScaffold({
+    super.key,
     required this.title,
     required this.busy,
     required this.children,

@@ -29,6 +29,7 @@ import '../peer/peer_routes.dart';
 import '../peer/peer_notifications.dart';
 import '../profile/backup/backup_file.dart';
 import '../profile/backup/backup_page.dart';
+import '../profile/backup/move_page.dart';
 import '../profile/invite_links.dart';
 import '../profile/preview_profile.dart';
 import '../theme/twopchat_theme.dart';
@@ -52,6 +53,7 @@ class ChatWorkspace extends StatefulWidget {
     this.notifications,
     this.hubFailed = false,
     this.onErase,
+    this.onMoved,
     this.lock,
     this.accent = TwopchatAccent.mint,
     this.onAccentChanged,
@@ -75,6 +77,9 @@ class ChatWorkspace extends StatefulWidget {
 
   /// Erases the profile after the user confirmed it.
   final VoidCallback? onErase;
+
+  /// The profile went to another device.
+  final VoidCallback? onMoved;
   final AppLock? lock;
   final TwopchatAccent accent;
   final ValueChanged<TwopchatAccent>? onAccentChanged;
@@ -331,6 +336,18 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
     }
   }
 
+  WriteBackup _writeBackup(MessengerHub hub, SqliteChatStore store) =>
+      (target, password, onMessages) async {
+        await _preferences.flush();
+        return createBackup(
+          hub,
+          store,
+          target,
+          password,
+          onMessages: onMessages,
+        );
+      };
+
   @override
   Widget build(BuildContext context) => Scaffold(
     body: SafeArea(
@@ -457,21 +474,24 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
                   : () => StoragePage.open(context, hub),
               onBackup: switch (widget.store) {
                 final SqliteChatStore store when hub != null => () => unawaited(
-                  BackupPage.open(context, (
-                    target,
-                    password,
-                    onMessages,
-                  ) async {
-                    await _preferences.flush();
-                    return createBackup(
-                      hub,
-                      store,
-                      target,
-                      password,
-                      onMessages: onMessages,
-                    );
-                  }),
+                  BackupPage.open(context, _writeBackup(hub, store)),
                 ),
+                _ => null,
+              },
+              onMove: switch (widget.store) {
+                final SqliteChatStore store
+                    when hub != null && widget.onMoved != null =>
+                  () => unawaited(
+                    MovePage.show(
+                      context,
+                      source: MoveSource(
+                        write: _writeBackup(hub, store),
+                        setOffline: hub.setOffline,
+                        switchOff: () => setMoved(hub.profile, true),
+                        onMoved: widget.onMoved!,
+                      ),
+                    ),
+                  ),
                 _ => null,
               },
               onNetworkReset: hub == null

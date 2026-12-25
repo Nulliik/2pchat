@@ -204,6 +204,14 @@ func TestOnlyAllowedRoutesRun(t *testing.T) {
 	if direct.conns.Load() != dials || a.online(b.Fingerprint) {
 		t.Fatal("reached directly")
 	}
+	if err := a.SetRoutes([]Route{}); err != nil {
+		t.Fatal(err)
+	}
+	for _, route := range []Route{Direct, Mesh, Onion} {
+		if _, err := a.StartRoute(route, ""); !errors.Is(err, ErrRoute) {
+			t.Fatalf("%s started offline: %v", route, err)
+		}
+	}
 	if err := a.SetRoutes([]Route{Direct, Mesh, Onion}); err != nil {
 		t.Fatal(err)
 	}
