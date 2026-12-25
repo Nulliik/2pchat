@@ -1,7 +1,7 @@
 name: twopchat_preview
 description: The 2PChat client for Windows and Android.
 publish_to: none
-version: 0.1.0+1
+version: 0.1.1+2
 
 environment:
   sdk: ^3.14.0
