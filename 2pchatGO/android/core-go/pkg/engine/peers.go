@@ -376,7 +376,7 @@ func (e *Engine) sendRouted(fingerprint string, fields map[string]any) (Route, e
 
 // copyFields gives each attempt its own map: SendReliable adds the transport ID.
 func copyFields(fields map[string]any) map[string]any {
-	out := make(map[string]any, len(fields)+1)
+	out := make(map[string]any, len(fields))
 	for k, v := range fields {
 		out[k] = v
 	}
