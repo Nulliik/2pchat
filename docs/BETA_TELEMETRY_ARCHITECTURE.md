@@ -1,5 +1,8 @@
 # Beta diagnostics for public GitHub reports
 
+> This describes the former Kotlin client. The Flutter client has no diagnostic
+> report.
+
 Version: 2.0 — 2026-09-09. Replaces the supplied v1.0 proposal for the local
 diagnostic reporting feature. Implementation target: `2pchatGO/android`.
 

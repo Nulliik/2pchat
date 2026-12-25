@@ -43,7 +43,17 @@ var (
 	ErrSessionClosed   = errors.New("session is closed")
 	ErrHandshakeFailed = errors.New("X3DH handshake failed")
 	ErrAckTimeout      = errors.New("ACK for message not received")
+	// ErrPayloadTooLarge rejects a frame before the ratchet advances, because
+	// the receiver closes the connection on any frame above MaxFrameSize.
+	ErrPayloadTooLarge = errors.New("payload exceeds frame limit")
 )
+
+// maxPlaintextFrame is the largest plaintext whose encrypted packet still fits
+// the receiver's frame limit.
+// Packet layout: version and flags bytes, obfuscated header, SecretBox nonce
+// and ciphertext, authentication tag.
+const maxPlaintextFrame = transport.MaxFrameSize - (2 + crypto.ObfuscatedHeaderLen +
+	crypto.SecretBoxNonceSize + crypto.SecretBoxOverhead + crypto.PacketTagLen)
 
 // Session represents an active, authenticated, and encrypted P2P connection over net.Conn.
 type Session struct {
@@ -61,9 +71,34 @@ type Session struct {
 
 	drState      *crypto.SessionState
 	messageQueue chan map[string]any
+	inbox        *inbox
+	lastFrameAt  int64
+	closeReason  atomic.Value
+
+	keepaliveInterval time.Duration
+	keepaliveIdle     time.Duration
+	// lastReadAt is when the last bytes came, also of a frame that is not whole
+	// yet: a large frame may take long on a slow link.
+	lastReadAt int64
+	patient    bool
+
+	acks      *ackQueue
+	confirmed chan struct{} // closed by the first authenticated frame
+	confirm   sync.Once
+
+	// rtt is the shortest acknowledgement time of a small frame lately: a
+	// frame that waited behind file chunks measures the queue, not the path.
+	// Samples go to the current period; the previous one is still counted.
+	rttMu      sync.Mutex
+	rttCur     time.Duration
+	rttPrev    time.Duration
+	rttStarted time.Time
 
 	pendingAcksMu sync.Mutex
 	pendingAcks   map[string]chan bool
+	// ackWaits: when each written frame's first acknowledgement is due; see
+	// Stalled.
+	ackWaits map[string]ackWait
 
 	receivedIDsMu sync.Mutex
 	receivedIDs   map[string]bool
@@ -85,6 +120,7 @@ type Session struct {
 	maxRetries int
 
 	peerValidator     func(peerFingerprint string) error
+	replayGuard       func(ephemeral []byte) error
 	localCapabilities protocol.Declaration
 	protocolMu        sync.RWMutex
 	negotiated        *protocol.NegotiatedSession
@@ -102,6 +138,21 @@ func WithPeerValidator(v func(peerFingerprint string) error) SessionOption {
 	return func(s *Session) {
 		s.peerValidator = v
 	}
+}
+
+// WithReplayGuard sets a callback that sees the ephemeral key of an inbound
+// handshake after its signatures and its peer were checked, and before the
+// reply. The first frame carries no freshness of its own: a recording of it is
+// as valid as the original, so an ephemeral key must be taken once only.
+func WithReplayGuard(guard func(ephemeral []byte) error) SessionOption {
+	return func(s *Session) { s.replayGuard = guard }
+}
+
+// WithPatience keeps waiting for an acknowledgement while bytes still arrive:
+// the stream is reliable, and repeating a frame that is on its way only delays
+// it further. A silent link is given up as before.
+func WithPatience() SessionOption {
+	return func(s *Session) { s.patient = true }
 }
 
 // WithTorTransport sets whether the session is operating over Tor transport.
@@ -180,9 +231,13 @@ func NewSession(
 		localPrekeyPub:    prekeyPub,
 		closeChan:         make(chan struct{}),
 		messageQueue:      make(chan map[string]any, MessageQueueCapacity),
+		inbox:             newInbox(),
 		pendingAcks:       make(map[string]chan bool),
+		ackWaits:          make(map[string]ackWait),
 		receivedIDs:       make(map[string]bool),
 		receivedOrder:     make([]string, 0, MaxReceivedIDsHistory),
+		acks:              newAckQueue(),
+		confirmed:         make(chan struct{}),
 		ackTimeout:        initAckTimeout,
 		maxRetries:        DefaultMaxRetries,
 		createdAt:         time.Now(),
@@ -210,7 +265,13 @@ func NewSession(
 	// Reset deadline for normal bidirectional streaming
 	_ = conn.SetDeadline(time.Time{})
 
+	s.touch()
+	go s.forward()
+	go s.sendAcks()
 	go s.readerLoop()
+	if s.keepaliveInterval > 0 {
+		go s.keepalive()
+	}
 	return s, nil
 }
 
@@ -428,6 +489,11 @@ func (s *Session) performResponderHandshake(expectedFingerprint string) error {
 			return fmt.Errorf("peer policy rejected initiator %s before reply: %w", s.peerFingerprint, err)
 		}
 	}
+	if s.replayGuard != nil {
+		if err := s.replayGuard(remoteEphBytes); err != nil {
+			return fmt.Errorf("replayed handshake: %w", err)
+		}
+	}
 
 	// Send reply only after validating initiator's identity against expectedFingerprint and peerValidator (SEC-03)
 	prekeySig := crypto.SignPreKey(s.localIdentity.Signing, s.localPrekeyPub)
@@ -478,13 +544,15 @@ func (s *Session) performResponderHandshake(expectedFingerprint string) error {
 func (s *Session) readerLoop() {
 	var closeReason string
 	defer func() {
+		if reason, ok := s.closeReason.Load().(string); ok {
+			closeReason = reason
+		}
 		s.emitOffline(closeReason)
 		_ = s.Close()
-		close(s.messageQueue)
 	}()
 
 	for {
-		rawFrame, err := transport.ReadFrame(s.conn, transport.MaxFrameSize)
+		rawFrame, err := transport.ReadFrame(activityReader{s}, transport.MaxFrameSize)
 		if err != nil {
 			closeReason = err.Error()
 			return
@@ -494,7 +562,13 @@ func (s *Session) readerLoop() {
 		if err != nil {
 			continue
 		}
+		s.touch()
 		atomic.AddUint64(&s.receivedCount, 1)
+		s.confirm.Do(func() {
+			if s.confirmed != nil {
+				close(s.confirmed)
+			}
+		})
 		if s.localCapabilities.MinSupportedVersion > 1 && s.NegotiatedProtocol() == nil {
 			pending, err := DecodeMessage(plaintext)
 			if err != nil || (pending["type"] != string(TypeIdentityInfo) && pending["type"] != string(TypeAck)) {
@@ -512,25 +586,6 @@ func (s *Session) readerLoop() {
 				if idErr != nil {
 					continue
 				}
-				_ = s.sendAck(msgID)
-
-				s.receivedIDsMu.Lock()
-				duplicate := s.receivedIDs[msgID]
-				if !duplicate {
-					s.receivedIDs[msgID] = true
-					s.receivedOrder = append(s.receivedOrder, msgID)
-					if len(s.receivedOrder) > MaxReceivedIDsHistory {
-						oldest := s.receivedOrder[0]
-						s.receivedOrder = s.receivedOrder[1:]
-						delete(s.receivedIDs, oldest)
-					}
-				}
-				s.receivedIDsMu.Unlock()
-				if duplicate {
-					continue
-				}
-
-				atomic.AddUint64(&s.userMessagesExchanged, 1)
 
 				format := transport.FileChunkFormatV2
 				if fileChunk.VersionType == transport.LegacyPythonFileChunkFrameTypeV1 {
@@ -544,9 +599,9 @@ func (s *Session) readerLoop() {
 					"chunk_format": format,
 					"payload":      fileChunk.Payload,
 				}
-				select {
-				case s.messageQueue <- msgMap:
-				default:
+				if !s.deliverCounted(msgID, msgMap) {
+					closeReason = errInboxOverflow
+					return
 				}
 				continue
 			}
@@ -558,33 +613,14 @@ func (s *Session) readerLoop() {
 				if len(plaintext) >= 3+idLen {
 					msgID := string(plaintext[3 : 3+idLen])
 					payload := plaintext[3+idLen:]
-
-					_ = s.sendAck(msgID)
-
-					s.receivedIDsMu.Lock()
-					if s.receivedIDs[msgID] {
-						s.receivedIDsMu.Unlock()
-						continue
-					}
-					s.receivedIDs[msgID] = true
-					s.receivedOrder = append(s.receivedOrder, msgID)
-					if len(s.receivedOrder) > MaxReceivedIDsHistory {
-						oldest := s.receivedOrder[0]
-						s.receivedOrder = s.receivedOrder[1:]
-						delete(s.receivedIDs, oldest)
-					}
-					s.receivedIDsMu.Unlock()
-
-					atomic.AddUint64(&s.userMessagesExchanged, 1)
-
 					msgMap := map[string]any{
 						"type":    "binary",
 						"id":      msgID,
 						"payload": payload,
 					}
-					select {
-					case s.messageQueue <- msgMap:
-					default:
+					if !s.deliverCounted(msgID, msgMap) {
+						closeReason = errInboxOverflow
+						return
 					}
 					continue
 				}
@@ -635,27 +671,9 @@ func (s *Session) readerLoop() {
 		if !ok || msgID == "" {
 			msgID, _ = msgMap["message_id"].(string)
 		}
-		if msgID != "" {
-			_ = s.sendAck(msgID)
-
-			s.receivedIDsMu.Lock()
-			if s.receivedIDs[msgID] {
-				s.receivedIDsMu.Unlock()
-				continue // deduplicate
-			}
-			s.receivedIDs[msgID] = true
-			s.receivedOrder = append(s.receivedOrder, msgID)
-			if len(s.receivedOrder) > MaxReceivedIDsHistory {
-				oldest := s.receivedOrder[0]
-				s.receivedOrder = s.receivedOrder[1:]
-				delete(s.receivedIDs, oldest)
-			}
-			s.receivedIDsMu.Unlock()
-		}
-
-		select {
-		case s.messageQueue <- msgMap:
-		default:
+		if !s.deliver(msgID, msgMap) {
+			closeReason = errInboxOverflow
+			return
 		}
 	}
 }
@@ -675,6 +693,9 @@ func (s *Session) sendEncryptedFrame(plaintext []byte) error {
 
 	if atomic.LoadInt32(&s.online) == 0 {
 		return ErrSessionClosed
+	}
+	if len(plaintext) > maxPlaintextFrame {
+		return ErrPayloadTooLarge
 	}
 
 	ciphertext, err := s.drState.EncryptMessage(plaintext)
@@ -721,6 +742,22 @@ func (s *Session) SendReliable(msg map[string]any) (string, error) {
 	return s.sendReliablePlaintext(msgID, raw)
 }
 
+// maxPatience bounds how long WithPatience waits for one acknowledgement.
+const maxPatience = 5 * time.Minute
+
+// overlayRate is a pessimistic throughput of Tor and Yggdrasil paths.
+const overlayRate = 8 << 10 // bytes per second
+
+// transferAllowance is the extra time a large frame needs on a slow overlay.
+// The stream itself is reliable: repeating a file chunk that is still on its
+// way only delays its acknowledgement further.
+func (s *Session) transferAllowance(size int) time.Duration {
+	if !s.patient && !s.IsTorTransport() && !s.IsYggdrasilTransport() {
+		return 0
+	}
+	return time.Duration(size) * time.Second / overlayRate
+}
+
 func (s *Session) sendReliablePlaintext(msgID string, raw []byte) (string, error) {
 	ackChan := make(chan bool, 1)
 	s.pendingAcksMu.Lock()
@@ -730,31 +767,55 @@ func (s *Session) sendReliablePlaintext(msgID string, raw []byte) (string, error
 	defer func() {
 		s.pendingAcksMu.Lock()
 		delete(s.pendingAcks, msgID)
+		delete(s.ackWaits, msgID)
 		s.pendingAcksMu.Unlock()
 	}()
 
-	delay := s.AckTimeout()
-	if delay <= 0 {
-		delay = DefaultAckTimeout
+	quiet := s.AckTimeout()
+	if quiet <= 0 {
+		quiet = DefaultAckTimeout
 	}
+	delay := quiet + s.transferAllowance(len(raw))
+	limit := time.Now().Add(maxPatience)
+	var written time.Time
 	for attempt := 0; attempt <= s.maxRetries; attempt++ {
 		if err := s.sendEncryptedFrame(raw); err != nil {
+			if errors.Is(err, ErrPayloadTooLarge) {
+				return "", err
+			}
 			// A write failure means the socket is no longer a usable liveness
 			// signal. Close it so Manager removes the session and the Android
 			// presence indicator cannot remain falsely online.
 			_ = s.Close()
 			return "", err
 		}
-
-		select {
-		case <-s.closeChan:
-			return "", ErrSessionClosed
-		case <-ackChan:
-			return msgID, nil
-		case <-time.After(delay):
-			if attempt < s.maxRetries {
-				delay = time.Duration(float64(delay) * 1.5)
+		if attempt == 0 {
+			written = time.Now()
+			// From the end of the write: a frame that waited behind a large
+			// one on a slow link is not late yet.
+			s.pendingAcksMu.Lock()
+			if s.ackWaits == nil {
+				s.ackWaits = make(map[string]ackWait)
 			}
+			s.ackWaits[msgID] = ackWait{due: time.Now().Add(delay), quiet: quiet}
+			s.pendingAcksMu.Unlock()
+		}
+
+		for waiting := true; waiting; {
+			select {
+			case <-s.closeChan:
+				return "", ErrSessionClosed
+			case <-ackChan:
+				if attempt == 0 && len(raw) <= rttProbeSize {
+					s.noteRTT(time.Since(written))
+				}
+				return msgID, nil
+			case <-time.After(delay):
+				waiting = s.patient && s.readSince(delay) && time.Now().Before(limit)
+			}
+		}
+		if attempt < s.maxRetries {
+			delay = time.Duration(float64(delay) * 1.5)
 		}
 	}
 
@@ -763,6 +824,77 @@ func (s *Session) sendReliablePlaintext(msgID string, raw []byte) (string, error
 	// and lets the relay reconnect instead of showing a stale green presence.
 	_ = s.Close()
 	return "", ErrAckTimeout
+}
+
+// rttProbeSize bounds the frames whose acknowledgement time counts as a
+// round trip: a larger one also measures its own transmission.
+const rttProbeSize = 4 << 10
+
+// rttMemory is the length of one sampling period. The round trip is the
+// shortest sample of the current and the previous period: a route that
+// changed is noticed within two periods, and without samples it is unknown.
+const rttMemory = 2 * time.Minute
+
+// rttRotate starts a new period when the current one is over; with rttMu.
+func (s *Session) rttRotate(now time.Time) {
+	switch age := now.Sub(s.rttStarted); {
+	case age < rttMemory:
+	case age < 2*rttMemory:
+		s.rttPrev, s.rttCur, s.rttStarted = s.rttCur, 0, s.rttStarted.Add(rttMemory)
+	default:
+		s.rttPrev, s.rttCur, s.rttStarted = 0, 0, now
+	}
+}
+
+func (s *Session) noteRTT(d time.Duration) {
+	if d <= 0 {
+		return
+	}
+	s.rttMu.Lock()
+	defer s.rttMu.Unlock()
+	s.rttRotate(time.Now())
+	if s.rttCur == 0 || d < s.rttCur {
+		s.rttCur = d
+	}
+}
+
+// RTT is the shortest recent time from writing a small reliable frame to
+// its acknowledgement, or 0 when nothing was measured lately.
+func (s *Session) RTT() time.Duration {
+	s.rttMu.Lock()
+	defer s.rttMu.Unlock()
+	s.rttRotate(time.Now())
+	switch {
+	case s.rttCur == 0:
+		return s.rttPrev
+	case s.rttPrev == 0:
+		return s.rttCur
+	}
+	return min(s.rttCur, s.rttPrev)
+}
+
+// ackWait is when a frame's acknowledgement is due, and how long the peer may
+// stay silent before a late one counts.
+type ackWait struct {
+	due   time.Time
+	quiet time.Duration
+}
+
+// Stalled reports whether an acknowledgement is overdue while nothing at all
+// arrived from the peer for the frame's ACK timeout. The session is still open
+// and its sends go on retrying, but the peer is likely out of reach: asleep,
+// on another network, or behind a gap in the overlay.
+func (s *Session) Stalled() bool {
+	now := time.Now()
+	quiet := time.Duration(-1)
+	s.pendingAcksMu.Lock()
+	for _, wait := range s.ackWaits {
+		if now.After(wait.due) && (quiet < 0 || wait.quiet < quiet) {
+			quiet = wait.quiet
+		}
+	}
+	s.pendingAcksMu.Unlock()
+	return quiet >= 0 && !s.readSince(quiet)
 }
 
 // SendReliableFileChunk sends the shared binary-v2 file envelope and waits for
@@ -856,7 +988,10 @@ func (s *Session) SendChat(body, nickname string) (string, error) {
 }
 
 func (s *Session) emitOffline(reason string) {
-	if atomic.CompareAndSwapInt32(&s.online, 1, 0) {
+	// A local Close is silent as before; a recorded reason (keepalive,
+	// inbox overflow) is reported even though Close already ran.
+	_, recorded := s.closeReason.Load().(string)
+	if atomic.CompareAndSwapInt32(&s.online, 1, 0) || recorded {
 		status := StatusMessage{
 			Type:      TypeStatus,
 			State:     "offline",
@@ -866,12 +1001,10 @@ func (s *Session) emitOffline(reason string) {
 		var msgMap map[string]any
 		raw, _ := json.Marshal(status)
 		_ = json.Unmarshal(raw, &msgMap)
-
-		select {
-		case s.messageQueue <- msgMap:
-		default:
-		}
+		s.inbox.finish(msgMap)
+		return
 	}
+	s.inbox.finish(nil)
 }
 
 // Messages returns the read-only channel of incoming decrypted messages.
@@ -883,6 +1016,20 @@ func (s *Session) Messages() <-chan map[string]any {
 func (s *Session) PeerFingerprint() string {
 	return s.peerFingerprint
 }
+
+// PeerVerifyKey returns the Ed25519 key that signed the peer's handshake. The
+// session does not prove that it belongs to the fingerprint: the key is not part
+// of the key agreement, so it can be replaced on the way. See engine/identity.go.
+func (s *Session) PeerVerifyKey() ed25519.PublicKey {
+	return append(ed25519.PublicKey(nil), s.peerVerifyPub...)
+}
+
+// Confirmed is closed when the first authenticated frame arrived: only then
+// did the peer prove that it has the keys of this session and is there now.
+func (s *Session) Confirmed() <-chan struct{} { return s.confirmed }
+
+// Done is closed when the session ends.
+func (s *Session) Done() <-chan struct{} { return s.closeChan }
 
 // IsOnline returns true if the session is currently connected.
 func (s *Session) IsOnline() bool {

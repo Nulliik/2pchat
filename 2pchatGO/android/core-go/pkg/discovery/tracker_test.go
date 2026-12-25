@@ -5,6 +5,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"io"
+	"math"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -13,6 +14,14 @@ import (
 	"testing"
 	"time"
 )
+
+func TestCompactPeerValueRejectsLengthBeyondPayload(t *testing.T) {
+	for _, length := range []int{8, math.MaxInt} {
+		if _, ok := compactPeerValue([]byte("d5:peers"+strconv.Itoa(length)+":short"), "peers"); ok {
+			t.Fatalf("accepted compact peers length %d without its payload", length)
+		}
+	}
+}
 
 func TestParseCompactIPv4Peers(t *testing.T) {
 	// 2 peers: 192.168.1.50:50001 (0xC0A80132, 0xC351), 10.0.0.1:8080 (0x0A000001, 0x1F90)

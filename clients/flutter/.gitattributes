@@ -1,0 +1,5 @@
+# Keep LF in the repository and in the working tree so Windows edits do not
+# rewrite whole files in diffs.
+* text=auto eol=lf
+*.png binary
+*.ico binary

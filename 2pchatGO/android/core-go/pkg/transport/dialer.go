@@ -176,7 +176,8 @@ func (d *AdaptiveDialer) initTorDialer() {
 		Timeout:   10 * time.Second,
 		KeepAlive: 30 * time.Second,
 	}
-	dialer, err := proxy.SOCKS5("tcp", d.torProxyAddr, nil, baseDialer)
+	address, auth := SplitProxyAuth(d.torProxyAddr)
+	dialer, err := proxy.SOCKS5("tcp", address, auth, baseDialer)
 	if err == nil {
 		d.torDialer = dialer
 	}
@@ -187,7 +188,8 @@ func (d *AdaptiveDialer) initYggDialer() {
 		Timeout:   10 * time.Second,
 		KeepAlive: 30 * time.Second,
 	}
-	dialer, err := proxy.SOCKS5("tcp", d.yggProxyAddr, nil, baseDialer)
+	address, auth := SplitProxyAuth(d.yggProxyAddr)
+	dialer, err := proxy.SOCKS5("tcp", address, auth, baseDialer)
 	if err == nil {
 		d.yggDialer = dialer
 	}
@@ -447,7 +449,7 @@ func (d *AdaptiveDialer) DialContext(ctx context.Context, network, address strin
 		}
 
 		if torDialer == nil {
-			return nil, fmt.Errorf("tor SOCKS5 dialer is uninitialized (proxy: %s)", torProxyAddr)
+			return nil, fmt.Errorf("tor SOCKS5 dialer is uninitialized (proxy: %s)", RedactProxy(torProxyAddr))
 		}
 
 		if cd, ok := torDialer.(proxy.ContextDialer); ok {
@@ -491,7 +493,7 @@ func (d *AdaptiveDialer) DialContext(ctx context.Context, network, address strin
 	if class == TransportYggdrasil {
 		if yggMode == YggdrasilModeProxy {
 			if yggDialer == nil {
-				return nil, fmt.Errorf("yggdrasil SOCKS5 dialer is uninitialized (proxy: %s)", yggAddr)
+				return nil, fmt.Errorf("yggdrasil SOCKS5 dialer is uninitialized (proxy: %s)", RedactProxy(yggAddr))
 			}
 
 			if cd, ok := yggDialer.(proxy.ContextDialer); ok {

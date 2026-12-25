@@ -966,7 +966,6 @@ func (m *Manager) dispatchSessionMessages(s *Session, peerFP string) {
 			if msgID == "" {
 				msgID, _ = msg["id"].(string)
 			}
-			payloadStr, legacyJSON := msg["payload"].(string)
 			if payloadBytes, ok := msg["payload"].([]byte); ok {
 				fileIDB64, _ := msg["file_id"].(string)
 				fileID, decodeErr := base64.StdEncoding.DecodeString(fileIDB64)
@@ -974,11 +973,24 @@ func (m *Manager) dispatchSessionMessages(s *Session, peerFP string) {
 					continue
 				}
 				msgID = base64.RawURLEncoding.EncodeToString(fileID)
-				payloadStr = base64.StdEncoding.EncodeToString(payloadBytes)
-			} else if !legacyJSON {
+				m.mu.RLock()
+				storageDir := m.storageDir
+				m.mu.RUnlock()
+				if storageDir == "" {
+					storageDir = os.TempDir()
+				}
+				downloadsDir := filepath.Join(storageDir, "config", "downloads")
+				assembled, err := m.fileTransferMgr.ReceiveChunkBytes(peerFP, msgID, payloadBytes, downloadsDir)
+				if err != nil {
+					continue
+				}
+				m.publishReceivedFile(peerFP, assembled)
 				continue
 			}
-
+			payloadStr, ok := msg["payload"].(string)
+			if !ok {
+				continue
+			}
 			m.mu.RLock()
 			storageDir := m.storageDir
 			m.mu.RUnlock()
@@ -986,33 +998,11 @@ func (m *Manager) dispatchSessionMessages(s *Session, peerFP string) {
 				storageDir = os.TempDir()
 			}
 			downloadsDir := filepath.Join(storageDir, "config", "downloads")
-
 			assembled, err := m.fileTransferMgr.ReceiveChunk(peerFP, msgID, payloadStr, downloadsDir)
 			if err != nil {
 				continue
 			}
-			if assembled != nil {
-				fileMsg := map[string]any{
-					"type":       "file",
-					"message_id": assembled.MessageID,
-					"file_path":  assembled.FilePath,
-					"file_name":  assembled.FileName,
-					"caption":    assembled.Caption,
-					"emoji":      assembled.Emoji,
-					"size":       assembled.FileSize,
-					"mime":       guessMimeType(assembled.FileName),
-				}
-				if assembled.AlbumID != "" && assembled.AlbumCount >= 2 && assembled.AlbumIndex >= 0 && assembled.AlbumIndex < assembled.AlbumCount {
-					fileMsg["album_id"] = assembled.AlbumID
-					fileMsg["album_index"] = assembled.AlbumIndex
-					fileMsg["album_count"] = assembled.AlbumCount
-				}
-				rawFileMsg, err := json.Marshal(fileMsg)
-				callbacks := m.callbacksSnapshot()
-				if err == nil && callbacks.OnMessageReceived != nil {
-					callbacks.OnMessageReceived(peerFP, rawFileMsg, assembled.MessageID)
-				}
-			}
+			m.publishReceivedFile(peerFP, assembled)
 			continue
 		}
 
@@ -1033,6 +1023,32 @@ func (m *Manager) dispatchSessionMessages(s *Session, peerFP string) {
 			msgID, _ := msg["id"].(string)
 			callbacks.OnMessageReceived(peerFP, raw, msgID)
 		}
+	}
+}
+
+func (m *Manager) publishReceivedFile(peerFP string, assembled *transport.AssembledFile) {
+	if assembled == nil {
+		return
+	}
+	fileMsg := map[string]any{
+		"type":       "file",
+		"message_id": assembled.MessageID,
+		"file_path":  assembled.FilePath,
+		"file_name":  assembled.FileName,
+		"caption":    assembled.Caption,
+		"emoji":      assembled.Emoji,
+		"size":       assembled.FileSize,
+		"mime":       guessMimeType(assembled.FileName),
+	}
+	if assembled.AlbumID != "" && assembled.AlbumCount >= 2 && assembled.AlbumIndex >= 0 && assembled.AlbumIndex < assembled.AlbumCount {
+		fileMsg["album_id"] = assembled.AlbumID
+		fileMsg["album_index"] = assembled.AlbumIndex
+		fileMsg["album_count"] = assembled.AlbumCount
+	}
+	rawFileMsg, err := json.Marshal(fileMsg)
+	callbacks := m.callbacksSnapshot()
+	if err == nil && callbacks.OnMessageReceived != nil {
+		callbacks.OnMessageReceived(peerFP, rawFileMsg, assembled.MessageID)
 	}
 }
 

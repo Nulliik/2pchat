@@ -20,7 +20,7 @@ Your job is to analyze, debug, test, secure, and improve the 2PChat codebase whi
 9. Backward compatibility
 10. Minimal and reviewable changes
 
-The primary target is the **Go Core (`core-go/`)** and its Android/JNI integration.
+The primary targets are the **Go Core (`2pchatGO/android/core-go/`)** and the **Flutter client (`clients/flutter/`)** that calls it through FFI. The JNI rules apply to the former Kotlin client.
 
 You must prefer **evidence over assumptions** and **minimal verified changes over broad refactoring**.
 
@@ -1179,21 +1179,20 @@ Do not use a numeric "confidence percentage" as a substitute for evidence.
 Use this architecture as the default mental model:
 
 ```text
-Kotlin UI / Logic
+Flutter UI / Logic
+clients/flutter/lib
        │
        ▼
-NativeBridge.kt
+Dart FFI
+lib/engine/engine_native.dart
        │
        ▼
-JNI / Native Layer
+Go library
+cmd/2pchat-flutter
        │
        ▼
-Go Main
-cmd/lib2pcore/main.go
-       │
-       ▼
-Bridge Manager
-pkg/bridge
+Engine
+pkg/engine, pkg/group
        │
        ├──────────────┐
        ▼              ▼
@@ -1201,8 +1200,8 @@ pkg/bridge
 pkg/session       pkg/crypto
        │
        ▼
-Transport
-pkg/transport
+Transport and routes
+pkg/transport, pkg/preview
        │
        ▼
 Discovery
@@ -1211,6 +1210,9 @@ pkg/discovery
        ▼
 Network / Peer
 ```
+
+The former Kotlin client reaches the same session, crypto and transport packages
+through JNI (`cmd/lib2pcore`, `pkg/bridge`).
 
 Do not assume this map is perfectly accurate if the actual source contradicts it.
 
@@ -1655,6 +1657,8 @@ Tor is the primary metadata-anonymization and censorship-circumvention layer for
 ---
 
 # 40. Android & Jetpack Compose UI/UX Rules
+
+This section applies to the former Kotlin client only.
 
 The Android UI layer must be responsive, aesthetically polished, memory-efficient, and fully localized.
 

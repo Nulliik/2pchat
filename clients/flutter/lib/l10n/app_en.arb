@@ -1,0 +1,1166 @@
+{
+  "chatDraft": "Draft",
+  "chatPin": "Pin chat",
+  "chatUnpin": "Unpin chat",
+  "latestMessages": "Back to latest messages",
+  "contactDetails": "Contact details",
+  "sharedMedia": "Media",
+  "sharedFiles": "Files",
+  "sharedLinks": "Links",
+  "sharedVoice": "Voice messages",
+  "sharedMediaEmptyTitle": "No media yet",
+  "sharedMediaEmptyHint": "Photos and videos from this chat will appear here",
+  "sharedFilesEmptyTitle": "No files yet",
+  "sharedFilesEmptyHint": "Files shared in this chat will appear here",
+  "sharedLinksEmptyTitle": "No links yet",
+  "sharedLinksEmptyHint": "Links shared in this chat will appear here",
+  "sharedVoiceEmptyTitle": "No voice messages yet",
+  "sharedVoiceEmptyHint": "Voice messages from this chat will appear here",
+  "profileInformation": "Information",
+  "contactVerified": "Identity verified",
+  "contactNotVerified": "Not verified",
+  "sharedEmpty": "Nothing shared here yet",
+  "messageUnavailable": "This message is no longer available",
+  "dhtHint": "Use the same name and code as your contact. DHT nodes see your IP address and published port.",
+  "dhtBootstrap": "Initial DHT node (optional)",
+  "dhtFind": "Find via DHT",
+  "dhtSearching": "Waiting for DHT nodes…",
+  "dhtEmpty": "DHT has returned no peer addresses yet.",
+  "dhtFailed": "DHT search failed. Check UDP connectivity and the initial node address.",
+  "dhtWait": "Wait a few seconds before searching again.",
+  "dhtResponses": "{responded} nodes replied. {announced} accepted the announcement.",
+  "@dhtResponses": {
+    "placeholders": {
+      "responded": {
+        "type": "int"
+      },
+      "announced": {
+        "type": "int"
+      }
+    }
+  },
+  "trackerDiscovery": "BitTorrent tracker",
+  "trackerHint": "Use the same name and code as your contact. The selected trackers see your IP address and port.",
+  "trackerResponses": "{responded} of {total} trackers replied.",
+  "@trackerResponses": {
+    "placeholders": {
+      "responded": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "trackerName": "Search name",
+  "trackerCode": "Shared code",
+  "trackerFind": "Find via tracker",
+  "trackerSearching": "Waiting for tracker replies…",
+  "trackerEmpty": "The trackers returned no addresses.",
+  "trackerFailed": "No trackers replied. Check the route and tracker URLs.",
+  "trackerWait": "The trackers are within their minimum retry interval.",
+  "@@locale": "en",
+  "chats": "Chats",
+  "chatsEmptyTitle": "Your chats start here",
+  "chatsEmptyHint": "Find a friend by address to start chatting.",
+  "localOnly": "On this device only",
+  "savedMessages": "Saved Messages",
+  "newChat": "New local chat",
+  "noMessages": "No messages yet",
+  "chatName": "Chat name",
+  "cancel": "Cancel",
+  "create": "Create",
+  "saveMessage": "Save message",
+  "messageHint": "Message",
+  "emptyThreadHint": "Write your first message below.",
+  "loadOlder": "Load earlier messages",
+  "storageError": "Couldn’t open local storage.",
+  "retry": "Try again",
+  "chatsLoadError": "Couldn’t load chats.",
+  "createError": "Couldn’t create the chat.",
+  "historyError": "Couldn’t load message history.",
+  "saveError": "Couldn’t save the message. Your text is still here.",
+  "peerDirect": "Direct",
+  "peerStart": "Start route",
+  "peerLocalFingerprint": "My fingerprint",
+  "peerLocalAddress": "My address",
+  "peerAddressUnavailable": "No shareable direct address is available. Check network mode and address sharing settings.",
+  "peerLocalNetworkAddress": "Local network address",
+  "peerPublicAddress": "Public address",
+  "peerDirectAddressHint": "Local addresses work only on the same Wi-Fi or LAN. For a remote contact, use Yggdrasil, Tor, or a forwarded public address.",
+  "peerStarting": "Starting route",
+  "peerRemoteFingerprint": "Peer fingerprint",
+  "peerTrust": "Confirm fingerprint",
+  "peerRemoteAddress": "Peer address",
+  "peerStop": "Stop",
+  "torBridgesHint": "Bridges help where the provider blocks Tor. The onion address stays the same when you change this.",
+  "torBridgesNone": "Directly",
+  "torBridgesCustom": "My bridges",
+  "torBridgesLines": "Bridge lines",
+  "torBridgesInvalid": "Enter obfs4, snowflake or webtunnel bridge lines.",
+  "torBridgesTitle": "How Tor connects",
+  "torBridgesNoneHint": "Without bridges. Fastest where Tor is not blocked. The provider sees that you use Tor.",
+  "torBridgesAuto": "Automatically over bridges",
+  "torBridgesAutoHint": "The built-in obfs4 and Snowflake bridges together: Tor uses those that answer.",
+  "torBridgesObfs4Hint": "Traffic looks like random noise. The built-in bridges are public and may be blocked.",
+  "torBridgesSnowflakeHint": "Through browsers of volunteers, traffic looks like a video call. For heavy blocking, usually slower.",
+  "torBridgesCustomHint": "obfs4, Snowflake or WebTunnel. Get bridge lines at bridges.torproject.org.",
+  "torBridgesInvalidLine": "Line {line} is not a complete obfs4, snowflake or webtunnel bridge line.",
+  "@torBridgesInvalidLine": {"placeholders": {"line": {"type": "int"}}},
+  "torBridgesEmpty": "Add at least one line. Until then the previous choice applies.",
+  "torBridgesApplyHint": "Tor still uses the previous way. It restarts to change it.",
+  "torBridgesDamaged": "The saved choice is damaged. Choose again.",
+  "torBridgesStuck": "If the connection does not get further, choose another way below.",
+  "profileTitle": "My profile",
+  "profileHint": "Your saved contacts see this when they connect.",
+  "profilePicture": "Choose picture",
+  "profilePictureChange": "Change picture",
+  "onboardingStep": "Step {current} of {total}",
+  "onboardingProfileReview": "Check your profile",
+  "onboardingProfileEdit": "Edit profile",
+  "onboardingProfileLocal": "Your profile is stored on this device.",
+  "@onboardingStep": {"placeholders": {"current": {"type": "int"}, "total": {"type": "int"}}},
+  "profilePictureRemove": "Remove picture",
+  "profileAbout": "About me",
+  "profileSave": "Save",
+  "profileError": "The profile couldn’t be saved. Choose a JPEG or PNG picture.",
+  "renewAddress": "New address",
+  "renewAddressTitle": "Change the address?",
+  "renewAddressHint": "Contacts you are connected to receive the new address. Others can reach you only after you connect to them.",
+  "peerSend": "Send message",
+  "sendOptions": "Other send options",
+  "sendOnce": "Send view-once message",
+  "peerFingerprintError": "Check the peer fingerprint.",
+  "peerConnectError": "Could not reach or authenticate the peer.",
+  "peerSendError": "Couldn’t queue the message. Your text is still here.",
+  "peerRouteError": "Check the selected route and addresses.",
+  "findFriend": "Find a friend",
+  "nearbyDevices": "Nearby devices",
+  "nearbyHint": "Share a temporary search code with devices on this local network for up to 90 seconds.",
+  "nearbySearching": "Searching the local network. Ask your friend to start searching too.",
+  "startSearch": "Search nearby",
+  "stopSearch": "Stop searching",
+  "nearbyError": "Couldn’t start or continue local search. You can still enter the address manually.",
+  "verifyFingerprintHint": "Compare this full fingerprint with the one your friend shares through a trusted channel.",
+  "nearbyCode": "My search code",
+  "fingerprintOrInvite": "Fingerprint or invitation link",
+  "inviteAddressLifetime": "The address is valid until this session ends.",
+  "inviteRouteMismatch": "Start the route shown in the invitation, then try again.",
+  "scanQr": "Scan QR code",
+  "scanQrFailed": "Could not open the camera.",
+  "inviteInvalid": "This is not a 2PChat invitation, or it is damaged.",
+  "inviteOnlyFingerprint": "This invitation only has a fingerprint, so there is nowhere to look for your friend. Ask them to update the app and send a new one.",
+  "inviteNotFindable": "A friend cannot find you now. Turn on “Others can find me by address” and start Yggdrasil.",
+  "copyPeerInvite": "Copy invitation link",
+  "copiedPeerInvite": "Invitation copied.",
+  "saveContact": "Save contact",
+  "removeContact": "Remove contact",
+  "contactName": "Name",
+  "contactsError": "Couldn’t open or change saved contacts.",
+  "shareInvite": "Invitation",
+  "messageQueued": "Queued",
+  "messageDelivered": "Delivered",
+  "peerHistoryError": "Couldn’t open or update the encrypted history.",
+  "peerTorHandshake": "Tor is waiting for a relay handshake.",
+  "peerTorNetwork": "Tor is waiting for a connection to a relay.",
+  "peerTorClock": "Check the device clock while Tor connects.",
+  "peerTorBootstrap": "Tor is still connecting to the network.",
+  "attachFile": "Attach file",
+  "attachmentIncoming": "Incoming file",
+  "attachmentAwaiting": "Waiting for acceptance",
+  "attachmentSending": "Sending file",
+  "attachmentReceiving": "Receiving file",
+  "attachmentReady": "Ready to save",
+  "attachmentEnded": "Transfer ended",
+  "attachmentRemoved": "Removed from this device",
+  "attachmentViewOnce": "View once",
+  "attachmentViewed": "Already viewed",
+  "messageDeleted": "Deleted",
+  "messageExpired": "Expired",
+  "attachmentAccept": "Accept",
+  "attachmentSave": "Save file",
+  "attachmentDismiss": "Dismiss file",
+  "attachmentError": "The file operation couldn’t be completed.",
+  "attachmentSizeError": "Choose a non-empty file up to 100 MiB.",
+  "messageReply": "Reply",
+  "messageCopy": "Copy text",
+  "messagePin": "Pin",
+  "messageUnpin": "Unpin",
+  "messageSearch": "Search messages",
+  "messageSearchEmpty": "Nothing found",
+  "messageForward": "Forward",
+  "contactMute": "Mute notifications",
+  "contactUnmute": "Unmute notifications",
+  "notificationHideText": "Hide message text",
+  "contactForbidForward": "Ask not to forward",
+  "contactAllowForward": "Allow forwarding",
+  "eraseProfile": "Erase this profile",
+  "eraseProfileHint": "Your identity, contacts, messages and files on this device will be deleted. This cannot be undone. Your contacts will have to add you again.",
+  "eraseProfileConfirm": "Erase",
+  "wallpaper": "Wallpaper",
+  "wallpaperSample": "This is how messages will look.",
+  "wallpaperSampleReply": "Got it, thanks!",
+  "wallpaperSampleFollowup": "Send me a message when you can.",
+  "wallpaperSampleThanks": "Will do.",
+  "wallpaperChoose": "Choose a picture",
+  "wallpaperRemove": "No wallpaper",
+  "wallpaperPreset": "Gradient",
+  "wallpaperPresetAurora": "Aurora",
+  "wallpaperPresetSiesta": "Siesta",
+  "wallpaperPresetLagoon": "Lagoon",
+  "wallpaperPresetMeadow": "Meadow",
+  "wallpaperPresetGeometry": "Geometry",
+  "wallpaperPresetNocturne": "Nocturne",
+  "wallpaperPresetTerrazzo": "Terrazzo",
+  "wallpaperPresetZen": "Zen",
+  "wallpaperDim": "Dimming",
+  "wallpaperBlur": "Blur",
+  "wallpaperForMe": "Only for me",
+  "wallpaperForBoth": "For both",
+  "sticker": "Sticker",
+  "stickers": "Stickers",
+  "stickerAdd": "Add sticker",
+  "stickerRemove": "Remove sticker",
+  "stickerSend": "Send sticker",
+  "stickerEmoji": "Emoji",
+  "stickerFromPicture": "Sticker from a picture or video",
+  "stickerAskPack": "Ask for the pack",
+  "stickerViewPack": "View pack",
+  "stickerAsked": "Request sent. The preview will open when the pack arrives.",
+  "stickerPack": "Sticker pack",
+  "stickerPackLoading": "Loading sticker pack…",
+  "stickerPackNew": "New pack",
+  "stickerPackName": "Pack name",
+  "stickerPackRename": "Rename pack",
+  "stickerPackRemove": "Remove pack",
+  "stickerPackEmpty": "No stickers here yet. Add one from a picture or from a conversation.",
+  "stickerPackImport": "Open a pack file",
+  "stickerPackAdd": "Add pack",
+  "stickerPackAdded": "Pack added",
+  "stickerError": "The sticker action couldn’t be completed.",
+  "editorTurn": "Turn",
+  "editorDraw": "Draw",
+  "editorUndo": "Undo",
+  "editorColor": "Color",
+  "editorWhole": "Whole picture",
+  "editorHigh": "High quality",
+  "editorOriginal": "Send original",
+  "editorDone": "Done",
+  "editorError": "Couldn’t open the picture.",
+  "noticeWallpaperSet": "Your contact set a new wallpaper for this chat",
+  "noticeWallpaperSetByMe": "You set a new wallpaper for this chat",
+  "noticeWallpaperRemoved": "Your contact removed the wallpaper of this chat",
+  "noticeWallpaperRemovedByMe": "You removed the wallpaper of this chat",
+  "editorCaption": "Add a caption",
+  "editorNext": "Next",
+  "moveEarlier": "Move earlier",
+  "moveLater": "Move later",
+  "cutout": "Remove background",
+  "cutoutWand": "Wand",
+  "cutoutErase": "Erase",
+  "cutoutRestore": "Restore",
+  "cutoutLasso": "Lasso",
+  "cutoutLassoHint": "Draw around what should stay.",
+  "cutoutAuto": "Automatic",
+  "cutoutTolerance": "Tolerance",
+  "cutoutSize": "Size",
+  "cutoutOutline": "White outline",
+  "cutoutUndo": "Undo",
+  "cutoutReset": "Start over",
+  "album": "Album",
+  "albumRemove": "Leave out",
+  "verified": "Fingerprint compared",
+  "verifyOwn": "Your fingerprint",
+  "verifyQrLabel": "Fingerprint QR code",
+  "verifyCode": "Compare this code",
+  "verifyIdentityChanged": "These connection addresses are also listed under another contact. Check the fingerprint carefully.",
+  "verifyHint": "Compare both with your contact in person or over a call you trust, not in this chat.",
+  "verifyMark": "I compared it",
+  "verifyPersonallyVerified": "Personally verified against this fingerprint",
+  "verifyAsk": "Ask to compare",
+  "verifySame": "They match",
+  "verifyDiffers": "They differ",
+  "verifyOffline": "The contact is not connected, so it was not told.",
+  "noticeVerifyRequest": "Your contact asks to compare fingerprints. Tap to answer.",
+  "noticeVerifyRequestByMe": "You asked to compare fingerprints",
+  "noticeVerifyYes": "Your contact says the fingerprints match",
+  "noticeVerifyYesByMe": "You confirmed the fingerprints",
+  "noticeVerifyNo": "Your contact says the fingerprints differ",
+  "noticeVerifyNoByMe": "You said the fingerprints differ",
+  "privacy": "Privacy",
+  "incognitoKeyboard": "Incognito keyboard",
+  "incognitoKeyboardHint": "Ask Android keyboards not to learn from text fields.",
+  "lockSettings": "Application lock",
+  "lockTitle": "2PChat is locked",
+  "lockEntryHint": "Enter your code to return to your chats.",
+  "lockPinProgress": "{entered} digits entered",
+  "@lockPinProgress": {"placeholders":{"entered":{"type":"int"}}},
+  "lockDeleteDigit": "Delete last digit",
+  "lockUseTextCode": "Use text code",
+  "lockUsePinPad": "Use PIN pad",
+  "lockRevealCode": "Show code",
+  "lockHideCode": "Hide code",
+  "lockCode": "Code",
+  "lockCodeNew": "New code",
+  "lockCodeCurrent": "Current code",
+  "lockCodeAgain": "Repeat the code",
+  "lockCodeShort": "At least four characters",
+  "lockCodeDiffers": "The codes differ",
+  "lockOpen": "Unlock",
+  "lockWrong": "Wrong code",
+  "lockWait": "Too many attempts. Wait",
+  "lockHint": "The code keeps others out of the open application. Messages still arrive while it is locked. If you forget the code, only erasing the profile helps.",
+  "lockDelay": "Lock by itself",
+  "lockDelayNone": "When hidden",
+  "lockChange": "Change the code",
+  "lockErase": "Code that erases",
+  "lockEraseHint": "Entered instead of the usual one, it erases the profile at once.",
+  "lockEraseSame": "Choose a code other than the usual one",
+  "lockEraseGone": "Set the code that erases again",
+  "lockNow": "Lock now",
+  "lockOff": "Turn off the lock",
+  "lockDelayMinutes": "After {minutes} min",
+  "@lockDelayMinutes": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "voice": "Voice message",
+  "voiceRecord": "Record a voice message",
+  "voiceDiscard": "Discard",
+  "voiceListen": "Stop and listen",
+  "voiceHoldHint": "← Slide to cancel, ↑ to go on without holding",
+  "voiceShort": "Hold the button longer, or tap it to record without holding.",
+  "voiceDenied": "The microphone is not available. Allow it in the system settings.",
+  "video": "Video",
+  "mediaPlay": "Play",
+  "mediaPause": "Pause",
+  "mediaSpeed": "Speed",
+  "mediaMute": "Mute",
+  "mediaError": "This can’t be played on this device. You can save the file.",
+  "network": "Network",
+  "additionalNetworkSettings": "Additional network settings",
+  "networkSummary": "Yggdrasil, Tor, trackers",
+  "networkDebugger": "Network diagnostics",
+  "networkTest": "Test connection",
+  "networkTesting": "Testing…",
+  "networkTestHint": "Checks whether secure internet connections can be reached.",
+  "networkTestSummary": "{working} checks passed · {failed} failed",
+  "@networkTestSummary": {
+    "placeholders": {
+      "working": { "type": "int" },
+      "failed": { "type": "int" }
+    }
+  },
+  "networkLogs": "Diagnostic log",
+  "networkLogsEmpty": "No diagnostics yet. Run a connection test to add entries.",
+  "networkLogsCopied": "Log copied",
+  "networkLogsExported": "Log exported",
+  "networkLogsExportFailed": "Could not export log",
+  "copy": "Copy",
+  "export": "Export",
+  "clear": "Clear",
+  "networkReset": "Restore defaults",
+  "networkResetHint": "Your own nodes, trackers and proxy will be removed. Addresses and contacts stay.",
+  "networkDirectHint": "Local network and forwarded ports. Contacts see your address.",
+  "networkMeshHint": "A mesh network that works behind any router. The nodes you connect to see your address.",
+  "networkTorHint": "Hides your address from contacts. Slower to connect.",
+  "networkReady": "Running",
+  "networkFailed": "Failed",
+  "networkPort": "Port",
+  "networkPeers": "Yggdrasil nodes",
+  "networkPeersHint": "Up to eight nodes are used at once: your own first, then the fastest public ones. Checking connects to every node.",
+  "networkPeersOwn": "Your nodes",
+  "networkPeersPublic": "Public nodes",
+  "networkPeersPublicUse": "Use public nodes",
+  "networkPeersPublicHint": "Run by volunteers. They see your address, but not your messages.",
+  "networkPeerAdd": "Add a node",
+  "networkPeerInvalid": "Enter a node like tls://example.org:443",
+  "networkPeerUsed": "used",
+  "networkCheck": "Check",
+  "networkNoAnswer": "no answer",
+  "networkApply": "Apply",
+  "networkApplyHint": "Yggdrasil still uses the previous nodes",
+  "networkRemove": "Remove",
+  "networkTrackers": "Trackers",
+  "networkTrackersHint": "Trackers help two people who share a name and a code find each other. They see your address during a search.",
+  "networkTrackersOwn": "Your trackers",
+  "networkTrackersInternet": "Internet",
+  "networkTrackersMesh": "Yggdrasil",
+  "networkTrackerAdd": "Add a tracker",
+  "networkTrackerInvalid": "Enter an http, https or udp tracker",
+  "networkDhtHint": "Finds people without trackers, in the DHT of BitTorrent.",
+  "networkNotSet": "Not set",
+  "networkPeersUsed": "Nodes in use: {count}",
+  "@networkPeersUsed": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "networkTrackersUsed": "Trackers in use: {count}",
+  "@networkTrackersUsed": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "networkDelay": "{count} ms",
+  "@networkDelay": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "videoOriginal": "Original",
+  "videoTrim": "Edge of the part",
+  "videoWhole": "Whole video, {length}",
+  "@videoWhole": {
+    "placeholders": {
+      "length": {
+        "type": "String"
+      }
+    }
+  },
+  "videoPart": "{from} – {to}, {length} in all",
+  "@videoPart": {
+    "placeholders": {
+      "from": {
+        "type": "String"
+      },
+      "to": {
+        "type": "String"
+      },
+      "length": {
+        "type": "String"
+      }
+    }
+  },
+  "videoConverting": "Preparing the video… {percent}%",
+  "@videoConverting": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "videoConvertError": "This video can’t be cut or compressed here. Try another quality or send the original.",
+  "networkProxy": "SOCKS5 proxy",
+  "networkProxyHint": "Direct connections outside the local network, HTTP trackers and Yggdrasil nodes go only through it. UDP trackers and the DHT are off then. Tor and the local network do not use it.",
+  "networkProxyAddress": "Proxy address",
+  "networkProxyInvalid": "Enter host:port, for example 127.0.0.1:1080.",
+  "networkProxyCheck": "Check",
+  "networkProxyWorks": "The proxy answers.",
+  "networkProxySilent": "The proxy does not answer as SOCKS5 without a password.",
+  "networkAddress": "My internet address",
+  "networkAddressAlways": "Share",
+  "networkAddressAuto": "Auto",
+  "networkAddressNever": "Hide",
+  "networkAddressAlwaysHint": "Contacts learn it, over Yggdrasil too, so that chats can move to a direct connection. Without a port opened on the router, public STUN servers (Cloudflare, Google) are asked for it. Direct searches by trackers and the DHT work.",
+  "knownAddresses": "Known addresses",
+  "knownAddressesAll": "Show all ({count})",
+  "@knownAddressesAll": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "knownAddressesLess": "Show less",
+  "networkAddressAutoHint": "Hidden while Yggdrasil works, shared otherwise.",
+  "networkAddressNeverHint": "Not told to contacts; direct searches are off. A direct connection still shows it to the other side, and contacts keep what they already know.",
+  "networkAddressHidden": "Direct searches are off because the internet address is hidden. Use Yggdrasil or Tor, or share the address in the network settings.",
+  "networkTrackerProxied": "Not used with a proxy",
+  "networkVpn": "VPN mode",
+  "networkVpnHint": "Other apps can open Yggdrasil addresses too. Only traffic to Yggdrasil goes there, and from outside only answers and 2PChat connections come in.",
+  "networkVpnDenied": "Without the VPN permission Yggdrasil works for 2PChat only.",
+  "traffic": "Data usage",
+  "storage": "Storage",
+  "autoReceiveOff": "Off",
+  "autoReceive": "Receive files automatically",
+  "autoReceiveHint": "For each file in direct chats with contacts when the sender supports approval, and for each group message whose files are all smaller. Enable background messaging to receive while away.",
+  "autoReceiveError": "Could not save this setting.",
+  "storageHint": "Space on this device, and freeing it",
+  "storageTotalHint": "Taken by this profile on this device.",
+  "storageMessages": "Messages",
+  "storageMessagesHint": "Chat history, encrypted",
+  "storageFiles": "Files and media",
+  "storageFilesHint": "Attachments, stickers and saved GIFs",
+  "storageOther": "Service data",
+  "storageOtherHint": "Keys, settings and the Tor network cache",
+  "storageFreeTitle": "Free up space",
+  "storageFreeHint": "Files of chats with contacts are removed from this device. The messages stay; stickers and saved GIFs are kept.",
+  "storageMedia": "Photos and videos",
+  "storageRemove": "Remove",
+  "storageRemoveTitle": "Remove {title}?",
+  "@storageRemoveTitle": {"placeholders": {"title": {"type": "String"}}},
+  "storageRemoveText": "{count, plural, one{{count} file} other{{count} files}} ({size}) will be removed from this device. The messages stay. This can’t be undone.",
+  "@storageRemoveText": {"placeholders": {"count": {"type": "int"}, "size": {"type": "String"}}},
+  "storageFileCount": "{count, plural, one{{count} file} other{{count} files}} · {size}",
+  "@storageFileCount": {"placeholders": {"count": {"type": "int"}, "size": {"type": "String"}}},
+  "storageFreed": "Freed {size}",
+  "storageRemoveError": "Couldn’t remove the files.",
+  "@storageFreed": {"placeholders": {"size": {"type": "String"}}},
+  "trafficToday": "Today",
+  "trafficDays": "{count} days",
+  "@trafficDays": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "trafficAll": "All",
+  "trafficByDay": "By day",
+  "trafficByKind": "By purpose",
+  "trafficByRoute": "By route",
+  "trafficReceived": "Received",
+  "trafficSent": "Sent",
+  "trafficMessages": "Messages",
+  "trafficPhotos": "Photos",
+  "trafficVideos": "Videos",
+  "trafficStickers": "Stickers",
+  "trafficVoice": "Voice messages",
+  "trafficFiles": "Other files",
+  "trafficService": "Service data",
+  "trafficItems": "{count, plural, =1{1 item} other{{count} items}}",
+  "@trafficItems": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "trafficEmpty": "Nothing was sent or received in this time.",
+  "trafficSince": "Counted since {date}.",
+  "@trafficSince": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "trafficNote": "Connections to contacts are counted. Searches and the own traffic of Yggdrasil, VPN mode and Tor are not.",
+  "trafficReset": "Reset statistics",
+  "trafficResetHint": "All numbers start again from zero.",
+  "networkMapping": "Open the router port automatically",
+  "networkMappingHint": "At start and after a network change, asks the router (UPnP or NAT-PMP) to open the port, so that contacts can connect from the internet.",
+  "networkMappingPaused": "Paused while the address is hidden or a proxy is used.",
+  "networkMappingSearch": "Asking the router…",
+  "networkMappingOpen": "The port is open. Contacts learn the address.",
+  "networkMappingFailed": "The router does not answer or refuses.",
+  "networkMappingPrivate": "The provider gives the router no public address. Use Yggdrasil or Tor.",
+  "networkMode": "Allowed routes",
+  "networkModeAny": "All",
+  "networkModeOverlays": "Yggdrasil and Tor",
+  "networkModeTor": "Tor only",
+  "networkModeAnyHint": "The best route is chosen automatically. Contacts you are connected to directly see your internet address, also while Tor or Yggdrasil works.",
+  "networkModeOverlaysHint": "Only Yggdrasil and Tor. Contacts do not see your internet address; the Yggdrasil nodes you connect to do. The local network is not used either.",
+  "networkModeTorHint": "Everything goes through Tor or not at all. Contacts without a Tor address stay offline.",
+  "networkModeIdle": "None of these routes is on. Turn one on below.",
+  "networkModeOff": "Not allowed in the network settings",
+  "contactRoute": "Connection route",
+  "contactRouteAuto": "Automatic",
+  "contactRouteAutoHint": "The best allowed route: direct, then Yggdrasil, then Tor.",
+  "contactRouteMeshHint": "The contact does not see your internet address.",
+  "contactRouteOnly": "Only {route}",
+  "@contactRouteOnly": {
+    "placeholders": {
+      "route": {
+        "type": "String"
+      }
+    }
+  },
+  "contactRouteNow": "Connected now: {route}",
+  "@contactRouteNow": {
+    "placeholders": {
+      "route": {
+        "type": "String"
+      }
+    }
+  },
+  "contactRouteMissing": "{route} is off: this contact cannot be reached",
+  "@contactRouteMissing": {
+    "placeholders": {
+      "route": {
+        "type": "String"
+      }
+    }
+  },
+  "contactRouteStrict": "No other route replaces the chosen one. The contact must have an address on it.",
+  "networkState": "Network state",
+  "attemptRunning": "Trying to connect since {time}",
+  "@attemptRunning": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "attemptConnected": "Connected at {time}",
+  "@attemptConnected": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "attemptSilent": "No answer, {time}",
+  "@attemptSilent": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "attemptRefused": "Port closed, {time}",
+  "@attemptRefused": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "attemptUnreachable": "Unreachable, {time}",
+  "@attemptUnreachable": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "attemptRejected": "Answered, but no session started, {time}",
+  "@attemptRejected": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "attemptStopped": "Attempt stopped, {time}",
+  "@attemptStopped": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "attemptNone": "Not tried yet",
+  "networkStateHint": "The last attempt at each address since the app started. An attempt stops when another address answers first.",
+  "networkStateEmpty": "No addresses of this contact are known yet.",
+  "networkModeMesh": "Yggdrasil only",
+  "networkModeMeshHint": "Everything goes through Yggdrasil or not at all: no direct connections, no local network, no Tor. Contacts do not see your internet address; the nodes you connect to do.",
+  "groupShared": "Media, files and links",
+  "groupOpenChat": "Open the chat",
+  "groupCopyFingerprint": "Copy the fingerprint",
+  "groupAgain": "New group with the same people",
+  "groupStrangers": "{count, plural, =1{1 member is not your contact and cannot be invited.} other{{count} members are not your contacts and cannot be invited.}}",
+  "@groupStrangers": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "groupNotContact": "Not your contact. Below is what they sent in this group.",
+  "networkNoLinks": "No nodes connected",
+  "updates": "Updates",
+  "updateVersion": "Version {version}",
+  "@updateVersion": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "updateFound": "Version {version} is available",
+  "@updateFound": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "updateNone": "This is the latest version.",
+  "updateAutomatic": "Look for updates",
+  "updateAutomaticHint": "Once a day, on GitHub. GitHub sees your internet address, or that of Tor if direct connections are off.",
+  "updateCheck": "Check now",
+  "updateInstall": "Download and install",
+  "updateOpenPage": "Open release page",
+  "updateDownloading": "Downloading the update",
+  "updateNoRoute": "The chosen routes leave no way to check. Turn on Tor, or allow direct connections.",
+  "updateSignature": "The update is not signed by the project, so it was not accepted.",
+  "updateFolder": "The folder of the application cannot be changed. Move it to another folder, or download the new version yourself.",
+  "updateFailed": "The update could not be checked or installed.",
+  "messageEdit": "Edit",
+  "messageDelete": "Delete for me",
+  "messageDeleteForAll": "Delete for everyone",
+  "messageEdited": "edited",
+  "messageRead": "Read",
+  "contactMenu": "Contact",
+  "contactRename": "Rename",
+  "contactFingerprint": "Show fingerprint",
+  "contactClear": "Clear history",
+  "contactClearHint": "Messages are erased on this device only.",
+  "contactDeleteChat": "Delete chat",
+  "contactDeleteChatHint": "The contact and all messages on this device will be deleted. This can’t be undone.",
+  "historyClearPartialError": "History was cleared, but some attached files could not be removed.",
+  "contactDeleteAfterHistoryError": "History was cleared, but the contact could not be removed. Try deleting the chat again.",
+  "contactDeletePartialError": "The chat was deleted, but some saved settings or files could not be removed.",
+  "contactRemove": "Delete contact",
+  "contactRemoveHint": "The contact is disconnected and can no longer reach you. The conversation stays.",
+  "notifications": "Message notifications",
+  "notificationBody": "New message",
+  "notificationShowText": "Show message text",
+  "notificationSettingsError": "Could not save the notification setting.",
+  "notificationPrivacyHint": "If enabled, message previews may appear on your lock screen. Android also controls what notifications reveal there.",
+  "notificationQuickReply": "Allow quick reply",
+  "notificationReply": "Reply",
+  "notificationUnavailable": "Notifications are unavailable.",
+  "presenceOnline": "Online",
+  "presenceConnecting": "Connecting…",
+  "presenceOffline": "Offline",
+  "presenceLastSeen": "Last seen at {time}",
+  "@presenceLastSeen": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "typing": "Typing…",
+  "pairTitle": "Add a contact",
+  "pairHint": "Share your fingerprint and address with your friend. Both of you confirm the other fingerprint through a trusted channel, then one of you connects.",
+  "myAddresses": "My addresses",
+  "pairConnect": "Verify and connect",
+  "pairAccept": "Verify and wait",
+  "pairWaiting": "Waiting for your friend to connect…",
+  "engineError": "Couldn’t start the network engine. Local chats still work.",
+  "engineFailureCode": "Diagnostic code: {code}",
+  "@engineFailureCode": {"placeholders": {"code": {"type": "String"}}},
+  "settings": "Settings",
+  "enabled": "On",
+  "disabled": "Off",
+  "accountSecurity": "Profile and security",
+  "messaging": "Messaging",
+  "destructiveActions": "Delete profile",
+  "backgroundMode": "Receive messages in the background",
+  "backgroundModeHint": "Keeps the connection to your contacts while the app is closed. Android shows a persistent notification.",
+  "groups": "Groups",
+  "groupNew": "New group",
+  "groupName": "Group name",
+  "groupAbout": "Description",
+  "groupMyName": "Your name in this group",
+  "groupPeople": "Members",
+  "groupNoContacts": "Only contacts can be invited. Add a contact first.",
+  "groupConnections": "Members who are not your contacts",
+  "groupViaContacts": "Only through shared contacts",
+  "groupViaContactsHint": "They learn nothing about your address. If no shared contact is online, messages wait.",
+  "groupViaTor": "Also over Tor",
+  "groupViaTorHint": "Members learn your personal onion address and see by it when you are online, also after leaving the group, until you change the address. Your contacts have the same address. Your IP address stays hidden.",
+  "groupViaTorOff": "Tor is turned off in the network settings.",
+  "groupPrivacyHint": "Members see each other’s fingerprints and when messages are sent.",
+  "groupInviteTitle": "Group invitation",
+  "groupInviteFrom": "{name} invites you to “{title}”.",
+  "@groupInviteFrom": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "groupJoin": "Join",
+  "groupDecline": "Decline",
+  "groupJoining": "Waiting for the owner to let you in…",
+  "groupIsLeft": "You are not in this group any more.",
+  "groupIsBanned": "You were banned from this group.",
+  "groupIsFrozen": "Changes of this group contradict each other, so it is frozen. You can read it and leave.",
+  "groupIsBroken": "The data of this group is damaged or cannot be written.",
+  "groupsOff": "Groups are off: their key cannot be read.",
+  "groupsDamaged": "Some groups cannot be read.",
+  "groupInfo": "Group info",
+  "groupMoreActions": "More group actions",
+  "groupInvite": "Invite",
+  "groupLeave": "Leave group",
+  "groupLeaveHint": "The group disappears from this device. The owner removes you when it learns of it.",
+  "groupLeaveOwner": "Make someone else the owner first, or delete the group for everyone.",
+  "groupLeaveTor": "Members know your onion address. You can change it in the network settings.",
+  "groupEnd": "Delete for everyone",
+  "groupEndHint": "All members are removed. What they have received stays with them.",
+  "groupGone": "Remove from the list",
+  "groupGoneHint": "Its messages are deleted from this device.",
+  "groupTransfer": "Make owner",
+  "groupTransferHint": "You become an administrator. Only the new owner can give the group back.",
+  "groupRemove": "Remove",
+  "groupBan": "Ban",
+  "groupRoleOwner": "owner",
+  "groupRoleAdministrator": "administrator",
+  "groupRoleModerator": "moderator",
+  "groupRoleMember": "member",
+  "groupRole": "Role",
+  "groupRestrict": "Restrict",
+  "groupRestricted": "restricted",
+  "groupInvited": "invited",
+  "groupSuspect": "signed messages that contradict each other",
+  "groupRightMessages": "Write",
+  "groupRightMedia": "Send files",
+  "groupRightLinks": "Send links",
+  "groupRightReactions": "React",
+  "groupLog": "Changes",
+  "groupLogEmpty": "No group changes yet.",
+  "groupLogError": "Couldn’t load changes. Try again.",
+  "groupAdminsOnly": "Only administrators write",
+  "groupTorOnly": "Only over Tor",
+  "groupTorOnlyHint": "Everything of this group goes over Tor only, also between contacts. This cannot be turned off again. Members without Tor get nothing, not even this change.",
+  "groupSound": "Sound",
+  "groupReceipts": "Show members what I have read",
+  "groupWaitingKey": "waiting for the group key",
+  "groupPoll": "Poll",
+  "groupPollQuestion": "Question",
+  "groupPollOption": "Option {number}",
+  "@groupPollOption": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "groupPollOpen": "Members see who voted for what.",
+  "groupEditedBy": "edited by {name}",
+  "@groupEditedBy": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "groupDeleted": "Message deleted",
+  "groupNoPosting": "You cannot write in this group.",
+  "groupReadBy": "Read: {count}",
+  "@groupReadBy": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "groupWhoRead": "Who has read it",
+  "groupDownload": "Download",
+  "groupActionError": "This could not be done.",
+  "groupActionWaits": "The owner has been asked.",
+  "groupTyping": "{names}: typing…",
+  "@groupTyping": {
+    "placeholders": {
+      "names": {
+        "type": "String"
+      }
+    }
+  },
+  "groupLogInvited": "{by} invited {name}",
+  "@groupLogInvited": {
+    "placeholders": {
+      "by": {
+        "type": "String"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "groupLogJoined": "{name} joined",
+  "@groupLogJoined": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "groupLogRemoved": "{by} removed {name}",
+  "@groupLogRemoved": {
+    "placeholders": {
+      "by": {
+        "type": "String"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "groupLogBanned": "{by} banned {name}",
+  "@groupLogBanned": {
+    "placeholders": {
+      "by": {
+        "type": "String"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "groupLogRole": "{by}: {name} is now {role}",
+  "@groupLogRole": {
+    "placeholders": {
+      "by": {
+        "type": "String"
+      },
+      "name": {
+        "type": "String"
+      },
+      "role": {
+        "type": "String"
+      }
+    }
+  },
+  "groupLogRestricted": "{by} changed the rights of {name}",
+  "@groupLogRestricted": {
+    "placeholders": {
+      "by": {
+        "type": "String"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "groupLogUpdated": "{by} changed the group: {title}",
+  "@groupLogUpdated": {
+    "placeholders": {
+      "by": {
+        "type": "String"
+      },
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "groupLogTransferred": "{by} made {name} the owner",
+  "@groupLogTransferred": {
+    "placeholders": {
+      "by": {
+        "type": "String"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "groupMembers": "{count, plural, =1{1 member} other{{count} members}}",
+  "@groupMembers": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "groupWaiting": "{count, plural, =1{1 change waits for the owner} other{{count} changes wait for the owner}}",
+  "@groupWaiting": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "groupVotes": "{count, plural, =1{1 vote} other{{count} votes}}",
+  "@groupVotes": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "appearance": "Appearance",
+  "themeModeTitle": "Theme",
+  "themeSystem": "System",
+  "themeLight": "Light",
+  "themeDark": "Dark",
+  "accentColorTitle": "Accent color",
+  "accentMint": "Mint",
+  "accentCerulean": "Cerulean",
+  "accentPurple": "Purple",
+  "accentAmber": "Amber",
+  "amoledMode": "AMOLED black",
+  "reduceMotion": "Reduce motion",
+  "language": "Language",
+  "languageEnglish": "English",
+  "languageRussian": "Русский",
+  "attachmentGallery": "Gallery",
+  "attachmentCamera": "Camera",
+  "attachmentGif": "GIF",
+  "savedGifs": "Saved GIFs",
+  "savedGifsEmpty": "Save GIFs from chats or add a file.",
+  "gifAdd": "Add GIF",
+  "gifSend": "Send",
+  "gifRemove": "Remove from saved",
+  "gifSave": "Save GIF",
+  "gifSaved": "GIF saved",
+  "gifNotSupported": "Only GIF files up to 20 MB can be saved.",
+  "attachmentFile": "File",
+  "pairShareTitle": "Share your invite",
+  "pairShareHint": "Send your invite to the person you want to add. They need to share theirs with you too.",
+  "pairConnectTitle": "Connect to a contact",
+  "pairConnectHint": "Paste the invite and address they sent you, then verify their fingerprint.",
+  "pairRouteTitle": "Connection method",
+  "pairShowAdvanced": "Show advanced options",
+  "pairHideAdvanced": "Hide advanced options",
+  "profileCropTitle": "Crop profile photo",
+  "profileCropDone": "Done",
+  "searchAddressTitle": "Add a friend",
+  "searchAddressHint": "Paste the address or the invitation link your friend sent you.",
+  "searchAddressField": "Friend's address",
+  "searchAddressFind": "Find",
+  "searchAddressSearching": "Looking on trackers and connecting…",
+  "searchAddressInvalid": "Write the address as name#code. The code has 20 characters: digits and letters a to f.",
+  "searchAddressNotFound": "Nobody with this address answered. Your friend's app must be open, with \"Others can find me\" on and the same connection method running.",
+  "searchAddressShort": "This code is short, so a forger could match it. Compare the fingerprints with your friend before you trust the contact.",
+  "searchAddressRoute": "Search by address works over the direct connection and Yggdrasil.",
+  "searchAddressSent": "Request sent. Messages arrive once your friend accepts it.",
+  "myAddress": "Your address",
+  "myAddressNoName": "Set a profile name to get an address.",
+  "discoverableTitle": "Others can find me by address",
+  "discoverableHint": "Your address is announced on public BitTorrent trackers over Yggdrasil. Whoever finds it may send a request; you decide whether to accept it.",
+  "discoverableNotNow": "You cannot be found now: start Yggdrasil, or let your internet address be shown.",
+  "contactRequestsTitle": "Contact requests",
+  "contactRequestFrom": "Someone found your address",
+  "contactRequestHint": "Compare this fingerprint with the one of the person you expect before you accept.",
+  "contactRequestStated": "Name they gave themselves",
+  "contactRequestAccept": "Accept",
+  "contactRequestDecline": "Decline",
+  "onboardingWelcomeTitle": "A messenger without servers",
+  "onboardingWelcomeText": "Messages, files and groups go straight between devices over encrypted sessions: directly, through Yggdrasil or through Tor. No account, no phone number.",
+  "onboardingKeysTitle": "Your key stays on this device",
+  "onboardingKeysText": "The key of your profile is made on this device and sealed by the system. Nobody can restore it: if you remove the app or lose the device, your contacts and chats are gone.",
+  "onboardingNameTitle": "What is your name?",
+  "onboardingNameText": "Your contacts see this name. With it you also get an address to share. A profile picture is optional.",
+  "profileRequired": "Enter a profile name. A picture is optional.",
+  "profilePhotoMissing": "Add a profile picture to continue.",
+  "onboardingFindTitle": "How friends find you",
+  "onboardingFindText": "Share your address or an invitation. By the address, your friend's app finds you on BitTorrent trackers and checks that it reached your key.",
+  "onboardingNext": "Next",
+  "onboardingBack": "Back",
+  "onboardingStart": "Start",
+  "onboardingSkip": "Skip",
+  "onboardingRoutesTitle": "How to connect",
+  "onboardingRoutesText": "Turn on the ways to connect now; the network settings can change them later. A friend finds you by your address over any of them that you both have on, except Tor.",
+  "onboardingRouteDirect": "Directly over the internet",
+  "onboardingRouteDirectHint": "The fastest. Contacts and trackers see your IP address. Behind a carrier NAT or a VPN, others may not reach you.",
+  "onboardingRouteMeshHint": "An encrypted network over the internet that works behind NAT and VPNs. The Yggdrasil nodes you connect to see your IP address.",
+  "onboardingRouteTorHint": "Hides your IP address but is slower. It is not used to search by address: friends reach you over it with an invitation.",
+  "onboardingRoutesNone": "Turn on at least one way.",
+  "searchAddressTrying": "Searching over {route}…",
+  "@searchAddressTrying": {"placeholders": {"route": {"type": "String"}}},
+  "searchAddressWaiting": "Waiting for {route} to start…",
+  "@searchAddressWaiting": {"placeholders": {"route": {"type": "String"}}},
+  "searchAddressExample": "anna#a1b2c3d4-e5f6-a7b8-c9d0",
+  "myAddressHint": "Send it to a friend so they can add you.",
+  "myAddressCopied": "Address copied",
+  "pairOtherWays": "Other ways",
+  "pairInviteTitle": "Invitation or QR code",
+  "pairInviteHint": "For a friend next to you or in another messenger",
+  "pairManualTitle": "Connect manually",
+  "pairManualHint": "Devices on this network, or an invitation and device address",
+  "presenceOnlineDirect": "Online · direct",
+  "presenceOnlineMesh": "Online · via Yggdrasil",
+  "presenceOnlineTor": "Online · via Tor",
+  "stickerMaking": "Making a sticker…",
+  "stickerAdded": "Sticker added",
+  "discoverableDirectTitle": "Also by my internet address",
+  "discoverableDirectHint": "Friends without Yggdrasil find you too, but the trackers' operators and everyone who knows your address see your IP.",
+  "appIcon": "App icon",
+  "appIconHint": "Choose the icon and name shown on the home screen and in the app list. Notifications always show the standard icon.",
+  "appIconChanged": "The home screen may take a few seconds to show the new icon.",
+  "appIconMint": "Mint",
+  "appIconBlue": "Blue",
+  "appIconNoir": "Noir",
+  "appIconNeon": "Neon",
+  "appIconCurrency": "Currency Rates",
+  "chatsPersonal": "Personal chats",
+  "chatsGroups": "Groups",
+  "pinnedMessage": "Pinned message",
+  "sharedOpenMessage": "Open source message",
+  "sharedPlayVideo": "Play video",
+  "sharedMediaLoadFailed": "Could not load this item.",
+  "sharedMediaLoading": "Loading media",
+  "sharedMediaPosition": "{current} of {total}",
+  "stickerRecent": "Recent",
+  "stickerRecentEmpty": "Stickers you send will appear here.",
+  "stickerFavorites": "Favorites",
+  "stickerFavoritesEmpty": "Long-press a sticker and choose Add to favorites.",
+  "stickerFavoriteAdd": "Add to favorites",
+  "stickerFavoriteRemove": "Remove from favorites",
+  "groupInvitedBy": "Invited by {name}",
+  "@groupInvitedBy": {"placeholders":{"name":{"type":"String"}}},
+  "@sharedMediaPosition": {"placeholders":{"current":{"type":"int"},"total":{"type":"int"}}},
+  "chatsPersonalTab": "Personal",
+  "groupTabEmpty": "No groups yet",
+  "chatsUnreadOnly": "Unread chats",
+  "chatsUnreadEmpty": "No unread conversations",
+  "chatsShowAll": "Show all chats",
+  "contactBlock": "Block",
+  "contactUnblock": "Unblock",
+  "contactBlockHint": "Nothing from this contact reaches you, and nothing is sent to it. You look offline to it; it is not told why. The conversation stays. Groups you share go on.",
+  "contactBlocked": "You blocked this contact",
+  "blockedTitle": "Blocked",
+  "blockedEmpty": "Nobody is blocked",
+  "linkPreviews": "Link previews",
+  "linkPreviewsHint": "Shows the title and picture of the page under a message. This device asks the site itself, as soon as the message is on the screen: the site sees your internet address, unless Tor is on.",
+  "messageSelect": "Select",
+  "selectedCount": "Selected: {count}",
+  "@selectedCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "selectionDelete": "Delete",
+  "selectionDeleteTitle": "{count, plural, =1{Delete 1 message?} other{Delete {count} messages?}}",
+  "@selectionDeleteTitle": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "groupPollAnonymous": "Anonymous poll",
+  "groupPollHidden": "The app shows only the number of votes. Votes are still signed, so a modified app could tell who voted.",
+  "groupSuccessor": "Successor",
+  "groupSuccessorNone": "None",
+  "groupSuccessorHint": "May take over the group if you do not open the app for this long. If you come back later, the group stays with them. Everyone needs the latest version of the app.",
+  "groupSuccessorDays": "{count, plural, =1{1 day} other{{count} days}}",
+  "@groupSuccessorDays": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "groupSuccessorSoon": "The owner has not been seen for a long time. {name} may take over the group from {when}.",
+  "@groupSuccessorSoon": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "when": {
+        "type": "String"
+      }
+    }
+  },
+  "groupClaim": "Take over the group",
+  "groupClaimHint": "The owner has been silent for too long. You become the owner, and they become an administrator.",
+  "groupLogClaimed": "{name} took over the group as the successor",
+  "@groupLogClaimed": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  }
+}

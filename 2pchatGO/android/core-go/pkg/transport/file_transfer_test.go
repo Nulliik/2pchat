@@ -110,11 +110,9 @@ func TestFileTransferManagerCancellation(t *testing.T) {
 
 	mgr := NewFileTransferManager(nil)
 
-	go func() {
-		time.Sleep(5 * time.Millisecond)
-		mgr.CancelTransfer("cancel_msg_id")
-	}()
-
+	// Cancel from inside the first frame: the transfer has registered its
+	// cancel token by then. A timer raced that registration on slow runners.
+	var cancelOnce sync.Once
 	err := mgr.SendFileStream(
 		context.Background(),
 		"peer_fp_123",
@@ -124,7 +122,7 @@ func TestFileTransferManagerCancellation(t *testing.T) {
 		"",
 		"",
 		func(payload []byte) error {
-			time.Sleep(10 * time.Millisecond)
+			cancelOnce.Do(func() { mgr.CancelTransfer("cancel_msg_id") })
 			return nil
 		},
 	)
@@ -205,6 +203,42 @@ func TestReceiveChunkOutOfOrderAndDuplicate(t *testing.T) {
 
 	if !bytes.Equal(savedBytes, testData) {
 		t.Fatal("assembled file plaintext does not match original data")
+	}
+}
+
+func TestReceiveChunkBytesAssemblesFile(t *testing.T) {
+	tmpDir := t.TempDir()
+	testFilePath := filepath.Join(tmpDir, "bytes.bin")
+	testData := bytes.Repeat([]byte("chunk"), DefaultChunkSize/5+1)
+	if err := os.WriteFile(testFilePath, testData, 0600); err != nil {
+		t.Fatal(err)
+	}
+	sender := NewFileTransferManager(nil)
+	var frames [][]byte
+	if err := sender.SendFileStream(context.Background(), "peer", "bytes-transfer", testFilePath, "bytes.bin", "", "", func(payload []byte) error {
+		frames = append(frames, append([]byte(nil), payload...))
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	receiver := NewFileTransferManager(nil)
+	downloads := filepath.Join(tmpDir, "downloads")
+	for i, frame := range frames {
+		assembled, err := receiver.ReceiveChunkBytes("peer", "bytes-transfer", frame, downloads)
+		if err != nil {
+			t.Fatalf("frame %d: %v", i, err)
+		}
+		if i == len(frames)-1 {
+			if assembled == nil {
+				t.Fatal("final frame did not assemble")
+			}
+			got, err := os.ReadFile(assembled.FilePath)
+			if err != nil || !bytes.Equal(got, testData) {
+				t.Fatalf("assembled bytes differ: %v", err)
+			}
+		} else if assembled != nil {
+			t.Fatalf("frame %d assembled too early", i)
+		}
 	}
 }
 

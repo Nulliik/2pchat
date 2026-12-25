@@ -42,7 +42,7 @@ val buildGoCoreBinaries by tasks.registering(Exec::class) {
         envNdk != null && file(envNdk).exists() -> file(envNdk)
         sdkDir != null && file("$sdkDir/ndk/26.3.11579264").exists() -> file("$sdkDir/ndk/26.3.11579264")
         sdkDir != null && file("$sdkDir/ndk/android-ndk-r26d").exists() -> file("$sdkDir/ndk/android-ndk-r26d")
-        else -> file("/Users/kodzy/Library/Android/sdk/ndk/26.3.11579264")
+        else -> file("${System.getProperty("user.home")}/Library/Android/sdk/ndk/26.3.11579264")
     }
     workingDir = file("../core-go")
     if (System.getProperty("os.name").startsWith("Windows", ignoreCase = true)) {

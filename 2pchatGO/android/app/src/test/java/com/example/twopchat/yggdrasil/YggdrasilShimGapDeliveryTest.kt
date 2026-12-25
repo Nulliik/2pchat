@@ -398,12 +398,12 @@ class YggdrasilShimGapDeliveryTest {
                 // start() won the whole race: clean it up.
                 stack.stop()
             }
-            val portOpen = runCatching {
-                Socket().use { s -> s.connect(InetSocketAddress("127.0.0.1", socksPort), 200) }
-            }.isSuccess
+            // Ask the stack itself: a probe of the port also sees whatever
+            // else on the machine took it after freePort() let it go, which
+            // made this test fail on CI runners without a fault in the stack.
             org.junit.Assert.assertFalse(
                 "iteration $i: stopped stack must not keep the SOCKS listener bound",
-                portOpen
+                stack.isListening
             )
         }
     }

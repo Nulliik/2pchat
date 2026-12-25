@@ -37,9 +37,9 @@ type InboundFileTransfer struct {
 
 // AssembledFile represents a completed and decrypted inbound file.
 type AssembledFile struct {
-	MessageID string
-	FilePath  string
-	FileName  string
+	MessageID  string
+	FilePath   string
+	FileName   string
 	Caption    string
 	Emoji      string
 	FileSize   int64
@@ -545,13 +545,24 @@ func (m *FileTransferManager) ReceiveChunk(
 	if messageID == "" || payloadB64 == "" {
 		return nil, errors.New("empty messageID or payload")
 	}
-
-	safeMessageID := sanitizePathToken(messageID, fmt.Sprintf("msg_%d", time.Now().UnixNano()))
-
 	payload, err := base64.StdEncoding.DecodeString(payloadB64)
 	if err != nil {
 		return nil, fmt.Errorf("failed to decode base64 chunk payload: %w", err)
 	}
+	return m.ReceiveChunkBytes(peerFP, messageID, payload, downloadsDir)
+}
+
+// ReceiveChunkBytes receives an already-decoded chunk without a Base64 round trip.
+func (m *FileTransferManager) ReceiveChunkBytes(
+	peerFP string,
+	messageID string,
+	payload []byte,
+	downloadsDir string,
+) (*AssembledFile, error) {
+	if messageID == "" || len(payload) == 0 {
+		return nil, errors.New("empty messageID or payload")
+	}
+	safeMessageID := sanitizePathToken(messageID, fmt.Sprintf("msg_%d", time.Now().UnixNano()))
 
 	m.mu.Lock()
 	transfer, exists := m.inbound[messageID]
@@ -793,10 +804,10 @@ func (m *FileTransferManager) ReceiveChunk(
 			MessageID: assembledMessageID,
 			FilePath:  targetPath,
 			FileName:  filepath.Base(targetPath),
-			Caption:    meta.Caption,
-			Emoji:      meta.Emoji,
-			FileSize:   meta.FileSize,
-			AlbumID:    meta.AlbumID,
+			Caption:   meta.Caption,
+			Emoji:     meta.Emoji,
+			FileSize:  meta.FileSize,
+			AlbumID:   meta.AlbumID,
 			AlbumIndex: func() int {
 				if meta.AlbumIndex != nil {
 					return *meta.AlbumIndex

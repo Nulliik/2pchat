@@ -1,9 +1,13 @@
 # 2PChat Protocol
 
-This document describes the current on-the-wire behavior of the Python
-reference implementation.
+This document describes the on-the-wire behavior of the
+[Go core](../2pchatGO/android/core-go/README.md), mainly `pkg/session`,
+`pkg/crypto` and `pkg/transport`. The Python implementation it was first written
+for was removed on 2026-12-02.
 
-Reviewed 2026-09-05 against the local reference code and protocol tests. Android group frames are specified separately in [GROUP_CHAT_PROTOCOL.md](GROUP_CHAT_PROTOCOL.md); native integration is described in [ANDROID_INTEGRATION.md](ANDROID_INTEGRATION.md).
+Reviewed 2026-12-25 against the Go sources. Group frames are specified separately
+in [GROUP_CHAT_PROTOCOL.md](GROUP_CHAT_PROTOCOL.md); how the client uses the core
+is described in [ANDROID_INTEGRATION.md](ANDROID_INTEGRATION.md).
 
 ## Scope
 
@@ -12,28 +16,32 @@ The protocol has four layers:
 1. Transport: a bidirectional byte stream such as TCP.
 2. Framing: 4-byte big-endian length prefix + frame payload.
 3. Session bootstrap: signed handshake exchanged before encrypted chat.
-4. Encrypted message payloads: JSON or CBOR payloads wrapped in a versioned
+4. Encrypted message payloads: JSON or binary file chunks wrapped in a versioned
    encrypted packet.
 
-Discovery is intentionally separate from the message/session protocol. Python,
-Go, and Android derive the same 20-byte tracker lookup key as
-`SHA-1("2pchat-rendezvous-v1:" + normalized_nickname + ":" + shared_code)`.
-Nickname normalization trims, lowercases, and collapses whitespace; the shared
-code is trimmed but remains case-sensitive. Go additionally queries its former
-nickname-only hash while peers migrate.
+Discovery is intentionally separate from the message/session protocol. It uses
+two 20-byte tracker keys:
+
+- Search by a shared code:
+  `SHA-1("2pchat-rendezvous-v1:" + normalized_nickname + ":" + shared_code)`.
+  The shared code is trimmed but remains case-sensitive. The Kotlin client uses
+  this key for its eight-digit address codes too.
+- Search address of the Flutter client, `name#code`: the first 20 bytes of
+  `SHA-256("2pchat-address-v2:" + normalized_nickname + ":" + code)`, where
+  `code` is the first 20 hexadecimal digits of SHA-256 over the fingerprint.
+
+Nickname normalization trims, lowercases, and collapses whitespace.
 
 ## Wire Versions
 
 Application capability negotiation is an additive field in encrypted `identity_info`,
-independent of the versions below. See [Protocol compatibility](../PROTOCOL_COMPATIBILITY.md)
-for the registry, session lifecycle, version ranges and legacy behavior.
+independent of the versions below.
 
 - Frame header versioning: none; the frame length is always 4-byte big-endian.
 - Current handshake version: `3`.
-- Legacy handshake version: `2`.
+- Handshake version `2` of early Python clients is rejected.
 - Current encrypted packet version byte: `4` for Double Ratchet packets.
-- Standalone legacy-helper packet version byte: `2`; unauthenticated-header
-  version `1` is rejected.
+- Any other packet version is rejected.
 
 ## Framing
 
@@ -193,73 +201,29 @@ Its key is domain-separated from the SecretBox key with
 ratchet operations on a temporary state and commits that state only after both
 the packet HMAC and SecretBox authentication succeed.
 
-## Legacy Compatibility: Handshake Version 2
-
-Legacy peers still use the older signed handshake:
-
-```json
-{
-  "type": "handshake",
-  "version": 2,
-  "ephPub": "<base64 X25519 identity public key>",
-  "prekeyPub": "<base64 X25519 prekey public key>",
-  "identityPub": "<base64 Ed25519 verify key>",
-  "signature": "<base64 Ed25519 signature>"
-}
-```
-
-Important historical quirk:
-
-- `ephPub` in v2 is actually the long-lived X25519 identity public key, not a
-  throwaway ephemeral key.
-
-The v2 signature input is:
-
-```text
-HANDSHAKE_CONTEXT || ephPub_raw || prekeyPub_raw || identityPub_raw
-```
-
-Where `HANDSHAKE_CONTEXT` is ASCII:
-
-```text
-p2p-chat-handshake-v1
-```
-
-## Standalone Helper Packet Version 2
-
-The standalone `crypto.encrypt_message` helper uses:
-
-1. `version` - 1 byte, `0x02`
-2. `counter` - 8-byte unsigned big-endian
-3. `ephemeral_pub` - 32 bytes X25519 ephemeral public key
-4. `ciphertext` - NaCl `SecretBox` output
-5. `packet_tag` - 32-byte HMAC-SHA256 over all preceding fields
-
-The old version `0x01` did not authenticate its counter and ephemeral-key
-header. It is rejected to prevent counter tampering and replay-window poisoning.
-
 ## Application Message Encoding
 
-The default encoding is JSON UTF-8.
-
-The protocol module also supports CBOR, but the Python session currently uses
-JSON by default.
+Messages are JSON in UTF-8. File chunks are binary, see below.
 
 ### JSON behavior
 
-- Standard `json.dumps(message).encode("utf-8")`
 - No canonical field ordering is enforced
 - External clients should not rely on key order
 
 ### Message Types
 
-The following message types are currently used:
+The session layer (`pkg/session/message.go`) defines:
 
 - `chat`
 - `ack`
 - `status`
 - `file_meta`
 - `file_chunk`
+- `identity_probe`
+- `identity_info`
+
+The application frames of the engine, such as `text`, `reply`,
+`delivery_receipt` and `edit_message`, are defined in `pkg/engine/frames.go`.
 
 ### Common fields
 
@@ -359,23 +323,8 @@ marker. JSON/CBOR `file_chunk` messages and Base64 chunk payloads are rejected.
 - File senders keep up to 4 chunk ACKs in flight. TCP/session write ordering is
   retained while ACK waiting is concurrent.
 - Default retry settings:
-  - ACK timeout: 5 seconds
-  - max retries: 3
+  - ACK timeout: 5 seconds; 12 over Tor, 15 over Yggdrasil
+  - max retries: 2; 5 over Yggdrasil
   - backoff factor: 1.5
+- When the retries are used up, the session is closed.
 
-## Golden Vectors
-
-Reference vectors live in:
-
-- `messenger/tests/fixtures/protocol_vectors.json`
-
-These vectors include:
-
-- deterministic identity and fingerprint values
-- exact legacy and current handshake payloads
-- JSON and CBOR encodings of a chat message
-- a deterministic legacy packet fixture
-- a deterministic first Double Ratchet packet fixture
-
-External clients should target version 3 first, and only add version 2 as a
-legacy compatibility mode if needed.

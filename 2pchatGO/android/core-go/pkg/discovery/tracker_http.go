@@ -67,6 +67,19 @@ func (c *HTTPTrackerClient) SetTorEnabled(enabled bool) {
 	c.torEnabled = enabled
 }
 
+// NewScopedHTTPTrackerClient sends an announce only to its configured URL.
+// The caller supplies the dial function for the active route.
+func NewScopedHTTPTrackerClient(dial func(context.Context, string, string) (net.Conn, error)) *HTTPTrackerClient {
+	client := NewHTTPTrackerClient(nil, false, DefaultTrackerTimeout)
+	transport := client.httpClient.Transport.(*http.Transport)
+	transport.DialContext = dial
+	transport.DisableKeepAlives = true
+	client.httpClient.CheckRedirect = func(*http.Request, []*http.Request) error {
+		return http.ErrUseLastResponse
+	}
+	return client
+}
+
 // urlEncodeBinary creates raw percent-encoded byte string for info_hash/peer_id without escaping UTF-8.
 func urlEncodeBinary(b []byte) string {
 	var buf bytes.Buffer
@@ -208,7 +221,7 @@ func compactPeerValue(data []byte, key string) ([]byte, bool) {
 		return nil, false
 	}
 	valueStart := lengthStart + colon + 1
-	if valueStart+peerLen > len(data) {
+	if peerLen > len(data)-valueStart {
 		return nil, false
 	}
 	return data[valueStart : valueStart+peerLen], true

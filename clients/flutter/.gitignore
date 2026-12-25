@@ -1,0 +1,12 @@
+!.gitignore
+!lib/
+.dart_tool/
+.flutter-plugins-dependencies
+.idea/
+.packages
+build/
+coverage/
+*.iml
+# Widget Preview related
+.widget_preview/
+!windows/runner/runner.exe.manifest

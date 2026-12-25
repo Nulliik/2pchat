@@ -41,7 +41,9 @@ type UPnPMapper struct {
 	serviceType string
 	externalIP  string
 	mappedPort  int
+	localPort   int // internal port; NAT-PMP may give another external one
 	localIP     string
+	gateway     string // NAT-PMP gateway, host:port
 	stopRenewCh chan struct{}
 	torEnabled  bool
 	active      bool
@@ -104,8 +106,8 @@ func (u *UPnPMapper) DiscoverAndMapPort(ctx context.Context, port int) error {
 
 	loc, err := discoverSSDPLocation(ctx)
 	if err != nil {
-		// Fallback to NAT-PMP on default gateway
-		return u.tryNATPMP(port)
+		// Fallback to NAT-PMP on the gateway
+		return u.tryNATPMP(ctx, port)
 	}
 
 	controlURL, sType, err := parseRootDeviceXML(ctx, loc)
@@ -113,7 +115,7 @@ func (u *UPnPMapper) DiscoverAndMapPort(ctx context.Context, port int) error {
 		return err
 	}
 
-	localIP, err := getOutboundLocalIP()
+	localIP, err := getOutboundLocalIP(controlURL)
 	if err != nil {
 		return err
 	}
@@ -134,14 +136,18 @@ func (u *UPnPMapper) DiscoverAndMapPort(ctx context.Context, port int) error {
 	}
 	defer resp.Body.Close()
 
-	if resp.StatusCode >= 400 {
-		return fmt.Errorf("SOAP AddPortMapping failed with status %d", resp.StatusCode)
+	answer, _ := io.ReadAll(io.LimitReader(resp.Body, maxUPnPBody))
+	if resp.StatusCode >= 400 || !ParsePortMappingResponse(answer) {
+		return fmt.Errorf("%w: status %d", ErrUPnPMappingFailed, resp.StatusCode)
 	}
 
+	u.stopRenewLocked()
 	u.controlURL = controlURL
 	u.serviceType = sType
 	u.mappedPort = port
+	u.localPort = port
 	u.localIP = localIP
+	u.gateway = ""
 	u.active = true
 
 	// Query External IP
@@ -179,7 +185,7 @@ func (u *UPnPMapper) queryExternalIP(ctx context.Context) string {
 	}
 	defer resp.Body.Close()
 
-	body, _ := io.ReadAll(resp.Body)
+	body, _ := io.ReadAll(io.LimitReader(resp.Body, maxUPnPBody))
 	// Parse <NewExternalIPAddress>x.x.x.x</NewExternalIPAddress>
 	startTag := "<NewExternalIPAddress>"
 	endTag := "</NewExternalIPAddress>"
@@ -191,19 +197,35 @@ func (u *UPnPMapper) queryExternalIP(ctx context.Context) string {
 	return ""
 }
 
+// stopRenewLocked ends the renewal of an earlier mapping, so that mapping
+// again does not leave one loop behind for every call.
+func (u *UPnPMapper) stopRenewLocked() {
+	select {
+	case <-u.stopRenewCh:
+	default:
+		close(u.stopRenewCh)
+	}
+}
+
 // Unmap cleans up active port mappings.
 func (u *UPnPMapper) Unmap() {
 	u.mu.Lock()
 	defer u.mu.Unlock()
 
-	if !u.active || u.controlURL == "" {
+	if !u.active {
 		return
 	}
-
-	select {
-	case <-u.stopRenewCh:
-	default:
-		close(u.stopRenewCh)
+	u.stopRenewLocked()
+	if u.serviceType == natPMPService {
+		if u.gateway != "" {
+			_, _ = natPMPRequest(context.Background(), u.gateway, BuildNATPMPPacket(u.localPort, 0, 0), 16)
+		}
+		u.active = false
+		return
+	}
+	if u.controlURL == "" {
+		u.active = false
+		return
 	}
 
 	soapReq := BuildDeletePortMappingSOAP(u.serviceType, u.mappedPort)
@@ -286,7 +308,7 @@ func discoverSSDPLocation(ctx context.Context) (string, error) {
 		default:
 		}
 
-		n, _, err := conn.ReadFromUDP(buf)
+		n, from, err := conn.ReadFromUDP(buf)
 		if err != nil {
 			return "", ErrUPnPNoGateway
 		}
@@ -297,10 +319,26 @@ func discoverSSDPLocation(ctx context.Context) (string, error) {
 			lower := strings.ToLower(l)
 			if strings.HasPrefix(lower, "location:") {
 				loc := strings.TrimSpace(l[9:])
-				return loc, nil
+				if deviceURL(loc, from.IP) {
+					return loc, nil
+				}
 			}
 		}
 	}
+}
+
+// maxUPnPBody bounds what a device on the local network may answer.
+const maxUPnPBody = 256 << 10
+
+// deviceURL reports whether a device names itself. Anything on the local network
+// answers a search, and must not make this one request other addresses.
+func deviceURL(text string, device net.IP) bool {
+	u, err := url.Parse(text)
+	if err != nil || u.Scheme != "http" || u.User != nil || len(text) > 512 {
+		return false
+	}
+	ip := net.ParseIP(u.Hostname())
+	return ip != nil && ip.Equal(device) && (ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsLoopback())
 }
 
 func parseRootDeviceXML(ctx context.Context, locationURL string) (controlURL, serviceType string, err error) {
@@ -316,7 +354,7 @@ func parseRootDeviceXML(ctx context.Context, locationURL string) (controlURL, se
 	}
 	defer resp.Body.Close()
 
-	body, err := io.ReadAll(resp.Body)
+	body, err := io.ReadAll(io.LimitReader(resp.Body, maxUPnPBody))
 	if err != nil {
 		return "", "", err
 	}
@@ -344,9 +382,19 @@ func parseRootDeviceXML(ctx context.Context, locationURL string) (controlURL, se
 			ceIdx := strings.Index(sub, "</controlURL>")
 			if cIdx != -1 && ceIdx != -1 && ceIdx > cIdx+12 {
 				relURL := sub[cIdx+12 : ceIdx]
-				parsedLoc, _ := url.Parse(locationURL)
-				parsedCtrl, _ := url.Parse(relURL)
-				return parsedLoc.ResolveReference(parsedCtrl).String(), target, nil
+				parsedLoc, err := url.Parse(locationURL)
+				if err != nil {
+					return "", "", err
+				}
+				parsedCtrl, err := url.Parse(relURL)
+				if err != nil {
+					return "", "", err
+				}
+				control := parsedLoc.ResolveReference(parsedCtrl)
+				if control.Hostname() != parsedLoc.Hostname() {
+					return "", "", errors.New("the device names another one")
+				}
+				return control.String(), target, nil
 			}
 		}
 	}
@@ -354,57 +402,148 @@ func parseRootDeviceXML(ctx context.Context, locationURL string) (controlURL, se
 	return "", "", errors.New("no compatible WAN IP/PPP connection service found in device XML")
 }
 
+const (
+	natPMPService = "NAT-PMP"
+	natPMPPort    = "5351"
+	natPMPLease   = 3600
+)
+
+// natPMPFallbacks are tried after the gateways guessed from this device's own
+// networks.
+var natPMPFallbacks = []string{"192.168.1.1", "192.168.0.1", "10.0.0.1"}
+
 // NAT-PMP (RFC 6886) fallback
-func (u *UPnPMapper) tryNATPMP(port int) error {
-	// Query NAT-PMP on default gateway (usually 192.168.1.1 or 192.168.0.1 on port 5351)
-	gateways := []string{"192.168.1.1:5351", "192.168.0.1:5351", "10.0.0.1:5351", "10.0.2.2:5351"}
-
-	for _, gw := range gateways {
-		rAddr, err := net.ResolveUDPAddr("udp4", gw)
-		if err != nil {
+func (u *UPnPMapper) tryNATPMP(ctx context.Context, port int) error {
+	for _, host := range natPMPGateways() {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		gw := net.JoinHostPort(host, natPMPPort)
+		resp, err := natPMPRequest(ctx, gw, BuildNATPMPPacket(port, port, natPMPLease), 16)
+		if err != nil || resp[1] != 130 || binary.BigEndian.Uint16(resp[2:4]) != 0 ||
+			int(binary.BigEndian.Uint16(resp[8:10])) != port {
 			continue
 		}
-
-		conn, err := net.DialUDP("udp4", nil, rAddr)
-		if err != nil {
+		extPort := int(binary.BigEndian.Uint16(resp[10:12]))
+		if extPort == 0 {
 			continue
 		}
-
-		// NAT-PMP Port Mapping Request (12 bytes)
-		// Version (0), Opcode (2 for TCP), Reserved (0), Internal Port (2 bytes), External Port (2 bytes), Lifetime (4 bytes)
-		req := make([]byte, 12)
-		req[0] = 0 // Vers
-		req[1] = 2 // Opcode: TCP Mapping
-		binary.BigEndian.PutUint16(req[4:6], uint16(port))
-		binary.BigEndian.PutUint16(req[6:8], uint16(port))
-		binary.BigEndian.PutUint32(req[8:12], 3600) // 1 hr lifetime
-
-		_ = conn.SetDeadline(time.Now().Add(800 * time.Millisecond))
-		if _, err := conn.Write(req); err != nil {
-			conn.Close()
-			continue
-		}
-
-		resp := make([]byte, 16)
-		n, err := conn.Read(resp)
-		conn.Close()
-		if err == nil && n >= 16 && resp[1] == 130 && binary.BigEndian.Uint16(resp[2:4]) == 0 {
-			// Success! ResultCode == 0
-			extPort := int(binary.BigEndian.Uint16(resp[10:12]))
-			u.mappedPort = extPort
-			u.serviceType = "NAT-PMP"
-			u.active = true
-			return nil
-		}
+		u.stopRenewLocked()
+		u.controlURL = ""
+		u.gateway = gw
+		u.mappedPort = extPort
+		u.localPort = port
+		u.localIP = ""
+		u.serviceType = natPMPService
+		u.externalIP = natPMPExternalIP(ctx, gw)
+		u.active = true
+		return nil
 	}
-
 	return ErrUPnPNoGateway
 }
 
-func getOutboundLocalIP() (string, error) {
-	conn, err := net.Dial("udp", "8.8.8.8:80")
+// natPMPExternalIP asks the gateway for its public address (opcode 0).
+func natPMPExternalIP(ctx context.Context, gw string) string {
+	resp, err := natPMPRequest(ctx, gw, []byte{0, 0}, 12)
+	if err != nil || resp[1] != 128 || binary.BigEndian.Uint16(resp[2:4]) != 0 {
+		return ""
+	}
+	return net.IP(resp[8:12]).String()
+}
+
+// natPMPRequest sends one request and reads an answer of at least size bytes
+// from the gateway itself.
+func natPMPRequest(ctx context.Context, gw string, req []byte, size int) ([]byte, error) {
+	rAddr, err := net.ResolveUDPAddr("udp4", gw)
 	if err != nil {
-		return "127.0.0.1", nil
+		return nil, err
+	}
+	conn, err := net.DialUDP("udp4", nil, rAddr)
+	if err != nil {
+		return nil, err
+	}
+	defer conn.Close()
+	deadline := time.Now().Add(800 * time.Millisecond)
+	if d, ok := ctx.Deadline(); ok && d.Before(deadline) {
+		deadline = d
+	}
+	_ = conn.SetDeadline(deadline)
+	if _, err := conn.Write(req); err != nil {
+		return nil, err
+	}
+	resp := make([]byte, 16)
+	n, err := conn.Read(resp)
+	if err != nil {
+		return nil, err
+	}
+	if n < size || resp[0] != 0 {
+		return nil, ErrUPnPMappingFailed
+	}
+	return resp[:n], nil
+}
+
+// natPMPGateways guesses the gateway from each private IPv4 network of this
+// device: the first and the last address of it, as routers usually take.
+// Go has no portable way to read the default route.
+func natPMPGateways() []string {
+	var hosts []string
+	seen := map[string]bool{}
+	add := func(ip net.IP) {
+		if s := ip.String(); !seen[s] {
+			seen[s] = true
+			hosts = append(hosts, s)
+		}
+	}
+	addrs, _ := net.InterfaceAddrs()
+	for _, a := range addrs {
+		n, ok := a.(*net.IPNet)
+		if !ok {
+			continue
+		}
+		for _, gw := range subnetGateways(n) {
+			add(gw)
+		}
+	}
+	for _, h := range natPMPFallbacks {
+		add(net.ParseIP(h))
+	}
+	return hosts
+}
+
+// subnetGateways returns the usual router addresses of a private IPv4 network
+// that is not the address itself.
+func subnetGateways(n *net.IPNet) []net.IP {
+	ip := n.IP.To4()
+	if ip == nil || !ip.IsPrivate() {
+		return nil
+	}
+	ones, bits := n.Mask.Size()
+	if bits != 32 || ones < 16 || ones > 30 {
+		return nil
+	}
+	base := binary.BigEndian.Uint32(ip) & binary.BigEndian.Uint32(net.IP(n.Mask).To4())
+	size := uint32(1) << (32 - ones)
+	var out []net.IP
+	for _, v := range []uint32{base + 1, base + size - 2} {
+		gw := make(net.IP, 4)
+		binary.BigEndian.PutUint32(gw, v)
+		if !gw.Equal(ip) {
+			out = append(out, gw)
+		}
+	}
+	return out
+}
+
+// getOutboundLocalIP returns the address that this device has on the network of
+// the router; with a VPN the default route is another one. Nothing is sent.
+func getOutboundLocalIP(controlURL string) (string, error) {
+	u, err := url.Parse(controlURL)
+	if err != nil {
+		return "", err
+	}
+	conn, err := net.Dial("udp", net.JoinHostPort(u.Hostname(), "9"))
+	if err != nil {
+		return "", err
 	}
 	defer conn.Close()
 	localAddr := conn.LocalAddr().(*net.UDPAddr)
