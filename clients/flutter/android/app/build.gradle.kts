@@ -7,18 +7,10 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
-val legacyAndroid = rootProject.file("../../../2pchatGO/android")
-val goCore = legacyAndroid.resolve("core-go")
+val goCore = rootProject.file("../../../2pchatGO/android/core-go")
 val previewLibraries = layout.buildDirectory.dir("generated/previewJniLibs")
-val previewMesh = layout.buildDirectory.dir("generated/previewMesh")
-val syncPreviewMesh by tasks.registering(Sync::class) {
-    from(legacyAndroid.resolve("app/src/main/java/com/example/twopchat/yggdrasil")) {
-        include("YggdrasilUserSpaceStack.kt", "MeshTransport.kt", "UdpRelaySessions.kt")
-    }
-    into(previewMesh)
-}
 
-// The bridge transport executable of the Kotlin client, pinned by hash.
+// The bridge transport executable, pinned by hash.
 val bridgeTransport by configurations.creating
 val bridgeLibraries = layout.buildDirectory.dir("generated/bridgeJniLibs")
 val unpackBridgeTransport by tasks.registering(Sync::class) {
@@ -58,7 +50,6 @@ android {
     sourceSets.getByName("main").jniLibs.srcDir(previewLibraries.get().asFile)
     sourceSets.getByName("main").jniLibs.srcDir(bridgeLibraries.get().asFile)
     packaging.jniLibs.keepDebugSymbols.add("**/liblyrebird.so")
-    sourceSets.getByName("main").java.srcDir(previewMesh.get().asFile)
     packaging.jniLibs.useLegacyPackaging = true // Android launches bundled libtor.so as an executable.
 
     // Not in the repository; see README.md.
@@ -136,10 +127,10 @@ val buildPreviewCore by tasks.registering {
     }
 }
 
-tasks.named("preBuild") { dependsOn(buildPreviewCore, syncPreviewMesh, unpackBridgeTransport) }
+tasks.named("preBuild") { dependsOn(buildPreviewCore, unpackBridgeTransport) }
 
 dependencies {
-    implementation(files(legacyAndroid.resolve("app/libs/yggdrasil.aar")))
+    implementation(files("libs/yggdrasil.aar"))
     implementation("info.guardianproject:tor-android:0.4.9.11")
     implementation("com.journeyapps:zxing-android-embedded:4.3.0")
     testImplementation("junit:junit:4.13.2")
