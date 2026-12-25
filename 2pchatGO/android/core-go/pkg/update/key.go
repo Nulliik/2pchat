@@ -7,7 +7,7 @@ import (
 
 // publicKey is made by "go run ./cmd/2pchat-release key". While it is empty the
 // application does not look for updates.
-const publicKey = ""
+const publicKey = "HxoGpxgakzKD66Bd/WTq3Pm9wLg6lJeIOyj+poU4frk="
 
 // Key returns the key that signs versions, or nil.
 func Key() ed25519.PublicKey {
