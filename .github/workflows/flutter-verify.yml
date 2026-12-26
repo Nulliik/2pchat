@@ -54,6 +54,9 @@ jobs:
       - name: Analyze
         run: flutter analyze
 
+      - name: SQLCipher for the tests
+        run: sudo apt-get update -q && sudo apt-get install -y -q libsqlcipher-dev
+
       - name: Unit and widget tests
         run: flutter test
 
