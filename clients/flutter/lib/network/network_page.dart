@@ -287,14 +287,25 @@ class _StateChip extends StatelessWidget {
 }
 
 class YggdrasilSettingsPage extends StatelessWidget {
-  const YggdrasilSettingsPage({super.key, required this.hub});
+  const YggdrasilSettingsPage({
+    super.key,
+    required this.hub,
+    this.networkHints = true,
+  });
 
   final MessengerHub hub;
+  final bool networkHints;
 
-  static Future<void> open(BuildContext context, MessengerHub hub) =>
-      Navigator.of(context).push<void>(
-        MaterialPageRoute(builder: (_) => YggdrasilSettingsPage(hub: hub)),
-      );
+  static Future<void> open(
+    BuildContext context,
+    MessengerHub hub, {
+    bool networkHints = true,
+  }) => Navigator.of(context).push<void>(
+    MaterialPageRoute(
+      builder: (_) =>
+          YggdrasilSettingsPage(hub: hub, networkHints: networkHints),
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -308,6 +319,7 @@ class YggdrasilSettingsPage extends StatelessWidget {
             _RouteCard(
               hub: hub,
               route: PeerRoute.yggdrasil,
+              networkHints: networkHints,
               hint: strings.networkMeshHint,
               icon: Icons.hub_outlined,
               children: [
@@ -334,18 +346,29 @@ class YggdrasilSettingsPage extends StatelessWidget {
 }
 
 class TorSettingsPage extends StatelessWidget {
-  const TorSettingsPage({super.key, required this.hub});
+  const TorSettingsPage({
+    super.key,
+    required this.hub,
+    this.networkHints = true,
+  });
 
   final MessengerHub hub;
+  final bool networkHints;
 
-  static Future<void> open(BuildContext context, MessengerHub hub) =>
-      Navigator.of(context).push<void>(
-        MaterialPageRoute(builder: (_) => TorSettingsPage(hub: hub)),
-      );
+  static Future<void> open(
+    BuildContext context,
+    MessengerHub hub, {
+    bool networkHints = true,
+  }) => Navigator.of(context).push<void>(
+    MaterialPageRoute(
+      builder: (_) => TorSettingsPage(hub: hub, networkHints: networkHints),
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
     final strings = AppLocalizations.of(context);
+    final torStatus = hub.routeStatus(PeerRoute.tor);
     return Scaffold(
       appBar: AppBar(title: Text(peerRouteLabel(strings, PeerRoute.tor))),
       body: ListenableBuilder(
@@ -355,11 +378,11 @@ class TorSettingsPage extends StatelessWidget {
             _RouteCard(
               hub: hub,
               route: PeerRoute.tor,
+              networkHints: networkHints,
               hint: strings.networkTorHint,
               icon: Icons.security_rounded,
               children: [
-                if (hub.routeStatus(PeerRoute.tor) case final status?
-                    when !status.ready)
+                if (networkHints && torStatus != null && !torStatus.ready)
                   Padding(
                     padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
                     child: Text(strings.torBridgesStuck),
@@ -379,6 +402,7 @@ class _RouteCard extends StatefulWidget {
   const _RouteCard({
     required this.hub,
     required this.route,
+    required this.networkHints,
     required this.hint,
     required this.icon,
     required this.children,
@@ -386,6 +410,7 @@ class _RouteCard extends StatefulWidget {
 
   final MessengerHub hub;
   final PeerRoute route;
+  final bool networkHints;
   final String hint;
   final IconData icon;
   final List<Widget> children;
@@ -404,7 +429,19 @@ class _RouteCardState extends State<_RouteCard> {
     try {
       await action();
     } catch (_) {
-      messenger.showSnackBar(SnackBar(content: Text(strings.peerRouteError)));
+      if (widget.networkHints) {
+        messenger.showSnackBar(
+          SnackBar(
+            content: Text(
+              widget.route == PeerRoute.tor
+                  ? strings.networkTorTroubleshoot
+                  : widget.route == PeerRoute.yggdrasil
+                  ? strings.networkMeshTroubleshoot
+                  : strings.networkDirectTroubleshoot,
+            ),
+          ),
+        );
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -484,6 +521,17 @@ class _RouteCardState extends State<_RouteCard> {
                     Expanded(child: Text(issue)),
                   ],
                 ],
+              ),
+            ),
+          if (widget.networkHints && status?.failed == true)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+              child: Text(
+                route == PeerRoute.tor
+                    ? strings.networkTorTroubleshoot
+                    : route == PeerRoute.yggdrasil
+                    ? strings.networkMeshTroubleshoot
+                    : strings.networkDirectTroubleshoot,
               ),
             ),
           if (status != null && !status.ready && !status.failed)

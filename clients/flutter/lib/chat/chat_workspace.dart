@@ -65,6 +65,8 @@ class ChatWorkspace extends StatefulWidget {
     this.onLocaleChanged,
     this.reduceMotion = false,
     this.onReduceMotionChanged,
+    this.networkHints = true,
+    this.onNetworkHintsChanged,
   });
 
   final ChatStore store;
@@ -91,6 +93,8 @@ class ChatWorkspace extends StatefulWidget {
   final ValueChanged<Locale>? onLocaleChanged;
   final bool reduceMotion;
   final ValueChanged<bool>? onReduceMotionChanged;
+  final bool networkHints;
+  final ValueChanged<bool>? onNetworkHintsChanged;
 
   /// Message notification settings; present together with [hub].
   final PeerNotifications? notifications;
@@ -447,6 +451,8 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
               onLocaleChanged: widget.onLocaleChanged,
               reduceMotion: widget.reduceMotion,
               onReduceMotionChanged: widget.onReduceMotionChanged,
+              networkHints: widget.networkHints,
+              onNetworkHintsChanged: widget.onNetworkHintsChanged,
               appIcons: AppIcons.supported ? const AppIcons() : null,
               onErase: widget.onErase == null
                   ? null
@@ -459,10 +465,18 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
                   : () => NetworkPage.open(context, hub),
               onYggdrasil: hub == null
                   ? null
-                  : () => YggdrasilSettingsPage.open(context, hub),
+                  : () => YggdrasilSettingsPage.open(
+                      context,
+                      hub,
+                      networkHints: widget.networkHints,
+                    ),
               onTor: hub == null
                   ? null
-                  : () => TorSettingsPage.open(context, hub),
+                  : () => TorSettingsPage.open(
+                      context,
+                      hub,
+                      networkHints: widget.networkHints,
+                    ),
               onTrackers: hub == null
                   ? null
                   : () => TrackersPage.open(context, hub.network),

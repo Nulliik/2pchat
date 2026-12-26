@@ -18,8 +18,8 @@ void main() {
     () {
       expect(
         resolveAppLocale(
-          preference: null,
-          platformLocales: const [Locale('fr', 'CA'), Locale('ru')],
+        preference: null,
+        platformLocales: const [Locale('ja', 'JP'), Locale('ru')],
         ),
         const Locale('ru'),
       );
@@ -43,10 +43,27 @@ void main() {
     );
   });
 
+  test('supports Turkish as a system and explicit language preference', () {
+    expect(
+      resolveAppLocale(
+        preference: null,
+        platformLocales: const [Locale('tr', 'TR')],
+      ),
+      const Locale('tr'),
+    );
+    expect(
+      resolveAppLocale(
+        preference: const Locale('tr'),
+        platformLocales: const [Locale('en')],
+      ),
+      const Locale('tr'),
+    );
+  });
+
   test('falls back to English for an outdated unsupported preference', () {
     expect(
       resolveAppLocale(
-        preference: const Locale('de'),
+        preference: const Locale('ja'),
         platformLocales: const [Locale('ru')],
       ),
       const Locale('en'),

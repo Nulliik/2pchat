@@ -54,6 +54,8 @@ class SettingsPage extends StatefulWidget {
     this.onLocaleChanged,
     this.reduceMotion = false,
     this.onReduceMotionChanged,
+    this.networkHints = true,
+    this.onNetworkHintsChanged,
     this.appIcons,
     this.section,
   });
@@ -96,6 +98,8 @@ class SettingsPage extends StatefulWidget {
   final ValueChanged<Locale>? onLocaleChanged;
   final bool reduceMotion;
   final ValueChanged<bool>? onReduceMotionChanged;
+  final bool networkHints;
+  final ValueChanged<bool>? onNetworkHintsChanged;
 
   /// The launcher icon chooser; null hides it.
   final AppIcons? appIcons;
@@ -186,6 +190,8 @@ class _SettingsPageState extends State<SettingsPage> {
           onLocaleChanged: widget.onLocaleChanged,
           reduceMotion: widget.reduceMotion,
           onReduceMotionChanged: widget.onReduceMotionChanged,
+          networkHints: widget.networkHints,
+          onNetworkHintsChanged: widget.onNetworkHintsChanged,
           appIcons: widget.appIcons,
           section: section,
         ),
@@ -312,6 +318,7 @@ class _SettingsPageState extends State<SettingsPage> {
                         widget.onThemeModeChanged != null ||
                         widget.onAmoledChanged != null ||
                         widget.onReduceMotionChanged != null ||
+                        widget.onNetworkHintsChanged != null ||
                         widget.appIcons != null)) ...[
                   Card(
                     clipBehavior: Clip.antiAlias,
@@ -352,7 +359,15 @@ class _SettingsPageState extends State<SettingsPage> {
                     clipBehavior: Clip.antiAlias,
                     child: Column(
                       children: [
-                        for (final locale in const [Locale('ru'), Locale('en')])
+                        for (final locale in const [
+                          Locale('ru'),
+                          Locale('en'),
+                          Locale('de'),
+                          Locale('es'),
+                          Locale('fr'),
+                          Locale('pt'),
+                          Locale('tr'),
+                        ])
                           ListTile(
                             key: ValueKey(
                               'settings-language-${locale.languageCode}',
@@ -713,6 +728,20 @@ class _SettingsPageState extends State<SettingsPage> {
                     clipBehavior: Clip.antiAlias,
                     child: Column(
                       children: [
+                        if (widget.onNetworkHintsChanged case final change?)
+                          SwitchListTile(
+                            key: const ValueKey('settings-network-hints'),
+                            secondary: compact
+                                ? null
+                                : const _SettingsIcon(
+                                    icon: Icons.lightbulb_outline_rounded,
+                                    color: Color(0xfff9a825),
+                                  ),
+                            title: Text(strings.networkHints),
+                            subtitle: Text(strings.networkHintsHint),
+                            value: widget.networkHints,
+                            onChanged: change,
+                          ),
                         if (widget.onNetwork case final open?)
                           _SettingsRow(
                             key: const ValueKey('settings-network'),
@@ -882,6 +911,11 @@ String _accentName(TwopchatAccent accent, AppLocalizations strings) =>
 
 String _localeName(Locale locale) => switch (locale.languageCode) {
   'ru' => 'Русский',
+  'de' => 'Deutsch',
+  'es' => 'Español',
+  'fr' => 'Français',
+  'pt' => 'Português',
+  'tr' => 'Türkçe',
   _ => 'English',
 };
 

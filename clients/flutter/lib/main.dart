@@ -80,6 +80,7 @@ class _TwopchatAppState extends State<TwopchatApp> {
   TwopchatAccent _accent = TwopchatAccent.mint;
   bool _amoled = false;
   bool _reduceMotion = false;
+  bool _networkHints = true;
   bool _incognitoKeyboard = true;
   Locale? _locale;
 
@@ -114,6 +115,7 @@ class _TwopchatAppState extends State<TwopchatApp> {
         );
         _amoled = data['amoled'] == true;
         _reduceMotion = data['reduceMotion'] == true;
+        _networkHints = data['networkHints'] != false;
         _incognitoKeyboard = keyboardPrivacyPreference(data);
         final language = data['language'] as String?;
         _locale = language == null ? null : Locale(language);
@@ -130,6 +132,7 @@ class _TwopchatAppState extends State<TwopchatApp> {
           'accent': _accent.name,
           'amoled': _amoled,
           'reduceMotion': _reduceMotion,
+          'networkHints': _networkHints,
           'incognitoKeyboard': _incognitoKeyboard,
           'language': _locale?.languageCode,
         }),
@@ -218,6 +221,11 @@ class _TwopchatAppState extends State<TwopchatApp> {
         unawaited(_savePreferences());
       }),
       reduceMotion: _reduceMotion,
+      networkHints: _networkHints,
+      onNetworkHintsChanged: (value) => setState(() {
+        _networkHints = value;
+        unawaited(_savePreferences());
+      }),
       onReduceMotionChanged: (value) => setState(() {
         _reduceMotion = value;
         unawaited(_savePreferences());
@@ -242,6 +250,8 @@ class _OpenWorkspace extends StatefulWidget {
     required this.locale,
     required this.onLocaleChanged,
     required this.reduceMotion,
+    required this.networkHints,
+    required this.onNetworkHintsChanged,
     required this.onReduceMotionChanged,
   });
 
@@ -261,6 +271,8 @@ class _OpenWorkspace extends StatefulWidget {
   final Locale locale;
   final ValueChanged<Locale> onLocaleChanged;
   final bool reduceMotion;
+  final bool networkHints;
+  final ValueChanged<bool> onNetworkHintsChanged;
   final ValueChanged<bool> onReduceMotionChanged;
 
   @override
@@ -540,6 +552,8 @@ class _OpenWorkspaceState extends State<_OpenWorkspace> {
           locale: widget.locale,
           onLocaleChanged: widget.onLocaleChanged,
           reduceMotion: widget.reduceMotion,
+          networkHints: widget.networkHints,
+          onNetworkHintsChanged: widget.onNetworkHintsChanged,
           onReduceMotionChanged: widget.onReduceMotionChanged,
         );
       }

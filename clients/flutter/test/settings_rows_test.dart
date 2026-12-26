@@ -79,8 +79,8 @@ void main() {
     expect(find.text('Язык'), findsOneWidget);
     expect(find.byKey(const ValueKey('settings-language-ru')), findsOneWidget);
     expect(find.byKey(const ValueKey('settings-language-en')), findsOneWidget);
-    for (final language in ['de', 'es', 'fr', 'pt']) {
-      expect(find.byKey(ValueKey('settings-language-$language')), findsNothing);
+    for (final language in ['de', 'es', 'fr', 'pt', 'tr']) {
+      expect(find.byKey(ValueKey('settings-language-$language')), findsOneWidget);
     }
     expect(find.byIcon(Icons.check_rounded), findsOneWidget);
   });
@@ -120,6 +120,40 @@ void main() {
     await tester.pumpAndSettle();
     expect(asked, [true]);
     expect(tester.widget<SwitchListTile>(row).value, isTrue);
+  });
+
+  testWidgets('network troubleshooting tips can be turned off', (tester) async {
+    var hints = true;
+    await tester.pumpWidget(
+      StatefulBuilder(
+        builder: (context, setState) => MaterialApp(
+          locale: const Locale('ru'),
+          localizationsDelegates: const [
+            AppLocalizations.delegate,
+            ...GlobalMaterialLocalizations.delegates,
+          ],
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: SettingsPage(
+            notifications: null,
+            background: null,
+            onBack: () {},
+            onNetwork: () {},
+            networkHints: hints,
+            onNetworkHintsChanged: (value) => setState(() => hints = value),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('settings-network-category')));
+    await tester.pumpAndSettle();
+    final row = find.byKey(const ValueKey('settings-network-hints'));
+    expect(row, findsOneWidget);
+    expect(tester.widget<SwitchListTile>(row).value, isTrue);
+    await tester.tap(row);
+    await tester.pumpAndSettle();
+    expect(hints, isFalse);
+    expect(tester.widget<SwitchListTile>(row).value, isFalse);
   });
 
   testWidgets('keyboard privacy shares the privacy section with app lock', (
