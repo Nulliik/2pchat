@@ -717,6 +717,12 @@ class _StickerSheetState extends State<StickerSheet> {
         child: Icon(Icons.favorite_rounded, size: 24),
       );
     }
+    if (key == 'moods') {
+      final laugh = builtinStickers.firstWhere(
+        (sticker) => sticker.pack == 'moods' && sticker.id == 'laugh',
+      );
+      return BuiltinStickerPicture(laugh, side: _packCoverSide);
+    }
     final stickerPack = _packs.pack(key);
     if (stickerPack?.stickers.isNotEmpty == true) {
       return PackCover(
