@@ -97,6 +97,16 @@ class SystemMeshProxyTest {
         }
     }
 
+    /** A closed listener still takes connections until its thread leaves accept(). */
+    private fun refused(address: InetAddress, port: Int): Boolean {
+        val end = System.nanoTime() + 5_000_000_000
+        while (System.nanoTime() < end) {
+            if (runCatching { Socket(address, port).close() }.isFailure) return true
+            Thread.sleep(10)
+        }
+        return false
+    }
+
     @Test
     fun closingEndsEverything() {
         val port = port()
@@ -106,7 +116,7 @@ class SystemMeshProxyTest {
         Thread.sleep(100)
         proxy.close()
         assertTrue(runCatching { waiting.getInputStream().read() }.getOrDefault(-1) == -1)
-        assertTrue(runCatching { Socket("127.0.0.1", socks) }.isFailure)
-        assertTrue(runCatching { Socket(mesh, port) }.isFailure)
+        assertTrue(refused(InetAddress.getByName("127.0.0.1"), socks))
+        assertTrue(refused(mesh, port))
     }
 }

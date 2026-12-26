@@ -338,26 +338,31 @@ class _StickerSheetState extends State<StickerSheet> {
     if (title != null) await _packs.rename(pack.key, title);
   }
 
+  /// Asks before [action], which cannot be undone.
+  Future<bool> _confirm(String action, String about) async =>
+      await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text(action),
+          content: Text(about),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: Text(AppLocalizations.of(context).cancel),
+            ),
+            FilledButton(
+              key: const ValueKey('confirm-remove'),
+              onPressed: () => Navigator.pop(context, true),
+              child: Text(action),
+            ),
+          ],
+        ),
+      ) ??
+      false;
+
   Future<void> _remove(StickerPack pack) async {
     final strings = AppLocalizations.of(context);
-    final sure = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(strings.stickerPackRemove),
-        content: Text(pack.title),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: Text(strings.cancel),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: Text(strings.stickerPackRemove),
-          ),
-        ],
-      ),
-    );
-    if (sure != true) return;
+    if (!await _confirm(strings.stickerPackRemove, pack.title)) return;
     if (mounted) setState(() => _open = 'moods');
     await _packs.remove(pack.key);
   }
@@ -545,6 +550,21 @@ class _StickerSheetState extends State<StickerSheet> {
         if (mounted) Navigator.pop<StickerChoice>(context, choice);
       case 'favorite':
         await _packs.toggleFavorite(choice);
+      case 'remove':
+        await _removeSticker(choice.pack!, choice.sticker!);
+    }
+  }
+
+  /// Only in its own pack: among recent and favorite stickers, removing would
+  /// read as taking it off that list.
+  bool _removable(StickerChoice choice) =>
+      choice.sticker != null && choice.pack?.key == _open;
+
+  Future<void> _removeSticker(StickerPack pack, PackSticker sticker) async {
+    if (!mounted) return;
+    final strings = AppLocalizations.of(context);
+    if (await _confirm(strings.stickerRemove, pack.title)) {
+      await _packs.removeSticker(pack.key, sticker);
     }
   }
 
@@ -559,6 +579,8 @@ class _StickerSheetState extends State<StickerSheet> {
         favorite ? Icons.favorite_rounded : Icons.favorite_border_rounded,
         favorite ? strings.stickerFavoriteRemove : strings.stickerFavoriteAdd,
       ),
+      if (_removable(choice))
+        _actionHint(Icons.delete_outline_rounded, strings.stickerRemove),
     ];
   }
 
@@ -600,6 +622,13 @@ class _StickerSheetState extends State<StickerSheet> {
           favorite ? strings.stickerFavoriteRemove : strings.stickerFavoriteAdd,
         ),
       ),
+      if (_removable(choice))
+        TextButton.icon(
+          key: const ValueKey('peek-remove'),
+          onPressed: () => Navigator.pop(dialogContext, 'remove'),
+          icon: const Icon(Icons.delete_outline_rounded),
+          label: Text(strings.stickerRemove),
+        ),
     ];
   }
 
@@ -669,7 +698,7 @@ class _StickerSheetState extends State<StickerSheet> {
         final draw = await cutOut(context, image);
         if (draw != null) await _packs.replace(pack!.key, sticker, draw);
       case 'remove':
-        await _packs.removeSticker(pack!.key, sticker!);
+        await _removeSticker(pack!, sticker!);
     }
   }
 
