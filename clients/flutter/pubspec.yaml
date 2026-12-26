@@ -42,4 +42,10 @@ flutter:
 hooks:
   user_defines:
     sqlite3:
-      source: sqlcipher
+      # The prebuilt Linux library does not export sqlite3_key. Only tests run on
+      # Linux: they use libsqlcipher of the system.
+      source:
+        linux: system
+        default: sqlcipher
+      name:
+        linux: sqlcipher
