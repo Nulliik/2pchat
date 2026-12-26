@@ -173,6 +173,34 @@ void main() {
       expect(t.takeException(), isNull, reason: key);
     }
 
+    Future<void> applyAurora() async {
+      final preset = find.byKey(const ValueKey('wallpaper-aurora'));
+      final apply = find.byKey(const ValueKey('wallpaper-both'));
+      await t.ensureVisible(preset);
+      await t.tap(preset);
+      await t.pump();
+      // Rendering and saving can outlive the button animation. An existing
+      // wallpaper also shows the dimming controls before the preset is ready.
+      for (
+        var i = 0;
+        i < 100 && t.widget<FilledButton>(apply).onPressed == null;
+        i++
+      ) {
+        await t.pump(const Duration(milliseconds: 100));
+      }
+      expect(t.widget<FilledButton>(apply).onPressed, isNotNull);
+      await t.pumpAndSettle();
+      expect(find.text('Затемнение'), findsOneWidget);
+      await t.ensureVisible(apply);
+      await t.tap(apply);
+      final page = find.byType(WallpaperPage);
+      for (var i = 0; i < 100 && page.evaluate().isNotEmpty; i++) {
+        await t.pump(const Duration(milliseconds: 100));
+      }
+      expect(page, findsNothing);
+      await t.pumpAndSettle();
+    }
+
     if (!const bool.fromEnvironment('MOBILE_SECOND_HALF')) {
       await check('intro', OnboardingPage(hub: hub, onDone: back));
       final intro = t.element(find.byType(OnboardingPage));
@@ -262,24 +290,7 @@ void main() {
       await tapKey('group-wallpaper');
       await t.pump(const Duration(milliseconds: 450));
       expect(find.byType(WallpaperPage), findsOneWidget);
-      await t.ensureVisible(find.byKey(const ValueKey('wallpaper-aurora')));
-      await t.tap(find.byKey(const ValueKey('wallpaper-aurora')));
-      for (
-        var i = 0;
-        i < 100 && find.text('Затемнение').evaluate().isEmpty;
-        i++
-      ) {
-        await t.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 50)),
-        );
-        await t.pump();
-      }
-      await t.pumpAndSettle();
-      expect(find.text('Затемнение'), findsOneWidget);
-      await t.ensureVisible(find.byKey(const ValueKey('wallpaper-both')));
-      await t.tap(find.byKey(const ValueKey('wallpaper-both')));
-      await t.pumpAndSettle();
-      expect(find.byType(WallpaperPage), findsNothing);
+      await applyAurora();
       final savedGroupWallpaper = await hub.groups.details(group);
       expect(savedGroupWallpaper.wallpaper, isNotEmpty);
       final sharedWallpaperMark = savedGroupWallpaper.wallpaper;
@@ -309,24 +320,7 @@ void main() {
       );
       await t.pumpAndSettle();
       expect(find.text('Только для меня'), findsOneWidget);
-      await t.ensureVisible(find.byKey(const ValueKey('wallpaper-aurora')));
-      await t.tap(find.byKey(const ValueKey('wallpaper-aurora')));
-      for (
-        var i = 0;
-        i < 100 && find.text('Затемнение').evaluate().isEmpty;
-        i++
-      ) {
-        await t.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 50)),
-        );
-        await t.pump();
-      }
-      await t.pumpAndSettle();
-      expect(find.text('Затемнение'), findsOneWidget);
-      await t.ensureVisible(find.byKey(const ValueKey('wallpaper-both')));
-      await t.tap(find.byKey(const ValueKey('wallpaper-both')));
-      await t.pumpAndSettle();
-      expect(find.byType(WallpaperPage), findsNothing);
+      await applyAurora();
       expect((await hub.groups.details(group)).wallpaper, sharedWallpaperMark);
       final restoredWallpapers = ChatWallpapers(profile, hub.engine);
       await restoredWallpapers.loadOne(localWallpaperKey);

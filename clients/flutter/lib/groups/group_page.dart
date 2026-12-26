@@ -15,6 +15,7 @@ import '../l10n/app_localizations.dart';
 import '../media/gif_sheet.dart';
 import '../media/media_controller.dart';
 import '../media/media_files.dart';
+import '../media/media_image.dart';
 import '../media/picture_sizes.dart';
 import '../media/video_editor.dart';
 import '../media/video_page.dart';
@@ -1681,7 +1682,7 @@ class _GroupPictureState extends State<_GroupPicture> {
             Positioned.fill(
               child: InteractiveViewer(
                 maxScale: 6,
-                child: Center(child: Image.memory(bytes, cacheWidth: 2048)),
+                child: Center(child: MediaImage(bytes, zoomable: true)),
               ),
             ),
             SafeArea(
@@ -1725,11 +1726,9 @@ class _GroupPictureState extends State<_GroupPicture> {
             ? SizedBox.square(dimension: widget.size / 2)
             : SizedBox.fromSize(size: shown);
       }
-      final image = Image.memory(
+      final image = MediaImage(
         bytes,
         // Decoded at the shown size, whatever size the sender claims.
-        cacheWidth: (widget.size * 1.3 * MediaQuery.devicePixelRatioOf(context))
-            .ceil(),
         fit: BoxFit.contain,
         frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
           if (frame != null || wasSynchronouslyLoaded) _onImageFrame();
@@ -1741,11 +1740,13 @@ class _GroupPictureState extends State<_GroupPicture> {
         },
       );
       final child = _animate && !_imageFailed
-          ? StickerMotion(
-              playOnce: widget.playEntrance,
-              ready: _imageReady,
-              onPlayed: widget.onEntrancePlayed,
-              child: image,
+          ? VisibleMedia(
+              child: StickerMotion(
+                playOnce: widget.playEntrance,
+                ready: _imageReady,
+                onPlayed: widget.onEntrancePlayed,
+                child: image,
+              ),
             )
           : image;
       return GestureDetector(

@@ -8,6 +8,7 @@ import '../chat/haptics.dart';
 import '../l10n/app_localizations.dart';
 import '../media/media_controller.dart';
 import '../media/media_files.dart';
+import '../media/media_image.dart';
 import '../media/video_page.dart';
 import '../peer/peer_message_store.dart';
 import 'chat_files.dart';
@@ -537,10 +538,9 @@ class _MediaTileState extends State<_MediaTile> {
                   color: Theme.of(context).colorScheme.onSurfaceVariant,
                 );
               }
-              return Image.memory(
+              return MediaImage(
                 bytes,
                 fit: BoxFit.cover,
-                cacheWidth: 240,
                 errorBuilder: (_, _, _) => Icon(widget.item.icon),
               );
             },
@@ -586,9 +586,8 @@ class _SharedPhotoState extends State<SharedPhoto> {
             ? const Icon(Icons.image_outlined)
             : ClipRRect(
                 borderRadius: BorderRadius.circular(8),
-                child: Image.memory(
+                child: MediaImage(
                   bytes,
-                  cacheWidth: 144,
                   fit: BoxFit.cover,
                   errorBuilder: (_, _, _) => const Icon(Icons.image_outlined),
                 ),

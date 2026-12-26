@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../chat/haptics.dart';
 import '../l10n/app_localizations.dart';
+import '../media/media_image.dart';
 import '../messenger/message_actions.dart';
 import '../messenger/messenger_hub.dart';
 import '../peer/peer_message_store.dart';
@@ -114,7 +115,7 @@ class _StickerMessageState extends State<StickerMessage> {
         if (widget.playEntrance) _onImageError();
         return widget.file;
       }
-      final image = Image.memory(
+      final image = MediaImage(
         bytes,
         fit: BoxFit.contain,
         gaplessPlayback: true,
@@ -128,11 +129,13 @@ class _StickerMessageState extends State<StickerMessage> {
         },
       );
       final sticker = _animate && !_imageFailed
-          ? StickerMotion(
-              playOnce: widget.playEntrance,
-              ready: _imageReady,
-              onPlayed: widget.onEntrancePlayed,
-              child: image,
+          ? VisibleMedia(
+              child: StickerMotion(
+                playOnce: widget.playEntrance,
+                ready: _imageReady,
+                onPlayed: widget.onEntrancePlayed,
+                child: image,
+              ),
             )
           : image;
       return Semantics(
@@ -164,7 +167,7 @@ Future<void> showStickerActions({
     builder: (context) => AlertDialog(
       content: SizedBox.square(
         dimension: 240,
-        child: Image.memory(bytes, fit: BoxFit.contain),
+        child: MediaImage(bytes, fit: BoxFit.contain),
       ),
       actions: [
         if ((onAsk != null || onViewPack != null) &&

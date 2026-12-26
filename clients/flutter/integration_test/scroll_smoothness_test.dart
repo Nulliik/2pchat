@@ -149,7 +149,7 @@ void main() {
         onOpenGroup: (_) {},
       ),
     );
-  }, skip: !Platform.isWindows);
+  }, skip: !Platform.isWindows && !Platform.isAndroid);
 }
 
 /// A photo-like picture, different for each [seed].

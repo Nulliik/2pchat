@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../chat/haptics.dart';
 import '../chat/message_bubble.dart';
 import '../l10n/app_localizations.dart';
+import '../media/media_image.dart';
 import '../messenger/file_transfer_files.dart';
 import '../pictures/picture_editor.dart';
 import 'chat_wallpapers.dart';
@@ -35,10 +36,9 @@ class WallpaperBackground extends StatelessWidget {
   Widget build(BuildContext context) {
     final bytes = picture;
     if (bytes == null) return child;
-    Widget image = Image.memory(
+    Widget image = MediaImage(
       bytes,
       fit: BoxFit.cover,
-      cacheWidth: 1280,
       gaplessPlayback: true,
       excludeFromSemantics: true,
       errorBuilder: (_, _, _) => const SizedBox.shrink(),

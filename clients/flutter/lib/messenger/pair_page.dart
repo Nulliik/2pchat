@@ -19,6 +19,7 @@ import 'address_search.dart';
 import 'background_mode.dart';
 import 'hub_search.dart';
 import 'messenger_hub.dart';
+import 'profile_dialog.dart';
 import 'tor_bridge_settings.dart';
 
 /// Adds a contact over the chosen route: verify the fingerprint, connect,
@@ -589,23 +590,23 @@ class _PairPageState extends State<PairPage> {
                           Row(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              CircleAvatar(
-                                radius: 30,
-                                backgroundImage:
-                                    widget.hub.ownProfile.avatar == null
-                                    ? null
-                                    : MemoryImage(
-                                        widget.hub.ownProfile.avatar!,
-                                      ),
-                                child: widget.hub.ownProfile.avatar == null
-                                    ? Text(
-                                        ownName.isEmpty
-                                            ? '2P'
-                                            : ownName.characters.first
-                                                  .toUpperCase(),
-                                      )
-                                    : null,
-                              ),
+                              if (widget.hub.ownProfile.avatar
+                                  case final avatar?)
+                                ProfileAvatar(
+                                  radius: 30,
+                                  name: ownName,
+                                  avatar: avatar,
+                                )
+                              else
+                                CircleAvatar(
+                                  radius: 30,
+                                  child: Text(
+                                    ownName.isEmpty
+                                        ? '2P'
+                                        : ownName.characters.first
+                                              .toUpperCase(),
+                                  ),
+                                ),
                               const SizedBox(width: 16),
                               Expanded(
                                 child: Column(

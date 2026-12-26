@@ -22,6 +22,7 @@ import '../media/saved_gifs.dart';
 import '../media/voice.dart';
 import '../network/local_addresses.dart';
 import '../network/network_settings.dart';
+import '../network/route_poller.dart';
 import '../network/traffic.dart';
 import '../pictures/album_page.dart';
 import '../profile/contact_book.dart';
@@ -197,7 +198,6 @@ class MessengerHub extends ChangeNotifier {
   int? _directPort;
   bool _closed = false;
   final _routes = <PeerRoute, _OverlayRoute>{};
-  Timer? _routeWatch;
   static const _android = MethodChannel('2pchat/engine');
 
   /// Called after an incoming message was stored for the first time.
@@ -371,10 +371,6 @@ class MessengerHub extends ChangeNotifier {
     } on EngineFailure {
       // Direct stays unavailable; overlay routes and history still work.
     }
-    _routeWatch = Timer.periodic(
-      const Duration(seconds: 1),
-      (_) => unawaited(_watchRoutes()),
-    );
     for (final route in await _savedRoutes()) {
       if (!network.mode.allows(route)) {
         _paused.add(route);
@@ -406,22 +402,27 @@ class MessengerHub extends ChangeNotifier {
         ? network.meshPeers.join(',')
         : '';
     final overlay = _OverlayRoute(meshPeer);
+    bool stopped() => _closed || _routes[route] != overlay;
     final proxy = network.proxy;
     _routes[route] = overlay;
     notifyListeners();
     try {
       final key = await _keys.load(route);
+      if (stopped()) return;
       final bridgeLines = route == PeerRoute.tor
           ? torBridgeLines(await bridges.load())
           : const <String>[];
+      if (stopped()) return;
       overlay.bridges = bridgeLines;
       final port = await engine.startRoute(route);
+      if (stopped()) return;
       // Without the permission it works as before.
       overlay.vpn =
           route == PeerRoute.yggdrasil &&
           Platform.isAndroid &&
           network.vpn &&
           await _android.invokeMethod<bool>('vpnReady') == true;
+      if (stopped()) return;
       if (Platform.isWindows) {
         final handle = await openWindowsRoute(
           route,
@@ -434,7 +435,7 @@ class MessengerHub extends ChangeNotifier {
           proxy: proxy,
         );
         // Stopped while the process was starting.
-        if (_routes[route] != overlay) {
+        if (stopped()) {
           await handle.close();
           return;
         }
@@ -449,17 +450,15 @@ class MessengerHub extends ChangeNotifier {
           'proxy': proxy,
           'vpn': overlay.vpn,
         });
-        if (_routes[route] != overlay) {
-          await _android.invokeMethod<void>('routeClose', {
-            'route': route.name,
-          });
-          return;
-        }
+        // Android processes opens and closes in order. A second close here
+        // could stop a replacement route.
       }
-      overlay.opened = true;
-      await _saveRoutes();
-      await _watchRoutes();
+      if (stopped()) return;
+      final poller = RoutePoller(() => _watchRoute(route, overlay));
+      overlay.poller = poller;
+      await Future.wait([_saveRoutes(), poller.refresh()]);
     } catch (error) {
+      if (stopped()) return;
       overlay.status = routeState(
         failed: true,
         bootstrapIssue: switch (error) {
@@ -474,6 +473,7 @@ class MessengerHub extends ChangeNotifier {
 
   Future<void> stopRoute(PeerRoute route) async {
     final overlay = _routes.remove(route);
+    overlay?.poller?.close();
     notifyListeners();
     if (overlay == null) return;
     try {
@@ -484,6 +484,7 @@ class MessengerHub extends ChangeNotifier {
     } finally {
       await engine.stopRoute(route).catchError((Object _) {});
       await _saveRoutes();
+      await _publishAddresses();
     }
   }
 
@@ -844,37 +845,36 @@ class MessengerHub extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> _watchRoutes() async {
-    for (final MapEntry(key: route, value: overlay)
-        in _routes.entries.toList()) {
-      // What is not started yet has no state.
-      if (!overlay.opened) continue;
-      final RouteState state;
-      try {
-        state = await _routeState(route, overlay);
-      } catch (_) {
-        continue;
-      }
-      final status = state.status;
-      if (overlay.vpn && status.bootstrapIssue == 'vpnRevoked') {
-        // Another VPN runs now. Yggdrasil goes on beside it.
-        await network.setVpn(false);
-        await applyMeshPeers();
-        continue;
-      }
-      if (status != overlay.status) {
-        overlay.status = status;
-        notifyListeners();
-      }
-      overlay.udpRelay = state.udpRelay;
-      if (status.ready &&
-          state.proxy.isNotEmpty &&
-          overlay.proxy != state.proxy) {
-        overlay.proxy = state.proxy;
-        await engine.startRoute(route, proxy: state.proxy);
-      }
+  Future<bool> _watchRoute(PeerRoute route, _OverlayRoute overlay) async {
+    if (_closed || _routes[route] != overlay) return false;
+    final state = await _routeState(route, overlay);
+    if (_closed || _routes[route] != overlay) return false;
+    final status = state.status;
+    if (overlay.vpn && status.bootstrapIssue == 'vpnRevoked') {
+      // Another VPN runs now. Yggdrasil goes on beside it.
+      await network.setVpn(false);
+      await applyMeshPeers();
+      return false;
     }
-    await _publishAddresses();
+    final stable =
+        status.ready &&
+        !status.failed &&
+        status == overlay.status &&
+        overlay.proxy == state.proxy &&
+        overlay.udpRelay == state.udpRelay;
+    if (status != overlay.status) {
+      overlay.status = status;
+      notifyListeners();
+    }
+    overlay.udpRelay = state.udpRelay;
+    if (status.ready &&
+        state.proxy.isNotEmpty &&
+        overlay.proxy != state.proxy) {
+      await engine.startRoute(route, proxy: state.proxy);
+      overlay.proxy = state.proxy;
+    }
+    if (!stable) await _publishAddresses();
+    return stable;
   }
 
   Future<RouteState> _routeState(PeerRoute route, _OverlayRoute overlay) async {
@@ -932,14 +932,24 @@ class MessengerHub extends ChangeNotifier {
     }
   }
 
-  Future<void> _saveRoutes() async {
+  // Both overlays may finish opening at once. Only one writer at a time
+  // may use the temporary file, and the last snapshot must win.
+  Future<void> _routeWrites = Future.value();
+
+  Future<void> _saveRoutes() {
+    final snapshot = {..._routes.keys, ..._paused};
+    return _routeWrites = _routeWrites
+        .catchError((Object _) {})
+        .then((_) => _writeRoutes(snapshot));
+  }
+
+  Future<void> _writeRoutes(Set<PeerRoute> routes) async {
     final file = await _routesFile();
     final tmp = File('${file.path}.tmp');
     await tmp.writeAsString(
       jsonEncode({
         // Which nodes it uses is sealed with the network settings.
-        for (final route in {..._routes.keys, ..._paused})
-          route.name: const <String, Object?>{},
+        for (final route in routes) route.name: const <String, Object?>{},
       }),
       flush: true,
     );
@@ -2070,6 +2080,9 @@ class MessengerHub extends ChangeNotifier {
 
   /// Retries every disconnected contact, for example after resuming.
   Future<void> nudge() async {
+    for (final route in _routes.values.toList()) {
+      unawaited(route.poller?.refresh());
+    }
     try {
       await engine.nudge();
     } on EngineFailure {
@@ -2580,7 +2593,9 @@ class MessengerHub extends ChangeNotifier {
       timer.cancel();
     }
     _textExpiry.clear();
-    _routeWatch?.cancel();
+    for (final route in _routes.values) {
+      route.poller?.close();
+    }
     for (final MapEntry(key: route, value: overlay) in _routes.entries) {
       try {
         await overlay.handle?.close();
@@ -2594,6 +2609,7 @@ class MessengerHub extends ChangeNotifier {
       }
     }
     _routes.clear();
+    await _routeWrites.catchError((Object _) {});
     await voice.stop();
     await traffic.close();
     groups.close();
@@ -2721,7 +2737,7 @@ class _OverlayRoute {
 
   final String meshPeer;
   RouteHandle? handle; // Windows process
-  bool opened = false;
+  RoutePoller? poller;
   bool vpn = false; // a network of the whole system
   List<String>? bridges; // of Tor, once it is known which
   RouteStatus status = routeState().status;

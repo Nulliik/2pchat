@@ -1,5 +1,6 @@
 package org.twopchat.twopchat_preview
 
+import java.net.BindException
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
@@ -10,8 +11,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SystemMeshProxyTest {
-    /** Stands in for the mesh address. */
-    private val mesh = InetAddress.getByName("127.0.0.2")
+    /** A second local address, distinct from the listener on 127.0.0.1.
+     * macOS may not have a 127.0.0.2 alias configured. */
+    private val mesh = try {
+        val address = InetAddress.getByName("127.0.0.2")
+        ServerSocket(0, 1, address).use { address }
+    } catch (_: BindException) {
+        InetAddress.getByName("::1")
+    }
 
     private fun port() = ServerSocket(0).use { it.localPort }
 

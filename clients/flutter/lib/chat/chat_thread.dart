@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as path;
 
+import '../media/media_image.dart';
 import '../messenger/file_transfer_files.dart';
 import '../stickers/builtin_stickers.dart';
 
@@ -600,7 +601,7 @@ class _ChatThreadState extends State<ChatThread> {
             fallback: name,
           ),
           // Not sealed yet: an earlier version's clear copy.
-          _ when message.attachmentPath != null => Image.file(
+          _ when message.attachmentPath != null => MediaImage.file(
             File(message.attachmentPath!),
             width: 220,
             height: 180,
@@ -658,12 +659,11 @@ class _SealedPictureState extends State<_SealedPicture> {
       if (snapshot.hasError) return widget.fallback;
       final bytes = snapshot.data;
       if (bytes == null) return const SizedBox(width: 220, height: 180);
-      return Image.memory(
+      return MediaImage(
         bytes,
         width: 220,
         height: 180,
         fit: BoxFit.cover,
-        cacheWidth: (220 * MediaQuery.devicePixelRatioOf(context)).ceil(),
         errorBuilder: (_, _, _) => widget.fallback,
       );
     },

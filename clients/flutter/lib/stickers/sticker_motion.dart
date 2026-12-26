@@ -68,6 +68,13 @@ class _StickerMotionState extends State<StickerMotion>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    if (_completionReported) return;
+    if (!TickerMode.valuesOf(context).enabled) {
+      if (_controller.isAnimating) _controller.stop();
+      _generation++;
+      _scheduled = false;
+      return;
+    }
     _startWhenReady();
   }
 
@@ -91,7 +98,13 @@ class _StickerMotionState extends State<StickerMotion>
   }
 
   void _startWhenReady() {
-    if (_scheduled || !widget.playOnce || !widget.ready) return;
+    if (_scheduled ||
+        _completionReported ||
+        !widget.playOnce ||
+        !widget.ready ||
+        !TickerMode.valuesOf(context).enabled) {
+      return;
+    }
     if (_animationsDisabled(context)) {
       _scheduled = true;
       _controller.value = 1;

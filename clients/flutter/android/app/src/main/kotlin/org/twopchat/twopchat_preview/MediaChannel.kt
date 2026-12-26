@@ -196,7 +196,11 @@ internal class MediaChannel(
                     keepScreen()
                 }
                 player.setOnErrorListener { _, _, _ ->
+                    // Before open returns an id, Dart cannot close this player.
+                    val opening = waiting != null
                     fail()
+                    if (opening && players.remove(id) === this) release()
+                    keepScreen()
                     true
                 }
                 player.prepareAsync()

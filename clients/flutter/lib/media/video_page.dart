@@ -119,6 +119,7 @@ class VideoPage extends StatefulWidget {
     this.onSave,
     this.bottom,
     this.autoplay = true,
+    this.onPlayerChanged,
   });
 
   final String title;
@@ -128,6 +129,7 @@ class VideoPage extends StatefulWidget {
   /// Shown below the controls, for example to send the video.
   final Widget Function(BuildContext context, MediaController? player)? bottom;
   final bool autoplay;
+  final ValueChanged<MediaController?>? onPlayerChanged;
 
   @override
   State<VideoPage> createState() => _VideoPageState();
@@ -135,6 +137,7 @@ class VideoPage extends StatefulWidget {
 
 class _VideoPageState extends State<VideoPage> {
   MediaController? _player;
+  MediaController? _restoring;
   late final AppLifecycleListener _lifecycle;
   Timer? _hide;
   bool _controls = true;
@@ -142,34 +145,113 @@ class _VideoPageState extends State<VideoPage> {
   bool _muted = false;
   bool _seeking = false;
 
+  int _generation = 0;
+  bool _active = false;
+  bool _visible = true;
+  bool _initial = true;
+  Duration _position = Duration.zero;
+  double _speed = 1;
+  bool _ended = false;
+
   @override
   void initState() {
     super.initState();
-    _lifecycle = AppLifecycleListener(onHide: () => _player?.pause());
-    unawaited(_open());
+    final state = WidgetsBinding.instance.lifecycleState;
+    _visible =
+        state != AppLifecycleState.hidden && state != AppLifecycleState.paused;
+    _lifecycle = AppLifecycleListener(
+      onHide: () => _visibility(false),
+      onShow: () => _visibility(true),
+    );
   }
 
-  Future<void> _open() async {
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _activate(_visible && TickerMode.valuesOf(context).enabled);
+  }
+
+  void _visibility(bool visible) {
+    _visible = visible;
+    setState(() => _activate(visible && TickerMode.valuesOf(context).enabled));
+  }
+
+  void _activate(bool active) {
+    if (_active == active) return;
+    _active = active;
+    if (active && !_failed) {
+      unawaited(_open(++_generation));
+    } else {
+      _initial = false;
+      _release();
+    }
+  }
+
+  void _release() {
+    _generation++;
+    _hide?.cancel();
+    _controls = true;
+    _seeking = false;
+    // An interrupted restore must not replace the saved position with zero.
+    _restoring?.dispose();
+    _restoring = null;
+    final player = _player;
+    if (player == null) return;
+    _position = player.position;
+    _speed = player.speed;
+    _ended = player.ended;
+    _player = null;
+    player.removeListener(_onPlayer);
+    widget.onPlayerChanged?.call(null);
+    player.dispose();
+  }
+
+  Future<void> _open(int generation) async {
     try {
       final player = await widget.open();
-      if (!mounted) {
+      if (!mounted || generation != _generation) {
         player.dispose();
         return;
       }
-      setState(() => _player = player);
+      if (!_initial) {
+        _restoring = player;
+        await player.setSpeed(_speed);
+        if (_muted) await player.setMuted(true);
+        if (_position > Duration.zero) await player.seek(_position);
+        if (generation != _generation) return;
+        player.ended = _ended;
+        _restoring = null;
+      }
+      _player = player;
+      widget.onPlayerChanged?.call(player);
       player.addListener(_onPlayer);
-      if (widget.autoplay) await player.play();
+      final autoplay = _initial && widget.autoplay;
+      _initial = false;
       _showControls();
+      if (autoplay) await player.play();
     } catch (_) {
-      if (mounted) setState(() => _failed = true);
+      if (mounted && generation == _generation) {
+        _release();
+        setState(() => _failed = true);
+      }
     }
   }
 
   void _onPlayer() {
     if (!mounted) return;
+    final player = _player!;
+    if (player.failed) {
+      // A ChangeNotifier cannot be disposed inside its own notification.
+      scheduleMicrotask(() {
+        if (mounted && _player == player) {
+          _release();
+          setState(() => _failed = true);
+        }
+      });
+      return;
+    }
     setState(() {
-      if (_player!.failed) _failed = true;
-      if (!_player!.playing) _controls = true;
+      if (!player.playing) _controls = true;
     });
   }
 
@@ -185,11 +267,8 @@ class _VideoPageState extends State<VideoPage> {
 
   @override
   void dispose() {
-    _hide?.cancel();
     _lifecycle.dispose();
-    _player
-      ?..removeListener(_onPlayer)
-      ..dispose();
+    _release();
     super.dispose();
   }
 

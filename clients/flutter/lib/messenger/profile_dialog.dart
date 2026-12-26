@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../l10n/app_localizations.dart';
 import '../keyboard_privacy.dart';
+import '../media/media_image.dart';
 import '../profile/user_profile.dart';
 import 'file_transfer_files.dart';
 import 'messenger_hub.dart';
@@ -51,16 +52,14 @@ class ProfileAvatar extends StatelessWidget {
         child: initials,
       );
     }
-    final pixels = (radius * 2 * MediaQuery.devicePixelRatioOf(context)).ceil();
     return CircleAvatar(
       radius: radius,
       child: ClipOval(
         // Decoded at the shown size, whatever size the sender claims.
-        child: Image.memory(
+        child: MediaImage(
           image,
           width: radius * 2,
           height: radius * 2,
-          cacheWidth: pixels,
           fit: BoxFit.cover,
           gaplessPlayback: true,
           errorBuilder: (_, _, _) => initials,

@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:material_ui/material_ui.dart';
 
 import '../l10n/app_localizations.dart';
+import '../media/media_image.dart';
 
 typedef SharedMediaEntry = ({
   String key,
@@ -167,10 +168,10 @@ class _SharedMediaPageState extends State<_SharedMediaPage> {
             minScale: 1,
             maxScale: 6,
             child: Center(
-              child: Image.memory(
+              child: MediaImage(
                 bytes,
                 fit: BoxFit.contain,
-                cacheWidth: 2048,
+                zoomable: true,
                 errorBuilder: (_, _, _) => const Icon(
                   Icons.broken_image_outlined,
                   color: Colors.white70,

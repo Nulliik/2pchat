@@ -47,11 +47,10 @@ class MediaController extends ChangeNotifier {
     bool video = false,
   }) async {
     try {
-      final reply = await mediaChannel.invokeMapMethod<String, Object?>('open', {
-        'handle': ?handle,
-        'path': ?path,
-        'video': video,
-      });
+      final reply = await mediaChannel.invokeMapMethod<String, Object?>(
+        'open',
+        {'handle': ?handle, 'path': ?path, 'video': video},
+      );
       return MediaController._(
         reply!['id'] as int,
         Duration(milliseconds: reply['duration'] as int),
@@ -75,6 +74,9 @@ class MediaController extends ChangeNotifier {
   final int quarterTurns;
   Timer? _poll;
   bool _closed = false;
+  int _playRequest = 0;
+  int _seekRequest = 0;
+  bool _checking = false;
 
   Duration position = Duration.zero;
   bool playing = false;
@@ -86,17 +88,25 @@ class MediaController extends ChangeNotifier {
       ? 0
       : (position.inMilliseconds / duration.inMilliseconds).clamp(0, 1);
 
-  Future<void> _call(String method, [Map<String, Object?> arguments = const {}]) async {
+  Future<void> _call(
+    String method, [
+    Map<String, Object?> arguments = const {},
+  ]) async {
     if (_closed) return;
     await mediaChannel.invokeMethod<void>(method, {'id': _id, ...arguments});
   }
 
   Future<void> play() async {
+    if (_closed) return;
+    final request = ++_playRequest;
     ActiveMedia.add(this, pause);
     ActiveMedia.stopOthers(this);
     if (ended) await seek(Duration.zero);
+    if (request != _playRequest) return;
     await _call('play');
+    if (request != _playRequest) return;
     await _call('speed', {'speed': speed});
+    if (request != _playRequest) return;
     playing = true;
     ended = false;
     _poll ??= Timer.periodic(
@@ -107,6 +117,8 @@ class MediaController extends ChangeNotifier {
   }
 
   Future<void> pause() async {
+    if (_closed) return;
+    _playRequest++;
     ActiveMedia.remove(this);
     // At once: an answer on its way must not move the position again.
     playing = false;
@@ -118,6 +130,8 @@ class MediaController extends ChangeNotifier {
   Future<void> toggle() => playing ? pause() : play();
 
   Future<void> seek(Duration to) async {
+    if (_closed) return;
+    _seekRequest++;
     final at = to < Duration.zero
         ? Duration.zero
         : to > duration
@@ -130,6 +144,7 @@ class MediaController extends ChangeNotifier {
   }
 
   Future<void> setSpeed(double value) async {
+    if (_closed) return;
     speed = value;
     notifyListeners();
     if (playing) await _call('speed', {'speed': value});
@@ -139,10 +154,34 @@ class MediaController extends ChangeNotifier {
       _call('volume', {'volume': muted ? 0.0 : 1.0});
 
   Future<void> _refresh() async {
-    final state = await mediaChannel.invokeMapMethod<String, Object?>('state', {
-      'id': _id,
-    });
-    if (_closed || !playing || state == null) return;
+    if (_closed || !playing || _checking) return;
+    final request = _playRequest;
+    final seek = _seekRequest;
+    _checking = true;
+    Map<String, Object?>? state;
+    try {
+      state = await mediaChannel.invokeMapMethod<String, Object?>('state', {
+        'id': _id,
+      });
+    } on PlatformException {
+      // A native player may have gone away during a lifecycle transition.
+    } finally {
+      _checking = false;
+    }
+    if (_closed ||
+        !playing ||
+        request != _playRequest ||
+        seek != _seekRequest) {
+      return;
+    }
+    if (state == null) {
+      failed = true;
+      playing = false;
+      ActiveMedia.remove(this);
+      _stopPolling();
+      notifyListeners();
+      return;
+    }
     position = Duration(milliseconds: state['position'] as int);
     failed = state['failed'] == true;
     if (state['ended'] == true || failed) {
@@ -163,6 +202,8 @@ class MediaController extends ChangeNotifier {
   @override
   void dispose() {
     if (_closed) return;
+    _playRequest++;
+    playing = false;
     _stopPolling();
     ActiveMedia.remove(this);
     unawaited(_call('close').catchError((Object _) {}));

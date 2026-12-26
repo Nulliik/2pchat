@@ -2,6 +2,8 @@ import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../media/media_image.dart';
+
 /// A view-once picture over the whole window, with its caption below. The
 /// conversation never shows that caption, so this is the only place to read it.
 class OneTimePicture extends StatelessWidget {
@@ -24,10 +26,10 @@ class OneTimePicture extends StatelessWidget {
                   child: InteractiveViewer(
                     maxScale: 6,
                     child: Center(
-                      child: Image.memory(
+                      child: MediaImage(
                         bytes,
                         fit: BoxFit.contain,
-                        cacheWidth: 2048,
+                        zoomable: true,
                       ),
                     ),
                   ),

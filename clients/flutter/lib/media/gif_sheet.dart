@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../chat/haptics.dart';
 import '../l10n/app_localizations.dart';
 import '../messenger/file_transfer_files.dart';
+import 'media_image.dart';
 import 'saved_gifs.dart';
 
 /// Chooses one of the saved GIFs to send; GIFs are added and removed here too.
@@ -235,7 +236,7 @@ class _GifPicture extends StatelessWidget {
     builder: (context, snapshot) => ColoredBox(
       color: Theme.of(context).colorScheme.surfaceContainerHighest,
       child: switch (snapshot.data) {
-        final bytes? => Image.memory(
+        final bytes? => MediaImage(
           bytes,
           fit: fit,
           gaplessPlayback: true,

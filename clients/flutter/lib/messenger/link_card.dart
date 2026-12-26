@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../engine/engine_service.dart';
+import '../media/media_image.dart';
 import 'messenger_hub.dart';
 import 'shared_items.dart';
 
@@ -69,7 +70,7 @@ class _LinkCardState extends State<LinkCard> {
             if (page.picture case final picture?)
               ConstrainedBox(
                 constraints: const BoxConstraints(maxHeight: 180),
-                child: Image.memory(
+                child: MediaImage(
                   picture,
                   fit: BoxFit.cover,
                   excludeFromSemantics: true,

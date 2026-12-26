@@ -9,6 +9,7 @@ import '../engine/engine_service.dart';
 import '../l10n/app_localizations.dart';
 import '../media/media_files.dart';
 import '../media/media_controller.dart';
+import '../media/media_image.dart';
 import '../media/video_page.dart';
 import '../messenger/shared_items.dart';
 import '../messenger/shared_media_viewer.dart';
@@ -436,10 +437,9 @@ class _GroupMediaTileState extends State<_GroupMediaTile> {
               builder: (context, snapshot) {
                 final bytes = snapshot.data;
                 if (bytes != null) {
-                  return Image.memory(
+                  return MediaImage(
                     bytes,
                     fit: BoxFit.cover,
-                    cacheWidth: 240,
                     errorBuilder: (_, _, _) => Icon(widget.icon),
                   );
                 }

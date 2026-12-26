@@ -4,6 +4,7 @@ import '../l10n/app_localizations.dart';
 import '../keyboard_privacy.dart';
 import 'blocked.dart';
 import 'messenger_hub.dart';
+import 'profile_dialog.dart';
 import '../chat/haptics.dart';
 
 /// Asks what to do with the request of a stranger who found the search
@@ -95,15 +96,17 @@ class _RequestDialogState extends State<_RequestDialog> {
                   padding: const EdgeInsets.only(bottom: 12),
                   child: Row(
                     children: [
-                      CircleAvatar(
-                        radius: 24,
-                        backgroundImage: avatar == null
-                            ? null
-                            : MemoryImage(avatar),
-                        child: avatar == null
-                            ? const Icon(Icons.person_rounded)
-                            : null,
-                      ),
+                      if (avatar == null)
+                        const CircleAvatar(
+                          radius: 24,
+                          child: Icon(Icons.person_rounded),
+                        )
+                      else
+                        ProfileAvatar(
+                          radius: 24,
+                          name: stated.name,
+                          avatar: avatar,
+                        ),
                       const SizedBox(width: 12),
                       Expanded(
                         child: Column(

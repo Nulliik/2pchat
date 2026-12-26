@@ -84,11 +84,15 @@ class _VideoEditorState extends State<VideoEditor> {
 
   Duration get _range => _to - _from;
 
-  Future<MediaController> _open() async {
-    final player = await MediaController.open(path: widget.path, video: true);
-    if (!mounted) return player;
-    player.addListener(_onPlayer);
+  void _playerChanged(MediaController? player) {
+    _player?.removeListener(_onPlayer);
     _player = player;
+    if (player == null) return;
+    player.addListener(_onPlayer);
+    if (player.texture != null && _strip.length < _frames) {
+      unawaited(_loadStrip(player));
+    }
+    if (_source != null) return;
     _source = VideoSource(
       width: player.width,
       height: player.height,
@@ -100,20 +104,23 @@ class _VideoEditorState extends State<VideoEditor> {
     _quality = choices.contains(VideoQuality.medium)
         ? VideoQuality.medium
         : choices.lastOrNull ?? VideoQuality.original;
-    if (player.texture != null) unawaited(_loadStrip(player.duration));
-    return player;
   }
 
-  Future<void> _loadStrip(Duration length) async {
+  Future<void> _loadStrip(MediaController player) async {
+    final length = player.duration;
     try {
       await VideoFrames.open(
         file: widget.path,
         side: 128,
         use: (_, next) async {
-          for (var i = 0; i < _frames && mounted; i++) {
+          for (
+            var i = _strip.length;
+            i < _frames && mounted && player == _player;
+            i++
+          ) {
             final at = length.inMilliseconds * i ~/ _frames;
             final frame = await next(at, seek: true);
-            if (frame == null) return;
+            if (!mounted || player != _player || frame == null) return;
             final done = Completer<ui.Image>();
             ui.decodeImageFromPixels(
               frame.pixels,
@@ -123,7 +130,7 @@ class _VideoEditorState extends State<VideoEditor> {
               done.complete,
             );
             final image = await done.future;
-            if (!mounted) return image.dispose();
+            if (!mounted || player != _player) return image.dispose();
             setState(() => _strip.add(image));
           }
         },
@@ -139,7 +146,7 @@ class _VideoEditorState extends State<VideoEditor> {
     if (player == null || !player.playing) return;
     if (player.position >= _to && _to < player.duration) {
       Timer.run(() async {
-        if (!mounted) return;
+        if (!mounted || _player != player) return;
         await player.pause();
         await player.seek(_from);
       });
@@ -232,7 +239,8 @@ class _VideoEditorState extends State<VideoEditor> {
       },
       child: VideoPage(
         title: widget.name,
-        open: _open,
+        open: () => MediaController.open(path: widget.path, video: true),
+        onPlayerChanged: _playerChanged,
         bottom: (context, player) => ConstrainedBox(
           constraints: BoxConstraints(
             maxHeight: MediaQuery.sizeOf(context).height / 2,

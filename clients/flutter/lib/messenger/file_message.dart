@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:material_ui/material_ui.dart';
 
 import '../l10n/app_localizations.dart';
+import '../media/media_image.dart';
 import '../media/picture_sizes.dart';
 import '../peer/peer_message_store.dart';
 
@@ -229,7 +230,7 @@ class _OneTimePreviewState extends State<_OneTimePreview> {
           if (snapshot.data case final bytes?)
             ImageFiltered(
               imageFilter: ui.ImageFilter.blur(sigmaX: 18, sigmaY: 18),
-              child: Image.memory(
+              child: MediaImage(
                 bytes,
                 fit: BoxFit.cover,
                 excludeFromSemantics: true,
@@ -319,7 +320,7 @@ class _PreviewState extends State<_Preview> {
             child: Stack(
               alignment: Alignment.center,
               children: [
-                Image.memory(
+                MediaImage(
                   bytes,
                   fit: BoxFit.contain,
                   gaplessPlayback: true,
@@ -391,10 +392,9 @@ class _PictureState extends State<_Picture> {
     return bytes;
   }
 
-  static Widget _image(Uint8List bytes, int width) => Image.memory(
+  static Widget _image(Uint8List bytes, {bool zoomable = false}) => MediaImage(
     bytes,
-    // Decoded at the shown size, whatever size the sender claims.
-    cacheWidth: width,
+    zoomable: zoomable,
     fit: BoxFit.contain,
     errorBuilder: (_, _, _) => const SizedBox.shrink(),
   );
@@ -407,7 +407,7 @@ class _PictureState extends State<_Picture> {
           Positioned.fill(
             child: InteractiveViewer(
               maxScale: 6,
-              child: Center(child: _image(bytes, 2048)),
+              child: Center(child: _image(bytes, zoomable: true)),
             ),
           ),
           SafeArea(
@@ -448,10 +448,7 @@ class _PictureState extends State<_Picture> {
               constraints: shown == null
                   ? BoxConstraints(maxHeight: _box.height, maxWidth: _box.width)
                   : BoxConstraints.tight(shown),
-              child: _image(
-                bytes,
-                (360 * MediaQuery.devicePixelRatioOf(context)).ceil(),
-              ),
+              child: _image(bytes),
             ),
           ),
         ),

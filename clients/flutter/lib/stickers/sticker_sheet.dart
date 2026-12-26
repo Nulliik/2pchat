@@ -9,6 +9,7 @@ import '../chat/haptics.dart';
 import '../l10n/app_localizations.dart';
 import '../keyboard_privacy.dart';
 import '../media/media_files.dart';
+import '../media/media_image.dart';
 import '../messenger/file_transfer_files.dart';
 import '../messenger/messenger_hub.dart';
 import '../pictures/cutout_page.dart';
@@ -41,7 +42,7 @@ class StickerPicture extends StatelessWidget {
     builder: (context, snapshot) => SizedBox.square(
       dimension: side,
       child: switch (snapshot.data) {
-        final bytes? => Image.memory(
+        final bytes? => MediaImage(
           bytes,
           fit: BoxFit.contain,
           gaplessPlayback: true,

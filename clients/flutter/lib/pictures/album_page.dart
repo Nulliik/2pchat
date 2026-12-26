@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../l10n/app_localizations.dart';
 import '../keyboard_privacy.dart';
 import '../chat/caption_helper.dart';
+import '../media/media_image.dart';
 import '../messenger/file_transfer_files.dart';
 import 'picture_editor.dart';
 
@@ -128,11 +129,10 @@ class _AlbumPageState extends State<AlbumPage> {
         ColoredBox(
           color: Theme.of(context).colorScheme.surfaceContainerHigh,
           child: switch (item.png) {
-            final png? => Image.memory(png, fit: BoxFit.cover, cacheWidth: 400),
-            null => Image.file(
+            final png? => MediaImage(png, fit: BoxFit.cover),
+            null => MediaImage.file(
               File(item.file.path),
               fit: BoxFit.cover,
-              cacheWidth: 400,
               errorBuilder: (_, _, _) => Center(child: Text(item.file.name)),
             ),
           },

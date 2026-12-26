@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../l10n/app_localizations.dart';
 import '../media/media_files.dart';
+import '../media/media_image.dart';
 import '../peer/peer_message_store.dart';
 import 'messenger_hub.dart';
 
@@ -149,14 +150,9 @@ class _PartState extends State<_Part> {
                     FutureBuilder(
                       future: _picture,
                       builder: (context, snapshot) => switch (snapshot.data) {
-                        final bytes? => Image.memory(
+                        final bytes? => MediaImage(
                           bytes,
                           fit: BoxFit.cover,
-                          cacheWidth:
-                              (side *
-                                      2 *
-                                      MediaQuery.devicePixelRatioOf(context))
-                                  .ceil(),
                           gaplessPlayback: true,
                           errorBuilder: (_, _, _) => _name(file.name),
                         ),
@@ -183,7 +179,7 @@ class _PartState extends State<_Part> {
                                 sigmaX: 18,
                                 sigmaY: 18,
                               ),
-                              child: Image.memory(bytes, fit: BoxFit.cover),
+                              child: MediaImage(bytes, fit: BoxFit.cover),
                             )
                           else
                             ColoredBox(

@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as path;
+import 'package:visibility_detector/visibility_detector.dart';
 
 import 'chat/chat_store.dart';
 import 'chat/chat_workspace.dart';
@@ -38,6 +39,9 @@ void main(List<String> args) {
       if (!arg.startsWith('twopchat:')) arg,
   ];
   WidgetsFlutterBinding.ensureInitialized();
+  VisibilityDetectorController.instance.updateInterval = const Duration(
+    milliseconds: 100,
+  );
   unawaited(removeOldCopies());
   runApp(
     TwopchatApp(
