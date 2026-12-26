@@ -92,4 +92,6 @@ flutter test integration_test/groups_test.dart -d windows
 powershell -ExecutionPolicy Bypass -File tool\verify_windows.ps1 [-Stress]
 ```
 
+На Linux для `flutter test` нужен системный SQLCipher: `sudo apt install libsqlcipher-dev`.
+
 `verify_windows.ps1` запускает проверки Go и Flutter, сборки и интеграционные тесты. Не запускайте `flutter test` на телефоне с нужной перепиской: инструмент удаляет приложение вместе с данными.
