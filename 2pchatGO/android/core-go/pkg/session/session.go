@@ -40,9 +40,10 @@ const (
 )
 
 var (
-	ErrSessionClosed   = errors.New("session is closed")
-	ErrHandshakeFailed = errors.New("X3DH handshake failed")
-	ErrAckTimeout      = errors.New("ACK for message not received")
+	ErrSessionClosed       = errors.New("session is closed")
+	ErrFingerprintMismatch = errors.New("peer fingerprint mismatch")
+	ErrHandshakeFailed     = errors.New("X3DH handshake failed")
+	ErrAckTimeout          = errors.New("ACK for message not received")
 	// ErrPayloadTooLarge rejects a frame before the ratchet advances, because
 	// the receiver closes the connection on any frame above MaxFrameSize.
 	ErrPayloadTooLarge = errors.New("payload exceeds frame limit")
@@ -259,7 +260,7 @@ func NewSession(
 
 	if err := s.performHandshake(expectedFingerprint); err != nil {
 		_ = conn.Close()
-		return nil, fmt.Errorf("%w: %v", ErrHandshakeFailed, err)
+		return nil, fmt.Errorf("%w: %w", ErrHandshakeFailed, err)
 	}
 
 	// Reset deadline for normal bidirectional streaming
@@ -385,7 +386,7 @@ func (s *Session) performInitiatorHandshake(expectedFingerprint string) error {
 
 	s.peerFingerprint = crypto.Fingerprint(remoteIdBytes)
 	if expectedFingerprint != "" && s.peerFingerprint != expectedFingerprint {
-		return fmt.Errorf("peer fingerprint mismatch: expected %s, got %s", expectedFingerprint, s.peerFingerprint)
+		return ErrFingerprintMismatch
 	}
 
 	s.peerIdentityPub = remoteIdPub
@@ -478,7 +479,7 @@ func (s *Session) performResponderHandshake(expectedFingerprint string) error {
 
 	s.peerFingerprint = crypto.Fingerprint(remoteIdBytes)
 	if expectedFingerprint != "" && s.peerFingerprint != expectedFingerprint {
-		return fmt.Errorf("peer fingerprint mismatch: expected %s, got %s", expectedFingerprint, s.peerFingerprint)
+		return ErrFingerprintMismatch
 	}
 
 	// SEC-03: Pre-reply peer policy validation.

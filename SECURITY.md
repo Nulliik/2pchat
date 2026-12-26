@@ -23,7 +23,7 @@ Instead, please report security vulnerabilities using one of the following metho
 In-scope security topics:
 - **Cryptographic implementations:** Double Ratchet, X3DH, Noise protocol, Key Exchange, Zeroization of keys in RAM.
 - **Network & Protocol Parsers:** Framing, KCP/UDP deframing, BitTorrent BEP 15 Bencode decoding, STUN/UPnP handling.
-- **Local Storage Security:** Flutter client message texts, chat titles, attachment metadata, contacts, exact message timestamps and one-time-message expiry deadlines are sealed individually with AES-256-GCM under a non-exportable Android Keystore key (Windows: DPAPI). The SQLite files themselves are not encrypted: peer and message IDs, message links and row order, delivery/read/edit/delete and file-transfer states, pin and pending-action metadata, and attachment paths remain readable. Compatibility timestamp columns contain zeroes.
+- **Local Storage Security:** The Flutter client uses SQLCipher for peer history, contacts and local chats. Each database has its own random 256-bit key wrapped with Windows DPAPI or Android Keystore. Selected fields retain their individual protection. Existing databases migrate independently on first open. Unopened legacy files, external attachments, file sizes, filesystem timestamps and data in a running process are outside this protection. Old plaintext blocks may remain on storage after migration.
 - **Privacy & Anonymity:** Tor v3 onion routing leaks, Yggdrasil mesh privacy, EXIF / metadata sanitization, Logcat data leaks.
 - **Memory Safety & IPC:** the FFI boundary between Dart and Go, local route processes on Windows and Android exported component isolation.
 

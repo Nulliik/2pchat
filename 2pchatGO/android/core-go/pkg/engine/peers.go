@@ -21,21 +21,22 @@ type peer struct {
 	route       Route // route used for dials and of the current session
 	endpoints   []string
 
-	session   *session.Session
-	since     time.Time // when session was adopted
-	initiator bool
-	lastSeen  time.Time
-	stalled   bool         // an acknowledgement is overdue; see session.Stalled
-	sendMu    sync.Mutex   // serializes frames to one peer; never held with e.mu
-	urgent    atomic.Int32 // frames that go before those of groups
+	session     *session.Session
+	since       time.Time // when session was adopted
+	initiator   bool
+	lastSeen    time.Time
+	keyMismatch bool         // Sticky until the contact is removed or the engine closes.
+	stalled     bool         // an acknowledgement is overdue; see session.Stalled
+	sendMu      sync.Mutex   // serializes frames to one peer; never held with e.mu
+	urgent      atomic.Int32 // frames that go before those of groups
 
-	dials      map[Route]*dialState
-	attempts   []Attempt // the last one at each address, the newest last
-	explicit   int       // dials of the user
-	retry      time.Time // no round before it
-	upgradeAt  time.Time
+	dials     map[Route]*dialState
+	attempts  []Attempt // the last one at each address, the newest last
+	explicit  int       // dials of the user
+	retry     time.Time // no round before it
+	upgradeAt time.Time
 	// untaken are addresses of session that came while none of Direct were taken.
-	untaken *addressUpdate
+	untaken    *addressUpdate
 	handshakes chan struct{}
 
 	// personal: the session is not that of a member; see members.go.
@@ -53,12 +54,12 @@ type peer struct {
 
 	// Of this session; see identity.go.
 	introduced bool
-	presented  bool              // the peer has the introduction
+	presented  bool // the peer has the introduction
 	// answered: this session's first addresses from the peer were answered
 	// with these, as the peer may have dropped them while it was a request.
 	answered bool
-	claimed    ed25519.PublicKey // named by the peer
-	proven     bool              // claimed also signed the handshake
+	claimed  ed25519.PublicKey // named by the peer
+	proven   bool              // claimed also signed the handshake
 
 	profile         Profile // last one received
 	profileMu       sync.Mutex
@@ -122,6 +123,7 @@ type PeerStatus struct {
 	Route       Route                     `json:"route"`
 	State       string                    `json:"state"`
 	Typing      bool                      `json:"typing,omitempty"`
+	KeyMismatch bool                      `json:"keyMismatch,omitempty"`
 	Stalled     bool                      `json:"stalled,omitempty"`
 	LastSeen    int64                     `json:"lastSeen,omitempty"`
 	Endpoints   []string                  `json:"endpoints,omitempty"`
@@ -191,6 +193,7 @@ func (e *Engine) SetContacts(contacts []Contact) error {
 	}
 	for p, contact := range was {
 		if contact && !p.contact {
+			p.keyMismatch = false
 			p.endpoints, p.attempts, p.restricted, p.only = nil, nil, nil, ""
 			delete(e.pairing, p.fingerprint)
 			e.forgetProfileLocked(p.fingerprint)
@@ -299,7 +302,7 @@ func (e *Engine) Snapshot() ([]PeerStatus, uint64) {
 		}
 		status := PeerStatus{
 			Fingerprint: p.fingerprint, Contact: p.contact, Route: p.route, State: p.state(),
-			Typing: p.typing, Stalled: p.online() && p.stalled, Endpoints: slices.Clone(p.endpoints),
+			Typing: p.typing, KeyMismatch: p.keyMismatch, Stalled: p.online() && p.stalled, Endpoints: slices.Clone(p.endpoints),
 		}
 		status.Incoming, status.Outgoing = p.files.Status()
 		if !p.lastSeen.IsZero() {
@@ -605,7 +608,7 @@ func (e *Engine) publishPresence(fingerprint string) {
 		e.mu.Unlock()
 		return
 	}
-	event := Event{Kind: KindPresence, Peer: fingerprint, State: p.state(), Route: p.route, Stalled: p.online() && p.stalled}
+	event := Event{Kind: KindPresence, Peer: fingerprint, State: p.state(), Route: p.route, KeyMismatch: p.keyMismatch, Stalled: p.online() && p.stalled}
 	if !p.lastSeen.IsZero() {
 		event.LastSeen = p.lastSeen.UnixMilli()
 	}

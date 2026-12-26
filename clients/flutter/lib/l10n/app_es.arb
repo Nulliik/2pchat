@@ -233,6 +233,7 @@
   "verifyPersonallyVerified": "Verificada personalmente con esta huella",
   "verifyQrLabel": "Código QR de la huella",
   "verifyCode": "Compara este código",
+  "contactKeyMismatch": "La clave no coincide con la guardada. Se rechazó la conexión. Puede que tu contacto haya cambiado de clave o que otro dispositivo use la dirección. Comparad las huellas por otro canal de confianza.",
   "verifyIdentityChanged": "Estas direcciones de conexión también aparecen en otro contacto. Comprueba la huella con atención.",
   "verifyAsk": "Pedir comparar",
   "verifySame": "Coinciden",

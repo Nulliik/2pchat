@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import '../peer/history_cipher.dart';
+import '../profile/profile_database.dart';
 import 'chat_store.dart';
 
 /// The local chats, sealed like the history with contacts: titles, texts and
@@ -11,7 +12,7 @@ import 'chat_store.dart';
 /// the engine; this store keeps their metadata, which holds their keys.
 ///
 /// Each sealed value is bound to its row, so none can be moved to another.
-/// Chat/message links and ordering stay clear; exact message times are sealed.
+/// SQLCipher also protects the links and ordering on disk.
 class SqliteChatStore implements ChatStore {
   SqliteChatStore._(this._database, this._cipher);
 
@@ -29,10 +30,10 @@ class SqliteChatStore implements ChatStore {
     String path, {
     HistoryCipher cipher = const HistoryCipher(),
   }) async {
-    sqfliteFfiInit();
     var sealed = false;
-    final database = await databaseFactoryFfi.openDatabase(
+    final database = await openProfileDatabase(
       path,
+      cipher,
       options: OpenDatabaseOptions(
         version: version,
         onConfigure: (db) async {

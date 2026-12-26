@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"errors"
 	"net"
 	"slices"
 	"time"
@@ -417,6 +418,18 @@ func (e *Engine) handshake(ctx context.Context, conn net.Conn, fingerprint strin
 	interrupt := context.AfterFunc(e.ctx, func() { closeQuietly(conn) })
 	s, err := session.NewSession(e.metered(conn, route), true, e.identity, priv, pub, fingerprint,
 		timeout, e.sessionOptions(route)...)
+	if errors.Is(err, session.ErrFingerprintMismatch) {
+		e.mu.Lock()
+		p := e.peers[fingerprint]
+		warn := p != nil && p.contact && !p.keyMismatch
+		if warn {
+			p.keyMismatch = true
+		}
+		e.mu.Unlock()
+		if warn {
+			e.publishPresence(fingerprint)
+		}
+	}
 	if err == nil && !e.confirm(s, route) {
 		_ = s.Close()
 		err = ErrOffline

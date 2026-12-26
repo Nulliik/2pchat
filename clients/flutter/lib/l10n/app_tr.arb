@@ -251,6 +251,7 @@
   "verifyOwn": "Parmak iziniz",
   "verifyQrLabel": "Parmak izi QR kodu",
   "verifyCode": "Bu kodu karşılaştırın",
+  "contactKeyMismatch": "Anahtar kayıtlı anahtarla eşleşmiyor. Bağlantı reddedildi. Kişi anahtarını değiştirmiş veya adresi başka bir cihaz kullanıyor olabilir. Parmak izlerini başka bir güvenilir kanaldan karşılaştırın.",
   "verifyIdentityChanged": "Bu bağlantı adresleri başka bir kişinin altında da listeleniyor. Parmak izini dikkatlice kontrol edin.",
   "verifyHint": "Her ikisini de kişiyle yüz yüze veya güvendiğiniz bir aramada karşılaştırın; bu sohbeti kullanmayın.",
   "verifyMark": "Karşılaştırdım",

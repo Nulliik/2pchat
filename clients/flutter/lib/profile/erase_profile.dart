@@ -4,7 +4,9 @@ import 'package:flutter/services.dart';
 import 'package:path/path.dart' as path;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import '../peer/history_cipher.dart';
 import 'preview_profile.dart';
+import 'profile_database.dart';
 
 const _android = MethodChannel('2pchat/engine');
 
@@ -72,11 +74,7 @@ Future<void> _removeClearAttachments(Directory profile) async {
   if (!await file.exists()) return;
   Database? database;
   try {
-    sqfliteFfiInit();
-    database = await databaseFactoryFfi.openDatabase(
-      file.path,
-      options: OpenDatabaseOptions(readOnly: true),
-    );
+    database = await openForAttachmentCleanup(file, const HistoryCipher());
     final rows = await database.query(
       'message',
       columns: ['attachment_path'],
@@ -98,6 +96,7 @@ Future<void> _removeClearAttachments(Directory profile) async {
 
 int _rank(FileSystemEntity entry) => switch (path.basename(entry.path)) {
   'profile-key.dpapi' => 0,
+  final name when name.endsWith('.wrapped') || name.endsWith('.pending') => 0,
   restoreMark => 2,
   _ => 1,
 };

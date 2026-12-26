@@ -112,6 +112,10 @@ jobs:
           git clone -q --depth 1 --branch 3.50.2 https://github.com/flutter/flutter.git /c/flutter
           echo 'C:\flutter\bin' >> "$GITHUB_PATH"
 
+      - name: SQLCipher migration with Windows DPAPI
+        working-directory: clients/flutter
+        run: flutter test integration_test/sqlcipher_test.dart -d windows
+
       - name: Build
         working-directory: clients/flutter
         run: flutter build windows --debug

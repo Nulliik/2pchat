@@ -7,8 +7,8 @@ import 'package:path/path.dart' as path;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:twopchat_preview/media/media_controller.dart';
 import 'package:twopchat_preview/media/media_files.dart';
-import 'package:twopchat_preview/media/voice.dart';
 import 'package:twopchat_preview/media/video_transcoder.dart';
+import 'package:twopchat_preview/media/voice.dart';
 import 'package:twopchat_preview/messenger/messenger_hub.dart';
 import 'package:twopchat_preview/network/local_addresses.dart';
 import 'package:twopchat_preview/network/network_settings.dart';
@@ -18,6 +18,7 @@ import 'package:twopchat_preview/peer/peer_routes.dart';
 import 'package:twopchat_preview/peer/tracker_catalog.dart';
 import 'package:twopchat_preview/profile/contact_book.dart';
 import 'package:twopchat_preview/profile/preview_profile.dart';
+import 'package:twopchat_preview/profile/profile_database.dart';
 
 void main() {
   test('only nodes the routes accept are accepted', () {
@@ -50,16 +51,19 @@ void main() {
     expect(publicMeshPeers.toSet(), hasLength(publicMeshPeers.length));
   });
 
-  test('the routes of this version are not taken for those of an earlier one', () {
-    // Otherwise the public nodes are off after the first restart.
-    expect(MessengerHub.meshPeerBefore('{"yggdrasil":{},"tor":{}}'), isNull);
-    expect(MessengerHub.meshPeerBefore('{"tor":{}}'), isNull);
-    expect(MessengerHub.meshPeerBefore('{"yggdrasil":{"meshPeer":""}}'), '');
-    expect(
-      MessengerHub.meshPeerBefore('{"yggdrasil":{"meshPeer":"tcp://a.b:1"}}'),
-      'tcp://a.b:1',
-    );
-  });
+  test(
+    'the routes of this version are not taken for those of an earlier one',
+    () {
+      // Otherwise the public nodes are off after the first restart.
+      expect(MessengerHub.meshPeerBefore('{"yggdrasil":{},"tor":{}}'), isNull);
+      expect(MessengerHub.meshPeerBefore('{"tor":{}}'), isNull);
+      expect(MessengerHub.meshPeerBefore('{"yggdrasil":{"meshPeer":""}}'), '');
+      expect(
+        MessengerHub.meshPeerBefore('{"yggdrasil":{"meshPeer":"tcp://a.b:1"}}'),
+        'tcp://a.b:1',
+      );
+    },
+  );
 
   test('a mode allows no more than its name says', () {
     expect(NetworkMode.any.routes, PeerRoute.values);
@@ -103,7 +107,14 @@ void main() {
         await File(path.join(folder.path, 'peer_contacts.sqlite3'))
             .readAsBytes(),
       );
-      for (final text in [peer, other, 'A longer', 'Removed', '8.8.4.4', '1.2.3']) {
+      for (final text in [
+        peer,
+        other,
+        'A longer',
+        'Removed',
+        '8.8.4.4',
+        '1.2.3',
+      ]) {
         expect(bytes.contains(text), isFalse, reason: text);
       }
     }
@@ -123,15 +134,17 @@ void main() {
     await book.saveOnly(base64Encode(List.filled(32, 9)), 'tor');
     expect(await book.records(), hasLength(2));
     // Rather nothing than a list without someone.
-    final db = await databaseFactoryFfi.openDatabase(
+    final db = await openProfileDatabase(
       path.join(folder.path, 'peer_contacts.sqlite3'),
+      const _Cipher(),
     );
     await db.insert('sealed_contact', {'id': 'x', 'sealed': Uint8List(40)});
     await db.close();
     await expectLater(book.records(), throwsA(anything));
     await expectLater(book.saveOnly(peer, ''), throwsA(anything));
-    final again = await databaseFactoryFfi.openDatabase(
+    final again = await openProfileDatabase(
       path.join(folder.path, 'peer_contacts.sqlite3'),
+      const _Cipher(),
     );
     await again.delete('sealed_contact', where: "id = 'x'");
     await again.close();

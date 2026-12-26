@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:qr_flutter/qr_flutter.dart';
+import 'package:twopchat_preview/chat/chat_workspace.dart';
 import 'package:twopchat_preview/l10n/app_localizations.dart';
 import 'package:twopchat_preview/messenger/contact_menu.dart';
 import 'package:twopchat_preview/messenger/messenger_hub.dart';
@@ -9,6 +10,36 @@ import 'package:twopchat_preview/profile/user_profile.dart';
 const _peer = '4OvaA4vki7RDqdMJvLCIovjwjUE0UCBNcvxzF/9sfy0=';
 
 void main() {
+  testWidgets('a key warning requires explicit acknowledgement', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('en'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: const Scaffold(),
+      ),
+    );
+    final context = tester.element(find.byType(Scaffold));
+    final result = showContactKeyWarning(context, 'Olga');
+    await tester.pumpAndSettle();
+    await tester.tapAt(const Offset(5, 5));
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('Olga'), findsOneWidget);
+    expect(
+      find.text(AppLocalizations.of(context).contactKeyMismatch),
+      findsOneWidget,
+    );
+    await tester.tap(
+      find.text(MaterialLocalizations.of(context).okButtonLabel),
+    );
+    await tester.pumpAndSettle();
+    await result;
+    expect(find.byType(AlertDialog), findsNothing);
+  });
+
   testWidgets('fingerprint dialog shows its QR code and closes cleanly', (
     tester,
   ) async {

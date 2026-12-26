@@ -6,11 +6,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:path/path.dart' as path;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
-import 'package:twopchat_preview/peer/native_peer_api.dart';
 import 'package:twopchat_preview/peer/history_cipher.dart';
+import 'package:twopchat_preview/peer/native_peer_api.dart';
 import 'package:twopchat_preview/peer/peer_history_database.dart';
 import 'package:twopchat_preview/peer/peer_message_store.dart';
 import 'package:twopchat_preview/profile/preview_profile.dart';
+import 'package:twopchat_preview/profile/profile_database.dart';
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
@@ -33,8 +34,9 @@ void main() {
     ]);
 
     await store.close();
-    final raw = await databaseFactoryFfi.openDatabase(
+    final raw = await openProfileDatabase(
       path.join(directory.path, 'peer_history.sqlite3'),
+      const HistoryCipher(),
     );
     final row = (await raw.query('peer_message'))
         .firstWhere((row) => row['message_id'] == id);
@@ -123,8 +125,9 @@ void main() {
     } finally {
       await reopened.close();
     }
-    final raw = await databaseFactoryFfi.openDatabase(
+    final raw = await openProfileDatabase(
       path.join(directory.path, 'peer_history.sqlite3'),
+      const HistoryCipher(),
     );
     expect(
       (await raw.rawQuery(
@@ -377,7 +380,7 @@ void main() {
     sealed();
 
     // As version 5 left it.
-    final db = await databaseFactoryFfi.openDatabase(file.path);
+    final db = await openProfileDatabase(file.path, const HistoryCipher());
     await _openPeers(db, owner, peers);
     for (final row in await db.query('peer_message')) {
       await db.update(
@@ -405,7 +408,7 @@ void main() {
     }
     await db.setVersion(5);
     await db.close();
-    expect(latin1.decode(file.readAsBytesSync()), contains(peers[0]));
+    expect(latin1.decode(file.readAsBytesSync()), isNot(contains(peers[0])));
     for (var i = 0; i < 2; i++) {
       store = await PeerMessageStore.open(profile);
       await store.bindIdentity(owner);
@@ -439,8 +442,9 @@ void main() {
     final oldMessage = await store.receive(peer, id, 'old');
     await store.close();
     // Back to the version 1 layout.
-    final db = await databaseFactoryFfi.openDatabase(
+    final db = await openProfileDatabase(
       path.join(directory.path, 'peer_history.sqlite3'),
+      const HistoryCipher(),
     );
     await _openPeers(db, owner, {peer});
     for (final row in await db.query('peer_message')) {

@@ -375,7 +375,7 @@ class _OpenWorkspaceState extends State<_OpenWorkspace> {
             ),
         moved: false,
       );
-    } catch (error, stack) {
+    } catch (error) {
       notifier?.close();
       try {
         await hub?.close();
@@ -383,10 +383,6 @@ class _OpenWorkspaceState extends State<_OpenWorkspace> {
         // Keep the local chat workspace available after a network startup error.
       }
       final code = engineFailureCode(error);
-      // Not the message, which may hold private data.
-      debugPrint(
-        '2PChat network engine failed: $code (${error.runtimeType})\n$stack',
-      );
       return (
         store: store,
         hub: null,

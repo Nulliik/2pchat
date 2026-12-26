@@ -273,6 +273,7 @@
   "verifyOwn": "Your fingerprint",
   "verifyQrLabel": "Fingerprint QR code",
   "verifyCode": "Compare this code",
+  "contactKeyMismatch": "The key differs from the saved key. The connection was rejected. Your contact may have changed keys or another device may be using the address. Compare fingerprints over a separate trusted channel.",
   "verifyIdentityChanged": "These connection addresses are also listed under another contact. Check the fingerprint carefully.",
   "verifyHint": "Compare both with your contact in person or over a call you trust, not in this chat.",
   "verifyMark": "I compared it",

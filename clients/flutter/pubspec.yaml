@@ -20,7 +20,9 @@ dependencies:
   path: ^1.9.1
   path_provider: ^2.1.5
   qr_flutter: ^4.1.0
-  sqflite_common_ffi: ^2.4.7
+  sqflite_common_ffi: 2.4.7
+  synchronized: ^3.6.1+1
+  sqlite3: 3.9.2
 
 dev_dependencies:
   flutter_test:
@@ -34,4 +36,10 @@ flutter:
   uses-material-design: true
   assets:
     - assets/app_icons/logo.png
+    - assets/licenses/
     - assets/stickers/funny_animals/
+
+hooks:
+  user_defines:
+    sqlite3:
+      source: sqlcipher

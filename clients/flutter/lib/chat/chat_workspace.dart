@@ -145,6 +145,8 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
         return AppExitResponse.exit;
       },
     );
+    widget.hub?.addListener(_checkKeys);
+    _checkKeys();
     unawaited(_preferences.load());
     if (widget.hub != null && InviteLinks.supported) {
       InviteLinks.instance
@@ -170,8 +172,33 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
     }
   }
 
+  final _warned = <String>{};
+  bool _warningOpen = false;
+
+  void _checkKeys() {
+    final hub = widget.hub;
+    if (hub == null || _warningOpen) return;
+    final peer = hub.keyWarnings
+        .where((id) => !_warned.contains(id))
+        .firstOrNull;
+    if (peer == null) return;
+    _warningOpen = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      final thread = hub.thread(peer);
+      if (thread != null && thread.saved) {
+        _warned.add(peer);
+        await showContactKeyWarning(context, thread.title);
+      }
+      _warningOpen = false;
+      if (mounted) _checkKeys();
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
   @override
   void dispose() {
+    widget.hub?.removeListener(_checkKeys);
     InviteLinks.instance.removeListener(_takeInvite);
     _lifecycle.dispose();
     _preferences.dispose();
@@ -864,3 +891,23 @@ class _NewConversationDialogState extends State<_NewConversationDialog> {
     );
   }
 }
+
+Future<void> showContactKeyWarning(BuildContext context, String title) =>
+    showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => PopScope(
+        canPop: false,
+        child: AlertDialog(
+          scrollable: true,
+          title: Text(title, maxLines: 2, overflow: TextOverflow.ellipsis),
+          content: Text(AppLocalizations.of(context).contactKeyMismatch),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: Text(MaterialLocalizations.of(context).okButtonLabel),
+            ),
+          ],
+        ),
+      ),
+    );

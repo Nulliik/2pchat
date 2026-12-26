@@ -36,25 +36,26 @@ const (
 
 // Event is one change observed by the engine. Seq increases by one per event.
 type Event struct {
-	OneTime   bool                      `json:"oneTime,omitempty"`
-	Seq       uint64                    `json:"seq"`
-	Kind      string                    `json:"kind"`
-	Peer      string                    `json:"peer,omitempty"`
-	State     string                    `json:"state,omitempty"`
-	Typing    bool                      `json:"typing,omitempty"`
-	Stalled   bool                      `json:"stalled,omitempty"` // online, but an acknowledgement is overdue and the peer is silent
-	ID        string                    `json:"id,omitempty"`
-	Text      string                    `json:"text,omitempty"`
-	ReplyTo   string                    `json:"replyTo,omitempty"`
-	ReplyText string                    `json:"replyText,omitempty"`
-	Version   int64                     `json:"version,omitempty"`
-	Own       bool                      `json:"own,omitempty"`
-	Done      int64                     `json:"done,omitempty"`
-	Total     int64                     `json:"total,omitempty"`
-	Control   string                    `json:"control,omitempty"`
-	Incoming  *preview.AttachmentStatus `json:"incoming,omitempty"`
-	Outgoing  *preview.AttachmentStatus `json:"outgoing,omitempty"`
-	Endpoint  string                    `json:"endpoint,omitempty"`
+	OneTime     bool                      `json:"oneTime,omitempty"`
+	Seq         uint64                    `json:"seq"`
+	Kind        string                    `json:"kind"`
+	Peer        string                    `json:"peer,omitempty"`
+	State       string                    `json:"state,omitempty"`
+	Typing      bool                      `json:"typing,omitempty"`
+	KeyMismatch bool                      `json:"keyMismatch,omitempty"`
+	Stalled     bool                      `json:"stalled,omitempty"` // online, but an acknowledgement is overdue and the peer is silent
+	ID          string                    `json:"id,omitempty"`
+	Text        string                    `json:"text,omitempty"`
+	ReplyTo     string                    `json:"replyTo,omitempty"`
+	ReplyText   string                    `json:"replyText,omitempty"`
+	Version     int64                     `json:"version,omitempty"`
+	Own         bool                      `json:"own,omitempty"`
+	Done        int64                     `json:"done,omitempty"`
+	Total       int64                     `json:"total,omitempty"`
+	Control     string                    `json:"control,omitempty"`
+	Incoming    *preview.AttachmentStatus `json:"incoming,omitempty"`
+	Outgoing    *preview.AttachmentStatus `json:"outgoing,omitempty"`
+	Endpoint    string                    `json:"endpoint,omitempty"`
 	// Endpoints is the peer's full address list, best first.
 	Endpoints []string `json:"endpoints,omitempty"`
 	Route     Route    `json:"route,omitempty"`

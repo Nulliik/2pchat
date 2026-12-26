@@ -233,6 +233,7 @@
   "verifyPersonallyVerified": "Empreinte vérifiée en personne",
   "verifyQrLabel": "Code QR de l’empreinte",
   "verifyCode": "Comparez ce code",
+  "contactKeyMismatch": "La clé diffère de la clé enregistrée. Connexion refusée. Le contact a peut-être changé de clé ou un autre appareil utilise cette adresse. Comparez les empreintes via un autre canal de confiance.",
   "verifyIdentityChanged": "Ces adresses de connexion figurent aussi chez un autre contact. Vérifiez attentivement l’empreinte.",
   "verifyAsk": "Demander de comparer",
   "verifySame": "Elles correspondent",

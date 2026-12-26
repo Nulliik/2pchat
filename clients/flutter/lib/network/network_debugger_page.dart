@@ -36,7 +36,7 @@ class _NetworkDebuggerPageState extends State<NetworkDebuggerPage> {
   void _log(String text) {
     if (!mounted) return;
     setState(() {
-      _logs.insert(0, '${DateTime.now().toIso8601String()}  $text');
+      _logs.insert(0, text);
       if (_logs.length > 200) _logs.removeRange(200, _logs.length);
     });
   }
@@ -61,7 +61,7 @@ class _NetworkDebuggerPageState extends State<NetworkDebuggerPage> {
       _addResult(
         _DiagnosticResult(
           label: peerRouteLabel(AppLocalizations.of(context), route),
-          detail: _routeDetail(route, status),
+          detail: _routeDetail(status),
           state: state,
           icon: route == PeerRoute.direct
               ? Icons.hub_rounded
@@ -74,10 +74,7 @@ class _NetworkDebuggerPageState extends State<NetworkDebuggerPage> {
         '${peerRouteLabel(AppLocalizations.of(context), route)}: ${_stateName(state)}',
       );
     }
-    for (final line in widget.hub.contactDiagnostics()) {
-      _log(line);
-    }
-    for (final (host, port) in _targets) {
+    for (final (index, (host, port)) in _targets.indexed) {
       final clock = Stopwatch()..start();
       try {
         final proxy = widget.hub.network.proxy;
@@ -102,7 +99,7 @@ class _NetworkDebuggerPageState extends State<NetworkDebuggerPage> {
             icon: Icons.public_rounded,
           ),
         );
-        _log('$host:$port reachable ($elapsed ms)');
+        _log('Probe ${index + 1} reachable');
       } catch (error) {
         final detail = _safeError(error);
         _addResult(
@@ -113,7 +110,7 @@ class _NetworkDebuggerPageState extends State<NetworkDebuggerPage> {
             icon: Icons.public_rounded,
           ),
         );
-        _log('$host:$port failed ($detail)');
+        _log('Probe ${index + 1} failed ($detail)');
       }
     }
     if (!mounted) return;
@@ -127,12 +124,9 @@ class _NetworkDebuggerPageState extends State<NetworkDebuggerPage> {
     if (mounted) setState(() => _results.add(result));
   }
 
-  String _routeDetail(PeerRoute route, RouteStatus? status) {
+  String _routeDetail(RouteStatus? status) {
     if (status == null) return 'Stopped';
     if (status.ready) {
-      if (route == PeerRoute.direct && status.endpoint != null) {
-        return '${status.endpoint} · ${AppLocalizations.of(context).networkReady}';
-      }
       return AppLocalizations.of(context).networkReady;
     }
     if (status.failed) return AppLocalizations.of(context).networkFailed;

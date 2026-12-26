@@ -65,7 +65,7 @@ The `app-debug.apk` files tagged `v0.0.*` belong to the former Kotlin client, wh
 
 - **Private chats** are encrypted with Double Ratchet and have forward secrecy.
 - **Groups** are encrypted with an epoch key that changes with the membership. There is no forward secrecy within an epoch; this is not MLS.
-- **On disk,** texts, chat titles, attachment details, contacts, exact message times and expiry times of view-once messages are sealed individually with DPAPI (Windows) or a Keystore key (Android). SQLite itself is not encrypted: peer and message IDs, links and order of records, states of delivery, reading, editing, deletion and file transfer, metadata of pins and pending actions, and file paths are readable. The compatibility columns for message and expiry times hold zero.
+- **On disk,** SQLCipher encrypts the history, contacts and local chat databases, including metadata inside the tables. Windows DPAPI or Android Keystore protects database keys and selected fields. Each legacy database is converted on first open. File sizes and modification times remain visible.
 - **Not hidden:** that you use the network, how much and when you exchange data; in a group, the members' fingerprints. Trackers see your IP address during a search.
 
 See the [security policy](SECURITY.md) for details. Report vulnerabilities through the [private GitHub form](https://github.com/Nulliik/2pchat/security), not through issues.

@@ -13,6 +13,8 @@
 | [go-bencode](https://github.com/trim21/go-bencode) v0.1.2 | core | MIT |
 | [golang.org/x](https://pkg.go.dev/golang.org/x) crypto, net, sys | core | BSD 3-Clause |
 | Microsoft Visual C++ runtime | Windows | Microsoft redistributable terms |
+| [SQLCipher Community Edition](https://www.zetetic.net/sqlcipher/) | Windows, Android via sqlite3 3.9.2 | [BSD-style license](clients/flutter/assets/licenses/SQLCipher.txt) |
+| [OpenSSL](https://openssl-library.org/) | SQLCipher on Windows and Android | [Apache 2.0](clients/flutter/assets/licenses/OpenSSL.txt) |
 | [SQLite](https://www.sqlite.org/) | both | public domain |
 
 Dart packages and their versions are in [pubspec.lock](clients/flutter/pubspec.lock), Go modules in [go.mod](2pchatGO/android/core-go/go.mod) and [mesh_go/go.mod](clients/flutter/windows/mesh_go/go.mod). The source of every component is at the link or in the package registry under that version.

@@ -7,6 +7,7 @@ import 'package:path/path.dart' as path;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:twopchat_preview/chat/sqlite_chat_store.dart';
 import 'package:twopchat_preview/peer/history_cipher.dart';
+import 'package:twopchat_preview/profile/profile_database.dart';
 
 /// Stands in for the platform's cipher: it hides the text and opens it only
 /// under the scope it was sealed with, as the real one does.
@@ -143,7 +144,7 @@ void main() {
       await store.close();
 
       sqfliteFfiInit();
-      final raw = await databaseFactoryFfi.openDatabase(databasePath);
+      final raw = await openProfileDatabase(databasePath, const _TestCipher());
       final row = (await raw.query('message')).single;
       expect(row['time_ms'], 0);
       expect(row['sealed_time'], isNotNull);
@@ -179,7 +180,7 @@ void main() {
     await store.appendMessage(chatId, 'second');
     await store.close();
     sqfliteFfiInit();
-    final raw = await databaseFactoryFfi.openDatabase(databasePath);
+    final raw = await openProfileDatabase(databasePath, const _TestCipher());
     final rows = await raw.query('message', orderBy: 'id');
     await raw.update(
       'message',

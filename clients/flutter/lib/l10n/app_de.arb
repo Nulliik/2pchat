@@ -233,6 +233,7 @@
   "verifyPersonallyVerified": "Persönlich mit diesem Fingerabdruck verglichen",
   "verifyQrLabel": "Fingerabdruck-QR-Code",
   "verifyCode": "Diesen Code vergleichen",
+  "contactKeyMismatch": "Der Schlüssel stimmt nicht mit dem gespeicherten überein. Die Verbindung wurde abgelehnt. Der Schlüssel hat sich möglicherweise geändert oder ein anderes Gerät nutzt die Adresse. Vergleicht die Fingerabdrücke über einen anderen sicheren Kanal.",
   "verifyIdentityChanged": "Diese Verbindungsadressen sind auch bei einem anderen Kontakt eingetragen. Prüfe den Fingerabdruck sorgfältig.",
   "verifyAsk": "Um Vergleich bitten",
   "verifySame": "Sie stimmen überein",

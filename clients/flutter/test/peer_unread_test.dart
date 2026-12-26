@@ -8,6 +8,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:twopchat_preview/peer/history_cipher.dart';
 import 'package:twopchat_preview/peer/peer_message_store.dart';
 import 'package:twopchat_preview/profile/preview_profile.dart';
+import 'package:twopchat_preview/profile/profile_database.dart';
 
 void main() {
   late PeerMessageStore store;
@@ -66,8 +67,9 @@ void main() {
     await store.close();
     storeClosed = true;
     sqfliteFfiInit();
-    final database = await databaseFactoryFfi.openDatabase(
+    final database = await openProfileDatabase(
       path.join(directory.path, 'peer_history.sqlite3'),
+      const _PlainCipher(),
     );
     final row = (await database.query('peer_message')).single;
     expect(row['time_ms'], 0);
@@ -100,8 +102,9 @@ void main() {
     await store.close();
     storeClosed = true;
 
-    final migrated = await databaseFactoryFfi.openDatabase(
+    final migrated = await openProfileDatabase(
       path.join(directory.path, 'peer_history.sqlite3'),
+      const _PlainCipher(),
     );
     final migratedRow = (await migrated.query('peer_message')).single;
     expect(migratedRow['time_ms'], 0);
@@ -122,8 +125,9 @@ void main() {
       await store.close();
       storeClosed = true;
       sqfliteFfiInit();
-      final database = await databaseFactoryFfi.openDatabase(
+      final database = await openProfileDatabase(
         path.join(directory.path, 'peer_history.sqlite3'),
+        const _PlainCipher(),
       );
       var row = (await database.query('peer_message')).single;
       expect(row['expires_at_ms'], 0);
@@ -164,8 +168,9 @@ void main() {
 
       await store.close();
       storeClosed = true;
-      final migrated = await databaseFactoryFfi.openDatabase(
+      final migrated = await openProfileDatabase(
         path.join(directory.path, 'peer_history.sqlite3'),
+        const _PlainCipher(),
       );
       row = (await migrated.query('peer_message')).single;
       expect(row['expires_at_ms'], 0);

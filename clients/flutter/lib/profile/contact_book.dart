@@ -9,6 +9,7 @@ import '../peer/history_cipher.dart';
 import '../peer/peer_message_store.dart';
 import 'peer_invite.dart';
 import 'preview_profile.dart';
+import 'profile_database.dart';
 
 typedef SavedContact = ({String fingerprint, String name});
 
@@ -234,10 +235,10 @@ class ContactBook {
     Directory directory,
     Future<T> Function(Database) operation,
   ) async {
-    sqfliteFfiInit();
     var upgraded = false;
-    final db = await databaseFactoryFfi.openDatabase(
+    final db = await openProfileDatabase(
       path.join(directory.path, 'peer_contacts.sqlite3'),
+      cipher,
       options: OpenDatabaseOptions(
         singleInstance: false,
         version: version,

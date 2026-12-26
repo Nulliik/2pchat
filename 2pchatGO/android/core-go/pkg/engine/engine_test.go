@@ -255,6 +255,9 @@ func TestWrongFingerprintFailsOutbound(t *testing.T) {
 	if err := impostor.AllowPairing(a.Fingerprint); err != nil {
 		t.Fatal(err)
 	}
+	if err := a.SetContacts([]Contact{{Fingerprint: b.Fingerprint, Route: Direct}}); err != nil {
+		t.Fatal(err)
+	}
 	// a believes b lives at the impostor's address.
 	if err := a.Connect(context.Background(), b.Fingerprint, Direct, impostor.endpoint()); err == nil {
 		t.Fatal("handshake succeeded with a different identity")
@@ -262,6 +265,16 @@ func TestWrongFingerprintFailsOutbound(t *testing.T) {
 	if a.state(b.Fingerprint) == StateOnline {
 		t.Fatal("pinned peer marked online after a mismatched handshake")
 	}
+	a.expect(t, "key warning", func(ev Event) bool {
+		return ev.Kind == KindPresence && ev.Peer == b.Fingerprint && ev.KeyMismatch
+	})
+	peers, _ := a.Snapshot()
+	for _, p := range peers {
+		if p.Fingerprint == b.Fingerprint && p.KeyMismatch {
+			return
+		}
+	}
+	t.Fatal("warning missing after resync")
 }
 
 func TestTypingExpiresAndClearsOnDisconnect(t *testing.T) {

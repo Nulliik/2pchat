@@ -25,6 +25,7 @@ class PeerState {
     this.contact = false,
     this.typing = false,
     this.stalled = false,
+    this.keyMismatch = false,
     this.route,
     this.lastSeen,
     this.endpoints = const [],
@@ -38,6 +39,7 @@ class PeerState {
   /// Online, but a frame waits for an overdue acknowledgement while the peer
   /// is silent: it is likely out of reach although the session is open.
   final bool stalled;
+  final bool keyMismatch;
   final PeerRoute? route;
   final DateTime? lastSeen;
   final List<String> endpoints;
@@ -46,6 +48,7 @@ class PeerState {
     PeerPresence? presence,
     bool? typing,
     bool? stalled,
+    bool? keyMismatch,
     PeerRoute? route,
     DateTime? lastSeen,
     List<String>? endpoints,
@@ -55,6 +58,7 @@ class PeerState {
     contact: contact,
     typing: typing ?? this.typing,
     stalled: stalled ?? this.stalled,
+    keyMismatch: keyMismatch ?? this.keyMismatch,
     route: route ?? this.route,
     lastSeen: lastSeen ?? this.lastSeen,
     endpoints: endpoints ?? this.endpoints,
@@ -1187,6 +1191,7 @@ class EngineService extends ChangeNotifier {
         contact: status['contact'] == true,
         typing: status['typing'] == true,
         stalled: status['stalled'] == true,
+        keyMismatch: status['keyMismatch'] == true,
         route: _route(status['route']),
         lastSeen: _time(status['lastSeen']),
         endpoints: (status['endpoints'] as List?)?.cast<String>() ?? const [],
@@ -1236,6 +1241,7 @@ class EngineService extends ChangeNotifier {
             lastSeen: _time(event['lastSeen']),
             typing: presence == PeerPresence.online ? null : false,
             stalled: event['stalled'] == true,
+            keyMismatch: current.keyMismatch || event['keyMismatch'] == true,
           );
           changed = true;
         case 'typing':

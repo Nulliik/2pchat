@@ -5,6 +5,7 @@ import 'package:path/path.dart' as path;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import '../profile/preview_profile.dart';
+import '../profile/profile_database.dart';
 import 'history_cipher.dart';
 import 'native_peer_api.dart';
 import 'peer_message_store.dart';
@@ -45,9 +46,9 @@ class PeerHistoryDatabase {
       } on FileSystemException {
         throw const PeerFailure('historyBusy');
       }
-      sqfliteFfiInit();
-      final db = await databaseFactoryFfi.openDatabase(
+      final db = await openProfileDatabase(
         path.join(folder, _fileName),
+        cipher,
         options: OpenDatabaseOptions(
           version: version,
           singleInstance: false,

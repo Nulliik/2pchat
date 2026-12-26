@@ -950,20 +950,6 @@ class MessengerHub extends ChangeNotifier {
 
   /// Re-reads the address book and hands it to the engine. In order: an older
   /// list must not take back what the user chose meanwhile.
-  /// For each contact, the saved route and addresses and what the engine knows
-  /// now: what the network debugger shows when a contact stays offline.
-  List<String> contactDiagnostics() => [
-    for (final record in _records)
-      if (engine.peer(record.fingerprint) case final peer)
-        '${record.name}: saved ${record.route}'
-            '${record.only.isEmpty ? '' : ' only ${record.only}'}'
-            ' [${record.endpoints.join(', ')}]; engine'
-            ' ${peer?.presence.name ?? 'unknown'}'
-            '${peer?.stalled ?? false ? ' stalled' : ''}'
-            ' ${peer?.route?.name ?? '-'}'
-            ' [${peer?.endpoints.join(', ') ?? ''}]',
-  ];
-
   Future<void> reloadContacts() =>
       _reload = _reload.catchError((Object _) {}).then((_) => _readContacts());
 
@@ -982,6 +968,14 @@ class MessengerHub extends ChangeNotifier {
             ),
     ], blocked: _choices.blocked);
     notifyListeners();
+  }
+
+  Iterable<String> get keyWarnings sync* {
+    for (final record in _records) {
+      if (engine.peer(record.fingerprint)?.keyMismatch == true) {
+        yield record.fingerprint;
+      }
+    }
   }
 
   List<HubThread> get threads {

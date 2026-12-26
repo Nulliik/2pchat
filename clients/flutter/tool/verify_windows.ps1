@@ -106,6 +106,9 @@ Get-Process twopchat_preview -ErrorAction SilentlyContinue |
     Where-Object { $_.Path -and ($_.Path -ieq $buildExe) } |
     ForEach-Object { Note ("stopped running test window pid " + $_.Id); Stop-Process -Id $_.Id -Force }
 Start-Sleep -Milliseconds 500
+Step 'integration-sqlcipher' $flutterDir {
+    flutter test integration_test/sqlcipher_test.dart -d windows
+} | Out-Null
 Step 'integration-windows' $flutterDir {
     flutter test integration_test/peer_history_test.dart -d windows
 } | Out-Null

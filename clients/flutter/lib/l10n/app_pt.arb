@@ -233,6 +233,7 @@
   "verifyPersonallyVerified": "Conferida pessoalmente com esta impressão digital",
   "verifyQrLabel": "Código QR da impressão digital",
   "verifyCode": "Compare este código",
+  "contactKeyMismatch": "A chave não corresponde à chave salva. A conexão foi recusada. O contato pode ter trocado de chave ou outro dispositivo pode estar usando o endereço. Compare as impressões digitais por outro canal confiável.",
   "verifyIdentityChanged": "Estes endereços de conexão também estão listados em outro contato. Confira a impressão digital com atenção.",
   "verifyAsk": "Pedir para comparar",
   "verifySame": "Coincidem",

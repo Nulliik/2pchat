@@ -9,8 +9,10 @@ import 'package:twopchat_preview/chat/chat_view_model.dart';
 import 'package:twopchat_preview/chat/local_files.dart';
 import 'package:twopchat_preview/chat/sqlite_chat_store.dart';
 import 'package:twopchat_preview/messenger/messenger_hub.dart';
+import 'package:twopchat_preview/peer/history_cipher.dart';
 import 'package:twopchat_preview/profile/erase_profile.dart';
 import 'package:twopchat_preview/profile/preview_profile.dart';
+import 'package:twopchat_preview/profile/profile_database.dart';
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
@@ -126,7 +128,10 @@ void main() {
     }
 
     // Erasing the profile removes it all, also a clear copy still named.
-    final reopened = await databaseFactoryFfi.openDatabase(databasePath);
+    final reopened = await openProfileDatabase(
+      databasePath,
+      const HistoryCipher(),
+    );
     final leftover = File(path.join(outside.path, '2-left.txt'));
     await leftover.writeAsString('not sealed yet');
     await reopened.update(

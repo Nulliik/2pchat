@@ -13,6 +13,7 @@ import '../../peer/peer_history_database.dart';
 import '../../peer/peer_message_store.dart';
 import '../contact_book.dart';
 import '../preview_profile.dart';
+import '../profile_database.dart';
 import '../sealed_text.dart';
 
 /// What the device sealed can be opened only on that device. A backup holds it
@@ -192,7 +193,7 @@ Future<int> writeProfile(
     },
   });
 
-  await const ContactBook(PreviewProfile()).withDatabaseIn(
+  await ContactBook(const PreviewProfile(), cipher: cipher).withDatabaseIn(
     folder,
     (db) => writer.database(db, contactsFile, {
       'sealed_contact': (row) => {'sealed': 'contact-v1/${row['id']}'},
@@ -498,9 +499,9 @@ Future<void> _readDatabase(
 ) async {
   final newest = backupLayouts[name];
   if (newest == null) return; // Of a later version.
-  sqfliteFfiInit();
-  final db = await databaseFactoryFfi.openDatabase(
+  final db = await openProfileDatabase(
     path.join(folder.path, name),
+    cipher,
     options: OpenDatabaseOptions(singleInstance: false),
   );
   try {
