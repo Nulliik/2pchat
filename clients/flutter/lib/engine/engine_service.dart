@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import '../network/traffic.dart';
 import '../peer/peer_attachment.dart';
 import '../peer/peer_routes.dart';
+import '../pictures/outgoing_photo.dart';
 import '../update/update_service.dart';
 import '../profile/user_profile.dart';
 import 'engine_native.dart';
@@ -571,16 +572,28 @@ class EngineService extends ChangeNotifier {
     String caption = '',
     FileAlbum? album,
     bool oneTime = false,
-  }) async =>
-      (await _fileCall('filePrepare', {
-            'path': source,
-            'name': name,
-            'caption': caption,
-            'album': ?_album(album),
-            'id': id,
-            'oneTime': oneTime,
-          }))['meta']
-          as String;
+  }) async {
+    final photo = await outgoingPhoto(source, name);
+    if (photo != null) {
+      return prepareData(
+        photo.bytes,
+        photo.name,
+        id,
+        caption: caption,
+        album: album,
+        oneTime: oneTime,
+      );
+    }
+    return (await _fileCall('filePrepare', {
+          'path': source,
+          'name': name,
+          'caption': caption,
+          'album': ?_album(album),
+          'id': id,
+          'oneTime': oneTime,
+        }))['meta']
+        as String;
+  }
 
   /// Prepares a copy of a stored file for another contact.
   Future<String> forwardFile(

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	"errors"
+	"hash/crc32"
 )
 
 // Pictures leave the device without the metadata cameras and editors add:
@@ -39,6 +40,25 @@ func isWebP(data []byte) bool {
 
 // isPicture recognizes a picture from the first bytes of a file.
 func isPicture(head []byte) bool { return isJPEG(head) || isPNG(head) || isWebP(head) }
+
+// These formats need a platform decoder. Never send the original if the
+// client did not convert it, including on forwarding. HEIF also uses ftyp,
+// but removing its entire meta box as for MP4 would break the picture.
+func needsPhotoDecoder(head []byte) bool {
+	if len(head) >= 18 && string(head[:2]) == "BM" {
+		switch binary.LittleEndian.Uint32(head[14:]) {
+		case 12, 16, 40, 52, 56, 64, 108, 124:
+			return true
+		}
+	}
+	if len(head) >= 12 && isMP4(head) {
+		switch string(head[8:12]) {
+		case "heic", "heix", "hevc", "hevx", "heim", "heis", "hevm", "hevs", "mif1", "msf1", "avif", "avis":
+			return true
+		}
+	}
+	return false
+}
 
 func cleanJPEG(data []byte) ([]byte, error) {
 	out := append(make([]byte, 0, len(data)), 0xff, 0xd8)
@@ -162,18 +182,21 @@ func tiffOrientation(tiff []byte) uint16 {
 
 // exifOrientation is an APP1 segment with the orientation only.
 func exifOrientation(value uint16) []byte {
-	body := []byte("Exif\x00\x00MM\x00\x2a\x00\x00\x00\x08\x00\x01\x01\x12\x00\x03\x00\x00\x00\x01")
-	body = binary.BigEndian.AppendUint16(body, value)
-	body = append(body, 0, 0, 0, 0, 0, 0)
+	body := append([]byte("Exif\x00\x00"), orientationTIFF(value)...)
 	head := binary.BigEndian.AppendUint16([]byte{0xff, 0xe1}, uint16(len(body)+2))
 	return append(head, body...)
 }
 
-// pngDrops are the ancillary chunks that describe, not show, a picture.
-var pngDrops = map[string]bool{"tEXt": true, "zTXt": true, "iTXt": true, "eXIf": true, "tIME": true, "dSIG": true}
+func orientationTIFF(value uint16) []byte {
+	body := []byte("MM\x00\x2a\x00\x00\x00\x08\x00\x01\x01\x12\x00\x03\x00\x00\x00\x01")
+	body = binary.BigEndian.AppendUint16(body, value)
+	body = append(body, 0, 0, 0, 0, 0, 0)
+	return body
+}
 
 func cleanPNG(data []byte) ([]byte, error) {
 	out := append(make([]byte, 0, len(data)), data[:8]...)
+	seenExif := false
 	for pos := 8; ; {
 		if pos+12 > len(data) {
 			return nil, errImage
@@ -184,12 +207,32 @@ func cleanPNG(data []byte) ([]byte, error) {
 			return nil, errImage
 		}
 		kind := string(data[pos+4 : pos+8])
-		// Unknown private chunks go too: lower-case second letter.
-		if !pngDrops[kind] && kind[1]&0x20 == 0 {
+		// Keep only display data, including animation and color information.
+		switch kind {
+		case "IHDR", "PLTE", "IDAT", "tRNS", "gAMA", "cHRM", "iCCP", "sRGB", "sBIT", "bKGD", "pHYs", "cICP", "mDCv", "cLLi", "acTL", "fcTL", "fdAT":
 			out = append(out, data[pos:end]...)
-		}
-		if kind == "IEND" {
-			return out, nil
+		case "eXIf":
+			if seenExif {
+				return nil, errImage
+			}
+			seenExif = true
+			if value := tiffOrientation(data[pos+8 : end-4]); value > 1 {
+				body := orientationTIFF(value)
+				out = binary.BigEndian.AppendUint32(out, uint32(len(body)))
+				start := len(out)
+				out = append(out, "eXIf"...)
+				out = append(out, body...)
+				out = binary.BigEndian.AppendUint32(out, crc32.ChecksumIEEE(out[start:]))
+			}
+		case "IEND":
+			if size != 0 {
+				return nil, errImage
+			}
+			return append(out, data[pos:end]...), nil
+		default:
+			if kind[0]&0x20 == 0 {
+				return nil, errImage
+			}
 		}
 		pos = int(end)
 	}
@@ -198,7 +241,9 @@ func cleanPNG(data []byte) ([]byte, error) {
 func cleanWebP(data []byte) ([]byte, error) {
 	out := append(make([]byte, 0, len(data)), data[:12]...)
 	total := int64(binary.LittleEndian.Uint32(data[4:])) + 8
-	if total > int64(len(data)) {
+	flags := -1
+	var orientation uint16
+	if total < 12 || total > int64(len(data)) {
 		return nil, errImage
 	}
 	for pos := int64(12); pos < total; {
@@ -211,10 +256,14 @@ func cleanWebP(data []byte) ([]byte, error) {
 			return nil, errImage
 		}
 		switch kind := string(data[pos : pos+4]); kind {
+		case "EXIF":
+			body := bytes.TrimPrefix(data[pos+8:pos+8+size], []byte("Exif\x00\x00"))
+			orientation = tiffOrientation(body)
 		case "VP8 ", "VP8L", "ALPH", "ANIM", "ANMF", "ICCP":
 			out = append(out, data[pos:end]...)
 		case "VP8X":
-			if size < 10 {
+			flags = len(out) + 8
+			if size != 10 {
 				return nil, errImage
 			}
 			chunk := bytes.Clone(data[pos:end])
@@ -222,6 +271,13 @@ func cleanWebP(data []byte) ([]byte, error) {
 			out = append(out, chunk...)
 		}
 		pos = end
+	}
+	if flags >= 0 && orientation > 1 {
+		out[flags] |= 0x08
+		body := orientationTIFF(orientation)
+		out = append(out, "EXIF"...)
+		out = binary.LittleEndian.AppendUint32(out, uint32(len(body)))
+		out = append(out, body...)
 	}
 	binary.LittleEndian.PutUint32(out[4:], uint32(len(out)-8))
 	return out, nil

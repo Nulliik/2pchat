@@ -341,9 +341,12 @@ func (e *Engine) sealFile(in io.Reader, size int64, label FileLabel, id string) 
 // metadata, everything else as it is.
 func sendable(source io.Reader, size int64) (io.Reader, int64, error) {
 	in := bufio.NewReader(source)
-	head, err := in.Peek(16)
+	head, err := in.Peek(18)
 	if err != nil && !errors.Is(err, io.EOF) {
 		return nil, 0, err
+	}
+	if needsPhotoDecoder(head) {
+		return nil, 0, errImage
 	}
 	if isMP4(head) {
 		return newMP4Cleaner(in), size, nil

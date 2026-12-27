@@ -203,3 +203,52 @@ func FuzzWithoutMetadata(f *testing.F) {
 		}
 	})
 }
+
+func TestPhotoOrientationWithoutPersonalData(t *testing.T) {
+	var plain bytes.Buffer
+	if err := png.Encode(&plain, testImage()); err != nil {
+		t.Fatal(err)
+	}
+	pngFile := bytes.Clone(plain.Bytes()[:33])
+	pngFile = append(pngFile, pngChunk("eXIf", exifWithGPS(6)[6:])...)
+	pngFile = append(pngFile, pngChunk("oFFs", "SECRET")...)
+	pngFile = append(pngFile, pngChunk("aUTH", "SECRET author")...)
+	pngFile = append(pngFile, plain.Bytes()[33:]...)
+	webp := []byte("RIFF0000WEBPVP8X\x0a\x00\x00\x00\x08\x00\x00\x00\x3f\x00\x00\x2f\x00\x00")
+	pixels := encodeWebP(testImage())[12:]
+	webp = append(webp, pixels...)
+	webp = append(webp, "EXIF"...)
+	exif := exifWithGPS(6)
+	webp = binary.LittleEndian.AppendUint32(webp, uint32(len(exif)))
+	webp = append(webp, exif...)
+	if len(webp)%2 != 0 {
+		webp = append(webp, 0)
+	}
+	binary.LittleEndian.PutUint32(webp[4:], uint32(len(webp)-8))
+	for _, src := range [][]byte{pngFile, webp} {
+		original := bytes.Clone(src)
+		clean, ok, err := withoutMetadata(src)
+		if err != nil || !ok || bytes.Contains(clean, []byte("SECRET")) || !bytes.Contains(clean, orientationTIFF(6)) || !bytes.Equal(src, original) {
+			t.Fatalf("metadata or orientation: %v", err)
+		}
+		if isPNG(clean) {
+			if _, err := png.Decode(bytes.NewReader(clean)); err != nil {
+				t.Fatal(err)
+			}
+		} else if !bytes.Contains(clean, pixels) || clean[20] != 8 {
+			t.Fatal("WebP image or orientation flag lost")
+		}
+		if again, _, err := withoutMetadata(clean); err != nil || !bytes.Equal(again, clean) {
+			t.Fatal("second pass changed photo")
+		}
+	}
+}
+
+func TestRawPlatformPhotoIsNotSent(t *testing.T) {
+	for _, brand := range []string{"heic", "mif1", "avif", "avis"} {
+		raw := "\x00\x00\x00\x18ftyp" + brand + "\x00\x00\x00\x00SECRETGPS"
+		if _, _, err := sendable(bytes.NewReader([]byte(raw)), int64(len(raw))); err == nil {
+			t.Fatalf("%s sent without decoding", brand)
+		}
+	}
+}

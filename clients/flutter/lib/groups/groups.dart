@@ -11,6 +11,7 @@ import '../engine/engine_service.dart';
 import '../messenger/messenger_hub.dart';
 import '../peer/history_cipher.dart';
 import '../peer/peer_routes.dart';
+import '../pictures/outgoing_photo.dart';
 import '../profile/picture_limits.dart';
 import '../profile/preview_profile.dart';
 import '../profile/sealed_text.dart';
@@ -245,10 +246,26 @@ class Groups extends ChangeNotifier {
     String group,
     List<Json> files, {
     String caption = '',
-  }) => _engine.groupFile('groupDo', {
-    'group': group,
-    'do': {'do': 'media', 'text': caption, 'files': files},
-  });
+  }) async {
+    final outgoing = <Json>[];
+    for (final file in files) {
+      if (file case {'path': final String source, 'name': final String name}) {
+        final photo = await outgoingPhoto(source, name);
+        if (photo != null) {
+          final converted = Json.of(file)..remove('path');
+          converted['name'] = photo.name;
+          converted['data'] = base64Encode(photo.bytes);
+          outgoing.add(converted);
+          continue;
+        }
+      }
+      outgoing.add(file);
+    }
+    await _engine.groupFile('groupDo', {
+      'group': group,
+      'do': {'do': 'media', 'text': caption, 'files': outgoing},
+    });
+  }
 
   Future<String> create(
     String title, {
