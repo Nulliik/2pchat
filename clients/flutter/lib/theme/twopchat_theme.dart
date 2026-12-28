@@ -89,6 +89,74 @@ enum TwopchatAccent {
       raisedSurface: Color(0xff231c14),
     ),
     lightBackground: Color(0xfff5f2ea),
+  ),
+  rose(
+    light: (
+      primary: Color(0xffb4235a),
+      container: Color(0xffffd9e5),
+      onContainer: Color(0xff5f1230),
+      secondary: Color(0xff321923),
+      raisedSurface: Color(0xfff0e7eb),
+    ),
+    dark: (
+      primary: Color(0xffff6b9a),
+      container: Color(0xff5b2338),
+      onContainer: Color(0xffffdce8),
+      secondary: Color(0xffe9b8ca),
+      raisedSurface: Color(0xff281a22),
+    ),
+    lightBackground: Color(0xfff8f0f3),
+  ),
+  coral(
+    light: (
+      primary: Color(0xffb52d24),
+      container: Color(0xffffdad5),
+      onContainer: Color(0xff65140e),
+      secondary: Color(0xff351c19),
+      raisedSurface: Color(0xfff1e7e4),
+    ),
+    dark: (
+      primary: Color(0xffff786e),
+      container: Color(0xff602722),
+      onContainer: Color(0xffffded9),
+      secondary: Color(0xffefb9b2),
+      raisedSurface: Color(0xff291b1a),
+    ),
+    lightBackground: Color(0xfff8f1ee),
+  ),
+  teal(
+    light: (
+      primary: Color(0xff006b63),
+      container: Color(0xffb8eee6),
+      onContainer: Color(0xff003d38),
+      secondary: Color(0xff142522),
+      raisedSurface: Color(0xffe3eeeb),
+    ),
+    dark: (
+      primary: Color(0xff48d8c8),
+      container: Color(0xff164943),
+      onContainer: Color(0xffc4f7ef),
+      secondary: Color(0xffa0c9c3),
+      raisedSurface: Color(0xff192522),
+    ),
+    lightBackground: Color(0xffeff5f2),
+  ),
+  indigo(
+    light: (
+      primary: Color(0xff4b50b5),
+      container: Color(0xffdfe0ff),
+      onContainer: Color(0xff25296d),
+      secondary: Color(0xff1c1d35),
+      raisedSurface: Color(0xffe9e9f1),
+    ),
+    dark: (
+      primary: Color(0xffaeb2ff),
+      container: Color(0xff34386d),
+      onContainer: Color(0xffe2e3ff),
+      secondary: Color(0xffc1c2e1),
+      raisedSurface: Color(0xff1e1f2d),
+    ),
+    lightBackground: Color(0xfff1f1f8),
   );
 
   const TwopchatAccent({

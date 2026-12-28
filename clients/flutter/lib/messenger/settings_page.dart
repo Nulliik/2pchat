@@ -907,6 +907,10 @@ String _accentName(TwopchatAccent accent, AppLocalizations strings) =>
       TwopchatAccent.cerulean => strings.accentCerulean,
       TwopchatAccent.purple => strings.accentPurple,
       TwopchatAccent.amber => strings.accentAmber,
+      TwopchatAccent.rose => strings.accentRose,
+      TwopchatAccent.coral => strings.accentCoral,
+      TwopchatAccent.teal => strings.accentTeal,
+      TwopchatAccent.indigo => strings.accentIndigo,
     };
 
 String _localeName(Locale locale) => switch (locale.languageCode) {
