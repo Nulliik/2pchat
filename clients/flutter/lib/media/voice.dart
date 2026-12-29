@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
@@ -201,6 +202,9 @@ class VoiceRecorder extends ChangeNotifier {
     super.dispose();
   }
 }
+
+/// Whether this system has the recognizer of speech.
+final bool recognizesSpeech = Platform.isAndroid || Platform.isWindows;
 
 enum TranscriptProblem { speech, download, route }
 
