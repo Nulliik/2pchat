@@ -23,7 +23,7 @@ internal class SpeechPacks(context: Context) {
         } to catalog
     }
 
-    private val codes get() = models.first.keys
+    private val codes get() = BUNDLED + models.first.keys
     // Ukrainian shares weights with Russian and English, but is manual only.
     val candidates get() = codes.filterNot { it == "uk" }.joinToString(",")
 
@@ -41,7 +41,7 @@ internal class SpeechPacks(context: Context) {
         file(id).let { it.isFile && it.length() == models.second.getJSONObject(id).getLong("raw") }
 
     /** The languages that need no download. */
-    fun ready() = codes.filter { installed(models.first.getValue(it)) }
+    fun ready() = codes.filter { it in BUNDLED || installed(models.first.getValue(it)) }
 
     /** The packs that were downloaded. */
     fun list(): List<Map<String, Any>> = models.second.keys().asSequence().filter(::installed).map { id ->
@@ -58,7 +58,15 @@ internal class SpeechPacks(context: Context) {
     private fun languagesOf(id: String) =
         models.first.filterValues { it == id }.keys.joinToString { title(it) }
 
+    /** The model of [BUNDLED] is not compressed in the APK, so it is mapped from there. */
+    private fun bundled(): ByteBuffer = assets.openFd("asr/en-ru-uk.tzf").use { file ->
+        file.createInputStream().use {
+            it.channel.map(FileChannel.MapMode.READ_ONLY, file.startOffset, file.declaredLength)
+        }
+    }
+
     fun weights(code: String, unsure: Boolean = false): ByteBuffer {
+        if (code in BUNDLED) return bundled()
         val id = requireNotNull(models.first[code])
         val pack = models.second.getJSONObject(id)
         val hash = pack.getString("sha256")
@@ -76,5 +84,9 @@ internal class SpeechPacks(context: Context) {
             "bytes" to pack.getLong("bytes"),
             "languages" to languagesOf(id), "unsure" to unsure,
         ))
+    }
+
+    private companion object {
+        val BUNDLED = listOf("ru", "en", "uk")
     }
 }

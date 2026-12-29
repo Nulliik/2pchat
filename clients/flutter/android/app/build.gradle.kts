@@ -51,7 +51,7 @@ android {
     sourceSets.getByName("main").assets.srcDir(asrOutput.get().dir("assets"))
     sourceSets.getByName("main").jniLibs.srcDir(asrOutput.get().dir("jniLibs"))
     // Let Android map the weights directly while keeping Flutter's kernel_blob.bin compressed.
-    androidResources.noCompress += listOf("onnx", "tinylid.bin")
+    androidResources.noCompress += listOf("tzf", "onnx", "tinylid.bin")
     sourceSets.getByName("main").jniLibs.srcDir(previewLibraries.get().asFile)
     sourceSets.getByName("main").jniLibs.srcDir(bridgeLibraries.get().asFile)
     packaging.jniLibs.keepDebugSymbols.add("**/liblyrebird.so")
