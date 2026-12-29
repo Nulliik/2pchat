@@ -145,18 +145,14 @@ JNIEXPORT jlong JNICALL LIVE(begin)(JNIEnv *env, jobject self, jobject assets,
     AAssetManager *manager = AAssetManager_fromJava(env, assets);
     if (!manager) return 0;
     AAsset *vad = asset(manager, "asr/silero_vad.onnx");
-    AAsset *asr = !buffer ? asset(manager, "asr/en-ru-uk.tzf") : NULL;
-    const void *data = buffer ? (*env)->GetDirectBufferAddress(env, buffer)
-                              : asr ? AAsset_getBuffer(asr) : NULL;
-    jlong size = buffer ? (*env)->GetDirectBufferCapacity(env, buffer)
-                        : asr ? AAsset_getLength(asr) : 0;
+    const void *data = (*env)->GetDirectBufferAddress(env, buffer);
+    jlong size = (*env)->GetDirectBufferCapacity(env, buffer);
     char error[512];
     Live *live = calloc(1, sizeof(*live));
     if (live && vad && data && size > 0) {
         live->model = tinyasr_load(data, size, AAsset_getBuffer(vad), AAsset_getLength(vad),
                                    error, sizeof error);
     }
-    if (asr) AAsset_close(asr);
     if (vad) AAsset_close(vad);
     if (live && live->model) {
         tinyasr_set_threads(live->model, 2);

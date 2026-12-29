@@ -162,11 +162,9 @@ class _ContactComposerState extends State<ContactComposer> {
   /// What was said is kept meanwhile and becomes text afterwards.
   Future<void> _offerPack(Map<Object?, Object?> pack) async {
     final strings = AppLocalizations.of(context);
+    if (_downloading) return;
     _pack = pack;
-    if (_downloading ||
-        !await confirmSpeechPack(context, pack) ||
-        !mounted ||
-        _downloading) {
+    if (!await confirmSpeechPack(context, pack) || !mounted || _downloading) {
       return;
     }
     setState(() => _downloading = true);
@@ -186,10 +184,11 @@ class _ContactComposerState extends State<ContactComposer> {
       }
     }
     if (!mounted) return;
-    // It may have been dropped, or another language chosen.
-    final wanted =
-        widget.voice.phase == VoicePhase.waiting && pack['code'] == _language;
-    if (!wanted) return _notice(strings.dictationPackReady);
+    if (widget.voice.phase != VoicePhase.waiting) {
+      _notice(strings.dictationPackReady);
+      return;
+    }
+    // Offers another model if the language was changed meanwhile.
     await _recognizeKept(nothing: strings.dictationPackReady);
   }
 
@@ -470,7 +469,7 @@ class _ContactComposerState extends State<ContactComposer> {
                       onLanguage: _chooseLanguage,
                       onDone: _finishDictation,
                       onDownload: _offerAgain,
-                      downloading: _downloading,
+                      downloading: _downloading ? _pack : null,
                     ),
                   KeyedSubtree(key: const ValueKey('contact-row'), child: row),
                 ],

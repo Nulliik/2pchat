@@ -113,7 +113,7 @@ internal class Dictation(
     private val language: String,
     private val speech: Speech,
 ) {
-    private external fun begin(assets: AssetManager, language: String, weights: ByteBuffer?): Long
+    private external fun begin(assets: AssetManager, language: String, weights: ByteBuffer): Long
     private external fun push(handle: Long, samples: FloatArray, count: Int): ByteArray?
     private external fun end(handle: Long)
 

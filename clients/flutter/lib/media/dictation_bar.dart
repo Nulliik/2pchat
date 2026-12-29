@@ -70,7 +70,8 @@ Future<bool> confirmSpeechPack(
             child: Text(
               '${strings.dictationLanguage}: ${pack['title']}\n\n'
               '${pack['languages']} · $size MB\n\n'
-              '${strings.dictationPackKept}\n\n${strings.voicePackPrivacy}',
+              '${strings.dictationPackKept}\n\n${strings.voicePackPrivacy}\n\n'
+              '${strings.voicePackLicense}',
             ),
           ),
           actions: [
@@ -98,7 +99,7 @@ class DictationBar extends StatelessWidget {
     required this.onLanguage,
     required this.onDone,
     required this.onDownload,
-    this.downloading = false,
+    this.downloading,
   });
 
   final VoiceComposer composer;
@@ -108,12 +109,20 @@ class DictationBar extends StatelessWidget {
 
   /// Offers the missing model again.
   final VoidCallback onDownload;
-  final bool downloading;
+
+  /// The model that arrives now.
+  final Map<Object?, Object?>? downloading;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: composer.hub.voice,
+    builder: (context, _) => _bar(context),
+  );
+
+  Widget _bar(BuildContext context) {
     final strings = AppLocalizations.of(context);
     final theme = Theme.of(context);
+    final pack = downloading;
     final settling = composer.phase == VoicePhase.settling;
     final waiting = composer.phase == VoicePhase.waiting;
     return Padding(
@@ -121,7 +130,7 @@ class DictationBar extends StatelessWidget {
       padding: const EdgeInsets.only(left: 12, bottom: 4),
       child: Row(
         children: [
-          if (waiting && !downloading)
+          if (waiting && pack == null)
             const Icon(Icons.mic_off_outlined, size: 14)
           else if (settling || waiting)
             const SizedBox.square(
@@ -132,7 +141,9 @@ class DictationBar extends StatelessWidget {
             const RecordingPulse(),
           const SizedBox(width: 8),
           Text(
-            clockText(composer.recorder.length),
+            waiting && pack != null
+                ? '${100 * composer.hub.voice.packDone(pack['name'] as String) ~/ (pack['bytes'] as int)}%'
+                : clockText(composer.recorder.length),
             style: theme.textTheme.labelLarge?.copyWith(
               fontFeatures: const [FontFeature.tabularFigures()],
             ),
@@ -174,7 +185,7 @@ class DictationBar extends StatelessWidget {
             IconButton(
               key: const ValueKey('dictation-get'),
               tooltip: strings.groupDownload,
-              onPressed: downloading ? null : onDownload,
+              onPressed: pack != null ? null : onDownload,
               icon: const Icon(Icons.download_rounded),
             )
           else

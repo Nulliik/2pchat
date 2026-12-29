@@ -498,6 +498,7 @@ void main() {
       await settle(tester);
       expect(engine.packs, ['en-ru-uk']);
       expect(voice.phase, VoicePhase.waiting);
+      expect(find.text('50%'), findsOneWidget);
       failure = null;
       heard = 'Сказано раньше.';
       engine.arrived.complete();
@@ -614,6 +615,9 @@ class _UnusedHub implements MessengerHub {
 class _UnusedEngine implements EngineService {
   final packs = <String>[];
   final arrived = Completer<void>();
+
+  @override
+  Future<int> speechPackProgress(String name) async => 16500000;
 
   @override
   Future<void> downloadSpeechPack(
