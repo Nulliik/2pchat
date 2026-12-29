@@ -130,6 +130,9 @@ Step 'integration-lock' $flutterDir {
 Step 'integration-media' $flutterDir {
     flutter test integration_test/media_test.dart -d windows
 } | Out-Null
+Step 'integration-voice' $flutterDir {
+    flutter test integration_test/voice_transcription_test.dart -d windows
+} | Out-Null
 # `flutter test -d windows` leaves its own entry point in this build folder, so
 # the application must be built last or -Launch starts a hidden test harness.
 $windowsBuilt = Step 'flutter-build-windows' $flutterDir { flutter build windows --debug }

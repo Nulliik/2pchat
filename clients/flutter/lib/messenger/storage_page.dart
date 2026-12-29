@@ -1,10 +1,13 @@
 import 'dart:io';
 
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as path;
 
 import '../chat/haptics.dart';
 import '../l10n/app_localizations.dart';
+import '../media/speech_pack.dart';
+import '../media/voice.dart' show recognizesSpeech;
 import 'chat_files.dart';
 import 'file_message.dart';
 import 'messenger_hub.dart';
@@ -59,12 +62,24 @@ class StoragePage extends StatefulWidget {
 class _StoragePageState extends State<StoragePage> {
   ProfileUsage? _usage;
   Map<ChatFileKind, ChatFileCount>? _files;
+  List<SpeechPack> _packs = const [];
+  String _packLocale = '';
   bool _busy = false;
 
   @override
   void initState() {
     super.initState();
     _measure();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final locale = Localizations.localeOf(context).toLanguageTag();
+    if (recognizesSpeech && locale != _packLocale) {
+      _packLocale = locale;
+      _loadPacks();
+    }
   }
 
   Future<void> _selectLimit() async {
@@ -107,6 +122,37 @@ class _StoragePageState extends State<StoragePage> {
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  Future<void> _loadPacks() async {
+    try {
+      final locale = _packLocale;
+      final packs = await SpeechPack.list(locale);
+      if (mounted && locale == _packLocale) {
+        setState(() {
+          _packs = packs.where((p) => p.installed && !p.bundled).toList();
+        });
+      }
+    } on PlatformException {
+      // The rest of the page works without them.
+    }
+  }
+
+  Future<void> _removePack(SpeechPack pack) async {
+    if (!await pack.confirm(context, remove: true) || !mounted) return;
+    final strings = AppLocalizations.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await widget.hub.voice.removePack(pack.name);
+      messenger.showSnackBar(
+        SnackBar(content: Text(strings.storageFreed(fileSizeText(pack.raw)))),
+      );
+    } catch (_) {
+      messenger.showSnackBar(
+        SnackBar(content: Text(strings.storageRemoveError)),
+      );
+    }
+    if (mounted) await _loadPacks();
   }
 
   Future<void> _measure() async {
@@ -309,6 +355,29 @@ class _StoragePageState extends State<StoragePage> {
                     ],
                   ),
                 ),
+                if (_packs.isNotEmpty) ...[
+                  const SizedBox(height: 24),
+                  Text(strings.voicePacks, style: theme.textTheme.titleMedium),
+                  const SizedBox(height: 12),
+                  Card(
+                    child: Column(
+                      children: [
+                        for (final pack in _packs)
+                          ListTile(
+                            key: ValueKey('speech-pack-${pack.name}'),
+                            leading: const Icon(Icons.translate_rounded),
+                            title: Text(pack.languages),
+                            subtitle: Text(fileSizeText(pack.raw)),
+                            trailing: IconButton(
+                              tooltip: strings.storageRemove,
+                              onPressed: () => _removePack(pack),
+                              icon: const Icon(Icons.delete_outline_rounded),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
               ],
             ),
           ),

@@ -7,10 +7,13 @@
 
 #include <algorithm>
 #include <cstdlib>
+#include <filesystem>
+#include <optional>
 #include <variant>
 
 #include "sealed_stream.h"
 
+using flutter::EncodableList;
 using flutter::EncodableMap;
 using flutter::EncodableValue;
 using Microsoft::WRL::ComPtr;
@@ -21,6 +24,7 @@ constexpr UINT kDone = WM_APP + 41;
 constexpr UINT_PTR kTimer = 1;
 constexpr ULONGLONG kOpenLimit = 15000;
 constexpr size_t kMaxLevels = 20 * 60 * 20;  // twenty minutes
+constexpr double kMaxSpeech = 605;           // seconds
 
 const EncodableValue* Find(const EncodableValue* arguments, const char* key) {
   const auto* map =
@@ -46,14 +50,38 @@ double Number(const EncodableValue* arguments, const char* key) {
   return static_cast<double>(Integer(arguments, key));
 }
 
-// The loudness of each 50 ms of a sound.
-bool ReadLevels(long long handle, std::vector<uint8_t>* levels,
-                int64_t* millis) {
+const std::string* Text(const EncodableValue* arguments, const char* key) {
+  const auto* value = Find(arguments, key);
+  return value ? std::get_if<std::string>(value) : nullptr;
+}
+
+// The files of the application, next to the program.
+std::filesystem::path SpeechAssets() {
+  std::wstring path(32768, L'\0');
+  path.resize(GetModuleFileNameW(nullptr, path.data(),
+                                 static_cast<DWORD>(path.size())));
+  return std::filesystem::path(path).parent_path() / L"data" / L"asr";
+}
+
+// All profiles share what was downloaded.
+std::filesystem::path SpeechFolder() {
+  std::wstring path(32768, L'\0');
+  path.resize(GetEnvironmentVariableW(L"LOCALAPPDATA", path.data(),
+                                      static_cast<DWORD>(path.size())));
+  return std::filesystem::path(path) / L"2PChat" / L"Speech";
+}
+
+// Decodes a sound to 16-bit samples. Take gets them with their count, the rate
+// and the number of channels, and returns false to stop. False if the sound
+// cannot be read; complete says whether its end was reached.
+template <typename Take>
+bool DecodeSound(long long handle, bool* complete, Take take) {
   ComPtr<IMFByteStream> stream;
   ComPtr<IMFSourceReader> reader;
   ComPtr<IMFMediaType> wanted;
   constexpr DWORD kAudio =
       static_cast<DWORD>(MF_SOURCE_READER_FIRST_AUDIO_STREAM);
+  *complete = false;
   if (!OpenMediaStream(handle, std::wstring(), &stream) ||
       FAILED(MFCreateSourceReaderFromByteStream(stream.Get(), nullptr,
                                                 &reader)) ||
@@ -66,56 +94,80 @@ bool ReadLevels(long long handle, std::vector<uint8_t>* levels,
   reader->SetStreamSelection(
       static_cast<DWORD>(MF_SOURCE_READER_ALL_STREAMS), FALSE);
   reader->SetStreamSelection(kAudio, TRUE);
-  ComPtr<IMFMediaType> actual;
-  if (FAILED(reader->SetCurrentMediaType(kAudio, nullptr, wanted.Get())) ||
-      FAILED(reader->GetCurrentMediaType(kAudio, &actual))) {
+  if (FAILED(reader->SetCurrentMediaType(kAudio, nullptr, wanted.Get()))) {
     return false;
   }
-  const UINT32 rate =
-      MFGetAttributeUINT32(actual.Get(), MF_MT_AUDIO_SAMPLES_PER_SECOND, 0);
-  const UINT32 channels =
-      MFGetAttributeUINT32(actual.Get(), MF_MT_AUDIO_NUM_CHANNELS, 0);
-  if (rate < 4000 || rate > 192000 || channels < 1 || channels > 8) {
-    return false;
-  }
-  const size_t window = static_cast<size_t>(rate) * channels / 20;
-  size_t counted = 0;
-  int64_t total = 0;
-  int peak = 0;
-  while (levels->size() < kMaxLevels) {
+  UINT32 rate = 0;
+  UINT32 channels = 0;
+  const auto read_format = [&] {
+    ComPtr<IMFMediaType> actual;
+    if (FAILED(reader->GetCurrentMediaType(kAudio, &actual))) return false;
+    rate =
+        MFGetAttributeUINT32(actual.Get(), MF_MT_AUDIO_SAMPLES_PER_SECOND, 0);
+    channels = MFGetAttributeUINT32(actual.Get(), MF_MT_AUDIO_NUM_CHANNELS, 0);
+    return rate >= 4000 && rate <= 192000 && channels >= 1 && channels <= 8;
+  };
+  if (!read_format()) return false;
+  while (true) {
     DWORD flags = 0;
     ComPtr<IMFSample> sample;
     if (FAILED(reader->ReadSample(kAudio, 0, nullptr, &flags, nullptr,
                                   &sample))) {
       return false;
     }
-    if (flags & (MF_SOURCE_READERF_ENDOFSTREAM | MF_SOURCE_READERF_ERROR)) {
-      break;
-    }
-    if (!sample) continue;
-    ComPtr<IMFMediaBuffer> buffer;
-    BYTE* data = nullptr;
-    DWORD length = 0;
-    if (FAILED(sample->ConvertToContiguousBuffer(&buffer)) ||
-        FAILED(buffer->Lock(&data, nullptr, &length))) {
+    if (flags & MF_SOURCE_READERF_ERROR) return true;
+    if ((flags & MF_SOURCE_READERF_CURRENTMEDIATYPECHANGED) && !read_format()) {
       return false;
     }
-    const auto* pcm = reinterpret_cast<const int16_t*>(data);
-    for (DWORD i = 0; i < length / 2; ++i) {
-      peak = std::max(peak, std::abs(static_cast<int>(pcm[i])));
-      ++total;
-      if (++counted >= window) {
-        levels->push_back(static_cast<uint8_t>(std::min(255, peak >> 7)));
-        counted = 0;
-        peak = 0;
+    if (sample) {
+      ComPtr<IMFMediaBuffer> buffer;
+      BYTE* data = nullptr;
+      DWORD length = 0;
+      if (FAILED(sample->ConvertToContiguousBuffer(&buffer)) ||
+          FAILED(buffer->Lock(&data, nullptr, &length))) {
+        return false;
       }
+      const bool more = take(reinterpret_cast<const int16_t*>(data),
+                             static_cast<size_t>(length / 2), rate, channels);
+      buffer->Unlock();
+      if (!more) return true;
     }
-    buffer->Unlock();
+    if (flags & MF_SOURCE_READERF_ENDOFSTREAM) {
+      *complete = true;
+      return true;
+    }
   }
+}
+
+// The loudness of each 50 ms of a sound.
+bool ReadLevels(long long handle, std::vector<uint8_t>* levels,
+                int64_t* millis) {
+  size_t counted = 0;
+  int64_t total = 0;
+  int64_t per_second = 1;
+  int peak = 0;
+  bool complete = false;
+  const bool ok = DecodeSound(
+      handle, &complete,
+      [&](const int16_t* pcm, size_t count, UINT32 rate, UINT32 channels) {
+        per_second = static_cast<int64_t>(rate) * channels;
+        const size_t window = static_cast<size_t>(per_second / 20);
+        for (size_t i = 0; i < count; ++i) {
+          peak = std::max(peak, std::abs(static_cast<int>(pcm[i])));
+          ++total;
+          if (++counted >= window) {
+            levels->push_back(static_cast<uint8_t>(std::min(255, peak >> 7)));
+            counted = 0;
+            peak = 0;
+          }
+        }
+        return levels->size() < kMaxLevels;
+      });
+  if (!ok) return false;
   if (counted > 0) {
     levels->push_back(static_cast<uint8_t>(std::min(255, peak >> 7)));
   }
-  *millis = total * 1000 / (static_cast<int64_t>(rate) * channels);
+  *millis = total * 1000 / per_second;
   return true;
 }
 
@@ -125,7 +177,8 @@ MediaChannel::MediaChannel(flutter::BinaryMessenger* messenger,
                            FlutterDesktopTextureRegistrarRef textures)
     : channel_(messenger, "2pchat/media",
                &flutter::StandardMethodCodec::GetInstance()),
-      textures_(textures) {
+      textures_(textures),
+      packs_(SpeechAssets(), SpeechFolder()) {
   WNDCLASSW window_class = {};
   window_class.lpfnWndProc = WindowProc;
   window_class.hInstance = GetModuleHandleW(nullptr);
@@ -143,6 +196,12 @@ MediaChannel::MediaChannel(flutter::BinaryMessenger* messenger,
 MediaChannel::~MediaChannel() {
   channel_.SetMethodCallHandler(nullptr);
   SetWindowLongPtrW(window_, GWLP_USERDATA, 0);
+  {
+    std::lock_guard<std::mutex> lock(mutex_);
+    closing_ = true;
+  }
+  wake_.notify_all();
+  if (recognition_.joinable()) recognition_.join();
   for (auto& worker : workers_) {
     if (worker.joinable()) worker.join();
   }
@@ -169,19 +228,87 @@ LRESULT CALLBACK MediaChannel::WindowProc(HWND window, UINT message,
   return DefWindowProcW(window, message, wparam, lparam);
 }
 
-void MediaChannel::Background(std::function<std::function<void()>()> work) {
-  workers_.emplace_back([this, work = std::move(work)] {
-    const HRESULT com = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
-    const bool started = SUCCEEDED(MFStartup(MF_VERSION, MFSTARTUP_LITE));
-    auto run = work();
-    if (started) MFShutdown();
-    if (SUCCEEDED(com)) CoUninitialize();
-    {
-      std::lock_guard<std::mutex> lock(mutex_);
-      done_.push_back(std::move(run));
+void MediaChannel::Run(const std::function<std::function<void()>()>& work) {
+  const HRESULT com = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+  const bool started = SUCCEEDED(MFStartup(MF_VERSION, MFSTARTUP_LITE));
+  auto run = work();
+  if (started) MFShutdown();
+  if (SUCCEEDED(com)) CoUninitialize();
+  {
+    std::lock_guard<std::mutex> lock(mutex_);
+    done_.push_back(std::move(run));
+  }
+  PostMessageW(window_, kDone, 0, 0);
+}
+
+void MediaChannel::Recognize(std::function<std::function<void()>()> work) {
+  {
+    std::lock_guard<std::mutex> lock(mutex_);
+    waiting_.push_back(std::move(work));
+  }
+  wake_.notify_one();
+  if (recognition_.joinable()) return;
+  recognition_ = std::thread([this] {
+    while (true) {
+      std::function<std::function<void()>()> next;
+      {
+        std::unique_lock<std::mutex> lock(mutex_);
+        wake_.wait(lock, [this] { return closing_ || !waiting_.empty(); });
+        if (closing_) return;
+        next = std::move(waiting_.front());
+        waiting_.pop_front();
+      }
+      Run(next);
     }
-    PostMessageW(window_, kDone, 0, 0);
   });
+}
+
+void MediaChannel::Transcribe(const EncodableValue* arguments,
+                              std::unique_ptr<Result> result) {
+  const int64_t handle = Integer(arguments, "handle");
+  const std::string* chosen = Text(arguments, "language");
+  const std::string language = chosen ? *chosen : std::string();
+  std::shared_ptr<Result> reply = std::move(result);
+  Recognize([this, handle, language, reply]() -> std::function<void()> {
+    SpeechRecognizer recognizer(&packs_, language, &closing_);
+    std::string text;
+    double seconds = 0;
+    bool complete = false;
+    const bool ok =
+        DecodeSound(handle, &complete,
+                    [&](const int16_t* pcm, size_t count, UINT32 rate,
+                        UINT32 channels) {
+                      seconds += static_cast<double>(count) / rate / channels;
+                      return seconds <= kMaxSpeech &&
+                             recognizer.Add(pcm, count, rate, channels);
+                    }) &&
+        complete && recognizer.Finish(&text);
+    const std::optional<MissingPack> missing = recognizer.missing();
+    return [=] {
+      if (ok) {
+        reply->Success(EncodableValue(text));
+      } else if (missing) {
+        reply->Error(
+            "asrPack", "Missing language pack",
+            EncodableValue(EncodableMap{
+                {EncodableValue("code"), EncodableValue(missing->code)},
+                {EncodableValue("title"), EncodableValue(missing->title)},
+                {EncodableValue("name"), EncodableValue(missing->name)},
+                {EncodableValue("path"), EncodableValue(missing->folder)},
+                {EncodableValue("bytes"), EncodableValue(missing->bytes)},
+                {EncodableValue("languages"),
+                 EncodableValue(missing->languages)},
+                {EncodableValue("unsure"), EncodableValue(missing->unsure)},
+            }));
+      } else {
+        reply->Error("asr", "Transcription failed");
+      }
+    };
+  });
+}
+
+void MediaChannel::Background(std::function<std::function<void()>()> work) {
+  workers_.emplace_back([this, work = std::move(work)] { Run(work); });
   // Threads that ended are joined when there are many.
   if (workers_.size() > 16) {
     workers_.front().join();
@@ -192,9 +319,7 @@ void MediaChannel::Background(std::function<std::function<void()>()> work) {
 void MediaChannel::Open(const EncodableValue* arguments,
                         std::unique_ptr<Result> result) {
   const auto* video = Find(arguments, "video");
-  const auto* path_value = Find(arguments, "path");
-  const auto* path =
-      path_value ? std::get_if<std::string>(path_value) : nullptr;
+  const std::string* path = Text(arguments, "path");
   auto player = std::make_unique<MediaPlayer>(
       textures_, video && std::get_if<bool>(video) && std::get<bool>(*video));
   if (!player->Open(Integer(arguments, "handle"),
@@ -253,6 +378,60 @@ void MediaChannel::Handle(
       found == players_.end() ? nullptr : found->second.get();
   if (method == "open") {
     Open(arguments, std::move(result));
+    return;
+  }
+  if (method == "transcribe") {
+    Transcribe(arguments, std::move(result));
+    return;
+  }
+  if (method == "speechLanguages" || method == "speechReady" ||
+      method == "speechPacks" || method == "speechDelete") {
+    const std::string* text = Text(arguments, "name");
+    const std::string name = text ? *text : std::string();
+    std::shared_ptr<Result> reply = std::move(result);
+    Background([this, method, name, reply]() -> std::function<void()> {
+      EncodableValue value;
+      bool ok = true;
+      if (method == "speechLanguages") {
+        EncodableMap languages;
+        for (const auto& [code, title] : packs_.Languages()) {
+          languages[EncodableValue(code)] = EncodableValue(title);
+        }
+        value = languages;
+      } else if (method == "speechReady") {
+        EncodableList codes;
+        for (const auto& code : packs_.Ready()) codes.emplace_back(code);
+        value = codes;
+      } else if (method == "speechPacks") {
+        EncodableList packs;
+        for (const auto& pack : packs_.List()) {
+          EncodableList codes;
+          for (const auto& code : pack.codes) {
+            codes.emplace_back(code.substr(0, code.find('-')));
+          }
+          packs.emplace_back(EncodableMap{
+              {EncodableValue("name"), EncodableValue(pack.name)},
+              {EncodableValue("languages"), EncodableValue(pack.languages)},
+              {EncodableValue("bytes"), EncodableValue(pack.bytes)},
+              {EncodableValue("raw"), EncodableValue(pack.raw)},
+              {EncodableValue("path"), EncodableValue(pack.folder)},
+              {EncodableValue("codes"), EncodableValue(codes)},
+              {EncodableValue("installed"), EncodableValue(pack.installed)},
+              {EncodableValue("bundled"), EncodableValue(pack.bundled)},
+          });
+        }
+        value = packs;
+      } else {
+        ok = packs_.Delete(name);
+      }
+      return [=] {
+        if (ok) {
+          reply->Success(value);
+        } else {
+          reply->Error("media", "The pack cannot be removed");
+        }
+      };
+    });
     return;
   }
   if (method == "levels") {

@@ -1,6 +1,11 @@
-"""Build the Android recognizer from pinned source, without downloading unrelated languages."""
+"""Build the recognizer from pinned source. Other speech models are downloaded by the user.
+
+Usage: build_tinyasr.py <clang of the Android NDK> <output>
+       build_tinyasr.py windows <output>
+"""
 import gzip
 import hashlib
+import json
 import os
 from pathlib import Path
 import shutil
@@ -9,7 +14,7 @@ import sys
 import tempfile
 import urllib.request
 
-REVISION = "8bdecc4d2bdd3eb53f3c7961372f8b102ea86dd0"
+REVISION = "ded454fb883c967cbb970a866170ada4b7f85fc9"
 BASE = f"https://raw.githubusercontent.com/dkaraush/tinyasr/{REVISION}/"
 TARGETS = {
     "arm64-v8a": ("aarch64-linux-android", "aarch64-linux-android24"),
@@ -21,7 +26,9 @@ CACHE = ROOT / "android/.gradle/tinyasr"
 
 
 def prepare(source, assets):
-    assets.mkdir(parents=True, exist_ok=True)
+    # What an earlier version put here must not get into the package.
+    shutil.rmtree(assets, ignore_errors=True)
+    assets.mkdir(parents=True)
     shutil.copyfile(ROOT.parents[1] / "2pchatGO/android/core-go/pkg/engine/speech_models.json", assets / "languages.json")
     for line in Path(__file__).with_name("tinyasr.sha256").read_text().splitlines():
         digest, name = line.split()
@@ -41,6 +48,35 @@ def prepare(source, assets):
         else:
             (source / name).parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(cached, source / name)
+
+
+def build_windows(output):
+    # The linker's helper processes may still hold the folder at the end.
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as work:
+        source = Path(work)
+        assets = output / "asr"
+        prepare(source, assets)
+        # The runner has no JSON parser: name, sizes, hash and languages of a pack on each line.
+        catalog = assets / "languages.json"
+        (assets / "packs.txt").write_text("".join(
+            f"{name} {pack['bytes']} {pack['raw']} {pack['sha256']} {','.join(pack['languages'])}\n"
+            for name, pack in json.loads(catalog.read_text()).items()
+        ), newline="\n")
+        catalog.unlink()
+        target = "x86_64-pc-windows-msvc"
+        # A library of its own, so that a debug build of the runner may use another C runtime.
+        subprocess.run([
+            os.environ.get("CARGO", "cargo"), "rustc", "--release", "--offline", "--lib",
+            "--features", "c-api", "--target", target, "--crate-type", "cdylib",
+        ], cwd=source, check=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env={
+            **os.environ,
+            "CARGO_TARGET_DIR": str(source / "target"),
+            "RUSTFLAGS": "-C target-feature=+crt-static",
+        })
+        built = source / "target" / target / "release"
+        shutil.copytree(source / "include", output / "include", dirs_exist_ok=True)
+        shutil.copyfile(built / "tinyasr.dll.lib", output / "tinyasr.lib")
+        shutil.copyfile(built / "tinyasr.dll", output / "tinyasr.dll")
 
 
 def build(clang, output):
@@ -65,4 +101,15 @@ def build(clang, output):
 
 
 if __name__ == "__main__":
-    build(sys.argv[1], Path(sys.argv[2]).resolve())
+    target, output = sys.argv[1], Path(sys.argv[2]).resolve()
+    if target == "windows":
+        try:
+            build_windows(output)
+        except Exception as failure:
+            # Flutter shows only the lines of a build that look like this.
+            details = (getattr(failure, "stdout", None) or b"").decode(errors="replace")
+            for line in [*details.splitlines(), repr(failure)]:
+                print(f"build_tinyasr.py: error TINYASR: {line}")
+            sys.exit(1)
+    else:
+        build(target, output)

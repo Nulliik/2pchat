@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io' show Platform;
 import 'dart:ui' show AppExitResponse;
 
 import 'package:material_ui/material_ui.dart';
@@ -26,6 +25,7 @@ import '../messenger/profile_dialog.dart';
 import '../messenger/settings_page.dart';
 import '../messenger/storage_page.dart';
 import '../media/speech_packs_page.dart';
+import '../media/voice.dart' show recognizesSpeech;
 import '../peer/peer_message_store.dart';
 import '../peer/peer_routes.dart';
 import '../peer/peer_notifications.dart';
@@ -512,7 +512,7 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
               onTraffic: hub == null
                   ? null
                   : () => TrafficPage.open(context, hub.traffic),
-              onSpeechPacks: hub == null || !Platform.isAndroid
+              onSpeechPacks: hub == null || !recognizesSpeech
                   ? null
                   : () => SpeechPacksPage.open(context, hub.voice),
               onStorage: hub == null

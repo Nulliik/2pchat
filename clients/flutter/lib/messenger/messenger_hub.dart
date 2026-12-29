@@ -1348,6 +1348,14 @@ class MessengerHub extends ChangeNotifier {
   }
 
   /// Whether pages of links in messages are asked for their title and picture.
+  /// The language chosen for dictation; null until there was a choice.
+  String? get dictationLanguage => _choices.dictationLanguage;
+
+  Future<void> setDictationLanguage(String code) {
+    _choices.dictationLanguage = code;
+    return _choices.save();
+  }
+
   bool get linkPreviews => _choices.linkPreviews;
 
   Future<void> setLinkPreviews(bool on) async {
@@ -2669,6 +2677,8 @@ class _ContactChoices {
 
   bool linkPreviews = false;
 
+  String? dictationLanguage;
+
   /// Contacts whose messages do not notify.
   final muted = <String>{};
 
@@ -2702,6 +2712,7 @@ class _ContactChoices {
         autoReceiveMiB = limit;
       }
       linkPreviews = value['linkPreviews'] == true;
+      dictationLanguage = value['dictationLanguage'] as String?;
       muted.addAll(list('muted'));
       blocked.addAll(list('blocked'));
       restricted.addAll(list('restricted'));
@@ -2718,6 +2729,7 @@ class _ContactChoices {
         final text = jsonEncode({
           'autoReceiveMiB': autoReceiveMiB,
           'linkPreviews': linkPreviews,
+          'dictationLanguage': ?dictationLanguage,
           'muted': [...muted],
           'blocked': [...blocked],
           'restricted': [...restricted],

@@ -44,12 +44,18 @@ internal class SpeechPacks(context: Context) {
         return File(dir, "$hash.tzf")
     }
 
+    private fun installed(id: String) = modelFile(id).let {
+        it.isFile && it.length() == catalog.getJSONObject(id).getLong("raw")
+    }
+
+    fun ready() = codes.filter { it in bundled || installed(models.getValue(it)) }
+
     private fun details(id: String, locale: Locale): Map<String, Any> {
         val pack = catalog.getJSONObject(id)
         val languages = models.filterValues { it == id }.keys
         return mapOf(
             "name" to id, "path" to dir.path, "bytes" to pack.getLong("bytes"),
-            "raw" to pack.getLong("raw"), "installed" to modelFile(id).isFile,
+            "raw" to pack.getLong("raw"), "installed" to installed(id),
             "codes" to languages.map { it.substringBefore('-') },
             "languages" to languages.joinToString { title(it, locale) },
         )
@@ -69,15 +75,22 @@ internal class SpeechPacks(context: Context) {
     }
 
     @Synchronized
-    fun remove(id: String) {
+    fun delete(id: String) {
         val file = modelFile(id)
         check(!file.exists() || file.delete())
     }
 
+    /** The model of [bundled] is not compressed in the APK, so it is mapped from there. */
+    private fun bundledWeights(): ByteBuffer = assets.openFd("asr/en-ru-uk.tzf").use { file ->
+        file.createInputStream().use {
+            it.channel.map(FileChannel.MapMode.READ_ONLY, file.startOffset, file.declaredLength)
+        }
+    }
+
     @Synchronized
-    fun weights(code: String): ByteBuffer? {
-        require(code in codes)
-        val id = models[code] ?: return null
+    fun weights(code: String, unsure: Boolean = false): ByteBuffer {
+        if (code in bundled) return bundledWeights()
+        val id = requireNotNull(models[code])
         val pack = catalog.getJSONObject(id)
         val hash = pack.getString("sha256")
         val file = modelFile(id)
@@ -89,6 +102,6 @@ internal class SpeechPacks(context: Context) {
                 if (digest.digest().joinToString("") { "%02x".format(it) } == hash) return data
             }
         }
-        throw MissingPack(details(id, Locale.getDefault()) + mapOf("code" to code, "title" to title(code)))
+        throw MissingPack(details(id, Locale.getDefault()) + mapOf("code" to code, "title" to title(code), "unsure" to unsure))
     }
 }

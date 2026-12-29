@@ -73,14 +73,15 @@ internal class MediaChannel(
                 keepScreen()
                 result.success(null)
             }
+            "speechLanguages" -> background(result) { packs.languages() }
+            "speechReady" -> background(result) { packs.ready() }
             "speechPacks" -> background(result) {
                 packs.list(call.argument<String>("locale")!!)
             }
-            "speechRemove" -> background(result) {
-                packs.remove(call.argument<String>("name")!!)
+            "speechDelete" -> background(result) {
+                packs.delete(call.argument<String>("name")!!)
                 null
             }
-            "speechLanguages" -> background(result) { packs.languages() }
             "transcribe" -> {
                 val language = call.argument<String>("language")
                 val media = SealedMedia(call.argument<Number>("handle")!!.toLong())
@@ -93,10 +94,7 @@ internal class MediaChannel(
                         }
                     }
                     main.post {
-                        value.fold({ result.success(it) }, {
-                            if (it is MissingPack) result.error("asrPack", "Missing language pack", it.details)
-                            else result.error("asr", "Transcription failed", null)
-                        })
+                        value.fold({ result.success(it) }, { speechFailure(result, it) })
                     }
                 }
             }
@@ -119,10 +117,48 @@ internal class MediaChannel(
             "recordCancel" -> {
                 recorder?.cancel()
                 recorder = null
+                keepScreen()
                 result.success(null)
+            }
+            "dictate" -> {
+                val current = checkNotNull(recorder)
+                val next = Dictation(activity.assets, packs, call.argument<String>("language")!!, current.speech)
+                // Answered when the model is loaded, or when that failed.
+                var answered = false
+                current.dictate(next)
+                keepScreen()
+                next.start({ main.post { if (!answered) { answered = true; result.success(null) } } }) { end ->
+                    main.post {
+                        if (!answered) {
+                            answered = true
+                            end.fold({ result.success(null) }, { speechFailure(result, it) })
+                        }
+                        current.dictated(next, end)
+                    }
+                }
+            }
+            "recordHold" -> {
+                recorder?.hold()
+                keepScreen()
+                result.success(null)
+            }
+            "dictateStop" -> {
+                val current = checkNotNull(recorder)
+                recorder = null
+                keepScreen()
+                current.finishDictation { end ->
+                    // What was said is still there for when the model is.
+                    if (end.exceptionOrNull() is MissingPack && recorder == null) recorder = current
+                    end.fold({ result.success(it) }, { speechFailure(result, it) })
+                }
             }
             else -> result.notImplemented()
         }
+    }
+
+    private fun speechFailure(result: MethodChannel.Result, error: Throwable) {
+        if (error is MissingPack) result.error("asrPack", "Missing language pack", error.details)
+        else result.error("asr", "Transcription failed", null)
     }
 
     private fun background(result: MethodChannel.Result, work: () -> Any?) = worker.execute {
@@ -154,19 +190,20 @@ internal class MediaChannel(
         permission = null
     }
 
-    /** A playing video keeps the screen on. */
+    /** A playing video keeps the screen on, and so does dictation. */
     private fun keepScreen() {
         val flag = WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
-        if (players.values.any { it.showing }) activity.window.addFlags(flag) else activity.window.clearFlags(flag)
+        val needed = players.values.any { it.showing } || recorder?.dictating == true
+        if (needed) activity.window.addFlags(flag) else activity.window.clearFlags(flag)
     }
 
     override fun close() {
         channel.setMethodCallHandler(null)
         players.values.forEach { it.close() }
         players.clear()
-        keepScreen()
         recorder?.cancel()
         recorder = null
+        keepScreen()
         permission = null
         worker.shutdown()
         recognition.shutdown()
@@ -342,6 +379,46 @@ internal class MediaChannel(
         @Volatile private var level = 0
         private val workers = mutableListOf<Thread>()
 
+        /** For dictation, which may begin at any time while recording. */
+        val speech = Speech(RATE)
+        private var dictation: Dictation? = null
+        private var finished: Result<String>? = null
+        private var waiting: ((Result<String>) -> Unit)? = null
+
+        val dictating get() = running && dictation != null
+
+        /** Turns the microphone off and keeps what was said, for a later [dictate]. */
+        fun hold() {
+            running = false
+        }
+
+        /** Goes on listening for words only. Called again, it hears everything in another language. */
+        fun dictate(next: Dictation) {
+            dictation?.cancel()
+            dictation = next
+            finished = null
+            dropped = true
+            captured.put(ShortArray(0)) // the encoder is not needed any more
+        }
+
+        fun dictated(by: Dictation, end: Result<String>) {
+            if (by !== dictation) return
+            finished = end
+            waiting?.let {
+                waiting = null
+                if (end.exceptionOrNull() !is MissingPack) speech.clear()
+                it(end)
+            }
+        }
+
+        /** Stops the microphone and waits for the last words. */
+        fun finishDictation(then: (Result<String>) -> Unit) {
+            check(dictation != null)
+            running = false
+            waiting = then
+            finished?.let { dictated(dictation!!, it) }
+        }
+
         @SuppressLint("MissingPermission") // Dart asks first; without it the recorder does not start.
         fun start() {
             val size = max(AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT), 2 * RATE)
@@ -353,6 +430,7 @@ internal class MediaChannel(
                 Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO)
                 guarded { capture(input) }
                 input.release()
+                speech.end()
                 captured.put(ShortArray(0)) // the end
             }
             workers += thread(name = "2PChat-Encoder") { guarded(::encode) }
@@ -390,7 +468,8 @@ internal class MediaChannel(
                     counted -= WINDOW
                 }
                 samples += FRAME
-                captured.put(pcm)
+                speech.add(pcm)
+                if (!dropped) captured.put(pcm)
             }
             input.stop()
         }
@@ -461,11 +540,15 @@ internal class MediaChannel(
             }
         }
 
-        fun state(): Map<String, Any> = mapOf("millis" to samples * 1000 / RATE, "level" to min255(level), "failed" to failed)
+        fun state(): Map<String, Any?> = mapOf(
+            "millis" to samples * 1000 / RATE, "level" to min255(level), "failed" to (failed || finished?.isFailure == true),
+            "text" to dictation?.text,
+        )
 
         fun stop(): Map<String, Any>? {
             running = false
             workers.forEach { it.join(60_000) }
+            speech.clear()
             if (workers.any { it.isAlive } || failed || sizes.isEmpty() || config.isEmpty()) return null
             return mapOf(
                 "config" to config, "data" to data.toByteArray(), "sizes" to sizes.toIntArray(), "rate" to RATE,
@@ -476,6 +559,8 @@ internal class MediaChannel(
         fun cancel() {
             dropped = true
             running = false
+            dictation?.cancel()
+            speech.clear()
         }
     }
 

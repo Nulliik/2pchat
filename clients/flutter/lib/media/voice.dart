@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
@@ -36,6 +37,23 @@ class MicrophoneDenied implements Exception {
   const MicrophoneDenied();
 }
 
+/// Speech could not be turned into text.
+class DictationFailed implements Exception {
+  const DictationFailed();
+}
+
+/// The model of a language has to be downloaded first.
+class SpeechPackMissing implements Exception {
+  const SpeechPackMissing(this.pack);
+
+  final Map<Object?, Object?> pack;
+}
+
+Exception _speechFailure(PlatformException error) =>
+    error.code == 'asrPack' && error.details is Map
+    ? SpeechPackMissing(error.details as Map)
+    : const DictationFailed();
+
 /// Records speech into memory.
 class VoiceRecorder extends ChangeNotifier {
   static const maxLength = Duration(minutes: 10);
@@ -44,9 +62,13 @@ class VoiceRecorder extends ChangeNotifier {
   Timer? _poll;
   bool _recording = false;
   bool _starting = false;
+  bool _held = false;
 
   bool get recording => _recording;
   Duration length = Duration.zero;
+
+  /// What was dictated so far; the last words may still change.
+  String text = '';
 
   /// The newest loudness values, 0 to 255, for the moving bars.
   final recent = <int>[];
@@ -70,6 +92,7 @@ class VoiceRecorder extends ChangeNotifier {
     }
     ActiveMedia.add(this, () => unawaited(cancel()));
     length = Duration.zero;
+    text = '';
     recent.clear();
     _recording = true;
     _poll = Timer.periodic(
@@ -87,6 +110,7 @@ class VoiceRecorder extends ChangeNotifier {
     length = Duration(milliseconds: (state['millis'] as num).toInt());
     recent.add(state['level'] as int);
     if (recent.length > 120) recent.removeAt(0);
+    text = state['text'] as String? ?? '';
     notifyListeners();
     if (state['failed'] == true || length >= maxLength) onEnded?.call();
   }
@@ -100,9 +124,43 @@ class VoiceRecorder extends ChangeNotifier {
   }
 
   Future<void> cancel() async {
-    if (!_recording) return;
+    if (!_recording && !_held) return;
+    _held = false;
     _end();
     await mediaChannel.invokeMethod<void>('recordCancel');
+  }
+
+  /// Turns the recording into words from its beginning on, on the device.
+  /// Again with another [language], it hears all of it anew.
+  Future<void> dictate(String language) async {
+    try {
+      await mediaChannel.invokeMethod<void>('dictate', {'language': language});
+    } on PlatformException catch (error) {
+      throw _speechFailure(error);
+    }
+  }
+
+  /// Turns the microphone off and keeps what was said, in memory, until it is
+  /// dictated or cancelled.
+  Future<void> hold() async {
+    if (_held) return;
+    _held = true;
+    _end();
+    await mediaChannel.invokeMethod<void>('recordHold');
+  }
+
+  /// Ends a dictation; returns all of its words. What was said is kept if the
+  /// model of the language is missing.
+  Future<String> finishDictation() async {
+    _held = false;
+    _end();
+    try {
+      return await mediaChannel.invokeMethod<String>('dictateStop') ?? '';
+    } on PlatformException catch (error) {
+      final failure = _speechFailure(error);
+      _held = failure is SpeechPackMissing;
+      throw failure;
+    }
   }
 
   /// Ends and seals the recording; null if it was too short.
@@ -145,11 +203,34 @@ class VoiceRecorder extends ChangeNotifier {
   }
 }
 
+/// Whether this system has the recognizer of speech.
+final bool recognizesSpeech = Platform.isAndroid || Platform.isWindows;
+
+enum TranscriptProblem { speech, download, route }
+
+/// What is known and shown of the text of one voice message.
+class VoiceTranscript {
+  String? text;
+  bool expanded = false;
+  bool working = false;
+  TranscriptProblem? problem;
+
+  /// The chosen language; null detects it.
+  String? language;
+
+  /// The pack that is being downloaded, and its size.
+  ({String name, int bytes})? pack;
+
+  /// The pack whose download the user confirmed and that did not arrive.
+  Map<Object?, Object?>? pending;
+}
+
 /// Plays voice messages of the application, one at a time.
 class VoicePlayback extends ChangeNotifier {
   VoicePlayback(this._engine, {this.hideAddress});
   final bool Function()? hideAddress;
   final _downloads = <String, Future<void>>{};
+  final _done = <String, int>{};
 
   // A download can outlive the chat bubble or settings page that started it.
   Map<String, Future<void>> get pendingDownloads =>
@@ -157,11 +238,25 @@ class VoicePlayback extends ChangeNotifier {
 
   Future<void> removePack(String name) async {
     if (_downloads.containsKey(name)) throw const MediaFailure();
-    await mediaChannel.invokeMethod<void>('speechRemove', {'name': name});
+    await mediaChannel.invokeMethod<void>('speechDelete', {'name': name});
   }
 
+  /// Downloads a language pack. A failure is an [EngineFailure]: 'route',
+  /// 'speech_canceled' or 'speech_download'.
   Future<void> downloadPack(String name, String path) =>
       _downloads.putIfAbsent(name, () async {
+        final timer = Timer.periodic(const Duration(milliseconds: 400), (
+          _,
+        ) async {
+          try {
+            final done = await _engine.speechPackProgress(name);
+            if (!_downloads.containsKey(name)) return;
+            _done[name] = done;
+            transcriptChanged();
+          } on EngineFailure {
+            // It closes.
+          }
+        });
         try {
           await _engine.downloadSpeechPack(
             name,
@@ -169,9 +264,49 @@ class VoicePlayback extends ChangeNotifier {
             tor: hideAddress?.call() ?? true,
           );
         } finally {
+          timer.cancel();
           _downloads.remove(name);
+          _done.remove(name);
         }
       });
+
+  /// How many bytes of a pack are here while it arrives.
+  int packDone(String name) => _done[name] ?? 0;
+
+  Future<void> cancelPack(String name) => _engine.cancelSpeechPack(name);
+
+  static const _maxTranscripts = 200;
+  final _transcripts = <(String, String, bool), VoiceTranscript>{};
+  bool _disposed = false;
+
+  /// The text of a message. It outlives the bubble, but not the application.
+  VoiceTranscript transcript(
+    String peer,
+    String meta, {
+    required bool outgoing,
+  }) {
+    final key = (peer, meta, outgoing);
+    final kept = _transcripts.remove(key) ?? VoiceTranscript();
+    _transcripts[key] = kept;
+    if (_transcripts.length > _maxTranscripts) {
+      for (final MapEntry(:key, :value) in _transcripts.entries) {
+        if (value.working || identical(value, kept)) continue;
+        _transcripts.remove(key);
+        break;
+      }
+    }
+    return kept;
+  }
+
+  void transcriptChanged() {
+    if (!_disposed) notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
 
   final EngineService _engine;
   final _levels = <String, Future<VoiceLevels?>>{};
@@ -268,8 +403,8 @@ class VoicePlayback extends ChangeNotifier {
     if (handle != null) await _engine.closeMedia(handle);
   }
 
-  // Share an in-flight job if scrolling recreates its bubble. Once complete,
-  // only the mounted bubble holds the text. No history or search index entry.
+  // Share an in-flight job if scrolling recreates its bubble. The text stays in
+  // memory only, see [transcript]. No history or search index entry.
   final _jobs = <(String, String, bool, String?), Future<String>>{};
 
   Future<String> transcribe(

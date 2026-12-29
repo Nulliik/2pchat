@@ -33,16 +33,12 @@ class SpeechPack {
       ..sort((a, b) => a.languages.compareTo(b.languages));
   }
 
-  Future<bool> confirm(
-    BuildContext context, {
-    required bool remove,
-    String? detected,
-  }) async {
+  Future<bool> confirm(BuildContext context, {required bool remove}) async {
     final strings = AppLocalizations.of(context);
     final detail = [
-      if (detected != null) '${strings.voiceLanguage} — $detected',
       '$languages · ${fileSizeText(remove ? raw : bytes)}',
       remove ? strings.speechRemoveHint : strings.voicePackPrivacy,
+      if (!remove) strings.voicePackLicense,
     ].join('\n\n');
     return await showDialog<bool>(
           context: context,

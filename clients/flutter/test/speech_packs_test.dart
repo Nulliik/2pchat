@@ -12,6 +12,16 @@ import 'package:twopchat_preview/messenger/settings_page.dart';
 class _Engine extends Fake implements EngineService {
   late final download = Completer<void>();
   int requestsMade = 0;
+
+  @override
+  Future<int> speechPackProgress(String name) async => 5 << 20;
+
+  @override
+  Future<void> cancelSpeechPack(String name) async {
+    expect(name, 'fr-de');
+    download.completeError(const EngineFailure('speech_canceled'));
+  }
+
   bool installed = false;
 
   @override
@@ -36,7 +46,7 @@ void main() {
     engine = _Engine();
     playback = VoicePlayback(engine, hideAddress: () => true);
     messenger.setMockMethodCallHandler(mediaChannel, (call) async {
-      if (call.method == 'speechRemove') {
+      if (call.method == 'speechDelete') {
         expect(call.arguments, {'name': 'fr-de'});
         engine.installed = false;
         return null;
@@ -144,6 +154,23 @@ void main() {
       expect(find.byIcon(Icons.download_rounded), findsOneWidget);
     },
   );
+
+  testWidgets('progress and cancellation share the active chat download', (
+    tester,
+  ) async {
+    final pending = playback.downloadPack('fr-de', '/speech');
+    await mount(tester);
+    await tester.pump(const Duration(milliseconds: 450));
+    await tester.pump();
+    expect(find.text('5.0 MiB / 31.0 MiB'), findsOneWidget);
+    final canceled = expectLater(pending, throwsA(isA<EngineFailure>()));
+    await tester.tap(find.byKey(const ValueKey('cancel-pack-fr-de')));
+    await canceled;
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.download_rounded), findsOneWidget);
+    expect(find.byType(SnackBar), findsNothing);
+    expect(engine.installed, isFalse);
+  });
 
   testWidgets(
     'reopening shows pending chat download and recovers after failure',

@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../engine/engine_native.dart' show EngineFailure;
 import '../keyboard_privacy.dart';
 import '../l10n/app_localizations.dart';
 import '../messenger/file_message.dart' show fileSizeText;
@@ -72,13 +73,19 @@ class _SpeechPacksPageState extends State<SpeechPacksPage> {
     setState(() => _busy.add(name));
     try {
       await operation;
-    } catch (_) {
+    } catch (error) {
       if (!mounted) return;
+      final code = error is EngineFailure ? error.code : null;
+      if (code == 'speech_canceled') return;
       final strings = AppLocalizations.of(context);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            remove ? strings.storageRemoveError : strings.speechDownloadError,
+            remove
+                ? strings.storageRemoveError
+                : code == 'route'
+                ? strings.voicePackNoRoute
+                : strings.speechDownloadError,
           ),
         ),
       );
@@ -92,19 +99,58 @@ class _SpeechPacksPageState extends State<SpeechPacksPage> {
     }
   }
 
+  Widget _progress(SpeechPack pack) {
+    final strings = AppLocalizations.of(context);
+    return ListenableBuilder(
+      listenable: widget.playback,
+      builder: (context, _) {
+        final done = widget.playback.packDone(pack.name);
+        return Row(
+          children: [
+            SizedBox.square(
+              dimension: 16,
+              child: CircularProgressIndicator(
+                strokeWidth: 2,
+                value: done == 0
+                    ? null
+                    : (done / pack.bytes).clamp(0, 1).toDouble(),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                done == 0
+                    ? strings.voiceDownloading
+                    : '${fileSizeText(done)} / ${fileSizeText(pack.bytes)}',
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
   Widget _row(SpeechPack pack) {
     final strings = AppLocalizations.of(context);
     final busy = _busy.contains(pack.name);
+    final downloading = busy && !pack.installed;
     final size = fileSizeText(pack.installed ? pack.raw : pack.bytes);
     return Card(
       key: ValueKey('pack-${pack.name}'),
       child: ListTile(
         title: Text(pack.languages),
-        subtitle: Text(
-          pack.bundled ? '${strings.speechBuiltIn} · $size' : size,
-        ),
+        subtitle: downloading
+            ? _progress(pack)
+            : Text(pack.bundled ? '${strings.speechBuiltIn} · $size' : size),
         trailing: pack.bundled
             ? const Icon(Icons.lock_outline_rounded)
+            : downloading
+            ? IconButton(
+                key: ValueKey('cancel-pack-${pack.name}'),
+                tooltip: strings.cancel,
+                icon: const Icon(Icons.close_rounded),
+                onPressed: () => widget.playback.cancelPack(pack.name),
+              )
             : busy
             ? const SizedBox.square(
                 dimension: 22,
