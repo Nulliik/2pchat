@@ -1,14 +1,13 @@
 # The speech recognizer: a library built from pinned source, and its models.
 find_program(PREVIEW_PYTHON NAMES python python3 REQUIRED)
 find_program(PREVIEW_CARGO NAMES cargo HINTS "$ENV{USERPROFILE}/.cargo/bin" REQUIRED)
-get_filename_component(PREVIEW_CARGO_DIR "${PREVIEW_CARGO}" DIRECTORY)
 set(VOICE_ASR_TOOL "${CMAKE_CURRENT_LIST_DIR}/../tool")
 set(VOICE_ASR_DIR "${CMAKE_BINARY_DIR}/voice_asr")
 set(VOICE_ASR_DLL "${VOICE_ASR_DIR}/tinyasr.dll")
 
 add_custom_command(
   OUTPUT "${VOICE_ASR_DLL}"
-  COMMAND "${CMAKE_COMMAND}" -E env "PATH=${PREVIEW_CARGO_DIR};$ENV{PATH}"
+  COMMAND "${CMAKE_COMMAND}" -E env "CARGO=${PREVIEW_CARGO}"
     "${PREVIEW_PYTHON}" "${VOICE_ASR_TOOL}/build_tinyasr.py" windows "${VOICE_ASR_DIR}"
   DEPENDS
     "${VOICE_ASR_TOOL}/build_tinyasr.py"

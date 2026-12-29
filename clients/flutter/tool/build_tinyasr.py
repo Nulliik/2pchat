@@ -51,7 +51,8 @@ def prepare(source, assets):
 
 
 def build_windows(output):
-    with tempfile.TemporaryDirectory() as work:
+    # The linker's helper processes may still hold the folder at the end.
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as work:
         source = Path(work)
         assets = output / "asr"
         prepare(source, assets)
@@ -65,9 +66,9 @@ def build_windows(output):
         target = "x86_64-pc-windows-msvc"
         # A library of its own, so that a debug build of the runner may use another C runtime.
         subprocess.run([
-            "cargo", "rustc", "--release", "--offline", "--lib",
+            os.environ.get("CARGO", "cargo"), "rustc", "--release", "--offline", "--lib",
             "--features", "c-api", "--target", target, "--crate-type", "cdylib",
-        ], cwd=source, check=True, env={
+        ], cwd=source, check=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env={
             **os.environ,
             "CARGO_TARGET_DIR": str(source / "target"),
             "RUSTFLAGS": "-C target-feature=+crt-static",
@@ -102,6 +103,13 @@ def build(clang, output):
 if __name__ == "__main__":
     target, output = sys.argv[1], Path(sys.argv[2]).resolve()
     if target == "windows":
-        build_windows(output)
+        try:
+            build_windows(output)
+        except Exception as failure:
+            # Flutter shows only the lines of a build that look like this.
+            details = (getattr(failure, "stdout", None) or b"").decode(errors="replace")
+            for line in [*details.splitlines(), repr(failure)]:
+                print(f"build_tinyasr.py: error TINYASR: {line}")
+            sys.exit(1)
     else:
         build(target, output)
