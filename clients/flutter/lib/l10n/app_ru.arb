@@ -322,6 +322,7 @@
   "dictationLanguage": "Язык диктовки",
   "dictationError": "Не удалось распознать речь.",
   "dictationPackReady": "Языковой пакет загружен, можно диктовать.",
+  "dictationPackKept": "Сказанное сохранится и станет текстом после загрузки.",
   "dictationPackError": "Не удалось скачать языковой пакет.",
   "video": "Видео",
   "mediaPlay": "Воспроизвести",

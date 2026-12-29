@@ -301,6 +301,7 @@
   "dictationLanguage": "Idioma do ditado",
   "dictationError": "Não foi possível reconhecer a fala.",
   "dictationPackReady": "O pacote de idioma está pronto. Já pode ditar.",
+  "dictationPackKept": "O que disse fica guardado e passa a texto após a transferência.",
   "dictationPackError": "Não foi possível transferir o pacote de idioma.",
   "video": "Vídeo",
   "mediaPlay": "Reproduzir",

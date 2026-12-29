@@ -461,29 +461,109 @@ void main() {
       await close();
     });
 
-    testWidgets('offers a missing language and turns the microphone off', (
-      tester,
-    ) async {
-      failure = PlatformException(
-        code: 'asrPack',
-        details: {
-          'code': 'de',
-          'title': 'немецкий',
-          'name': 'fr-de',
-          'path': '/speech',
-          'bytes': 31000000,
-          'languages': 'немецкий, французский',
-        },
-      );
+    final missing = PlatformException(
+      code: 'asrPack',
+      details: {
+        'code': 'en',
+        'title': 'английский',
+        'name': 'en-ru-uk',
+        'path': '/speech',
+        'bytes': 33000000,
+        'languages': 'английский, русский, украинский',
+      },
+    );
+    const get = ValueKey('dictation-get');
+    const download = ValueKey('dictation-download');
+
+    Future<void> beginWithout(WidgetTester tester) async {
+      failure = missing;
       await pump(tester, text: '');
       await tester.tap(find.byKey(button));
       await settle(tester);
       await tester.tap(find.byKey(const ValueKey('voice-dictate')));
       await settle(tester);
+      expect(voice.phase, VoicePhase.waiting);
+      expect(find.byKey(download), findsOneWidget);
+    }
+
+    testWidgets('keeps what was said until its language is downloaded', (
+      tester,
+    ) async {
+      await beginWithout(tester);
+      // The microphone is off, but the sound is not dropped.
+      expect(names(), contains('recordHold'));
+      expect(names(), isNot(contains('recordCancel')));
+      final engine = voice.hub.engine as _UnusedEngine;
+      await tester.tap(find.byKey(download));
+      await settle(tester);
+      expect(engine.packs, ['en-ru-uk']);
+      expect(voice.phase, VoicePhase.waiting);
+      failure = null;
+      heard = 'Сказано раньше.';
+      engine.arrived.complete();
+      await settle(tester);
+      expect((draft.text, voice.phase), ('Сказано раньше.', VoicePhase.idle));
+      expect(regularSends, 0);
+      expect(names().last, 'dictateStop');
+      await close();
+    });
+
+    testWidgets('offers the download again after a refusal or a failure', (
+      tester,
+    ) async {
+      await beginWithout(tester);
+      await tester.tap(find.text('Cancel'));
+      await settle(tester);
+      expect(voice.phase, VoicePhase.waiting);
+      await tester.tap(find.byKey(get));
+      await settle(tester);
+      await tester.tap(find.byKey(download));
+      await settle(tester);
+      (voice.hub.engine as _UnusedEngine).arrived.completeError(
+        const EngineFailure('speech_download'),
+      );
+      await settle(tester);
+      expect(voice.phase, VoicePhase.waiting);
+      expect(find.byKey(get), findsOneWidget);
+      expect(names(), isNot(contains('recordCancel')));
+      // The notice covers the field for a while.
+      await tester.pump(const Duration(seconds: 5));
+      await settle(tester);
+      await tester.tap(find.byKey(const ValueKey('dictation-cancel')));
+      await settle(tester);
       expect(voice.phase, VoicePhase.idle);
       expect(names(), contains('recordCancel'));
-      expect(find.byKey(const ValueKey('dictation-download')), findsOneWidget);
       await close();
+    });
+
+    testWidgets('can use another language for what was kept', (tester) async {
+      await beginWithout(tester);
+      await tester.tap(find.text('Cancel'));
+      await settle(tester);
+      failure = null;
+      heard = 'Привет';
+      await tester.tap(find.byKey(const ValueKey('dictation-language')));
+      await settle(tester);
+      await tester.tap(find.byKey(const ValueKey('dictation-ru')));
+      await settle(tester);
+      expect((draft.text, voice.phase), ('Привет', VoicePhase.idle));
+      await close();
+    });
+
+    testWidgets('keeps speech that ended before the model was found missing', (
+      tester,
+    ) async {
+      await begin(tester);
+      ending = Completer();
+      await tester.tap(find.byKey(const ValueKey('dictation-done')));
+      await tester.pump();
+      ending!.completeError(missing);
+      await settle(tester);
+      expect(voice.phase, VoicePhase.waiting);
+      expect(find.byKey(download), findsOneWidget);
+      expect(names(), isNot(contains('recordCancel')));
+      await close();
+      expect(names(), contains('recordCancel'));
     });
 
     testWidgets('says so when nothing was heard', (tester) async {
@@ -532,6 +612,19 @@ class _UnusedHub implements MessengerHub {
 }
 
 class _UnusedEngine implements EngineService {
+  final packs = <String>[];
+  final arrived = Completer<void>();
+
+  @override
+  Future<void> downloadSpeechPack(
+    String name,
+    String path, {
+    required bool tor,
+  }) {
+    packs.add(name);
+    return arrived.future;
+  }
+
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

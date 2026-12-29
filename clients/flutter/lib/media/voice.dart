@@ -61,6 +61,7 @@ class VoiceRecorder extends ChangeNotifier {
   Timer? _poll;
   bool _recording = false;
   bool _starting = false;
+  bool _held = false;
 
   bool get recording => _recording;
   Duration length = Duration.zero;
@@ -122,7 +123,8 @@ class VoiceRecorder extends ChangeNotifier {
   }
 
   Future<void> cancel() async {
-    if (!_recording) return;
+    if (!_recording && !_held) return;
+    _held = false;
     _end();
     await mediaChannel.invokeMethod<void>('recordCancel');
   }
@@ -137,13 +139,26 @@ class VoiceRecorder extends ChangeNotifier {
     }
   }
 
-  /// Ends a dictation; returns all of its words.
+  /// Turns the microphone off and keeps what was said, in memory, until it is
+  /// dictated or cancelled.
+  Future<void> hold() async {
+    if (_held) return;
+    _held = true;
+    _end();
+    await mediaChannel.invokeMethod<void>('recordHold');
+  }
+
+  /// Ends a dictation; returns all of its words. What was said is kept if the
+  /// model of the language is missing.
   Future<String> finishDictation() async {
+    _held = false;
     _end();
     try {
       return await mediaChannel.invokeMethod<String>('dictateStop') ?? '';
     } on PlatformException catch (error) {
-      throw _speechFailure(error);
+      final failure = _speechFailure(error);
+      _held = failure is SpeechPackMissing;
+      throw failure;
     }
   }
 

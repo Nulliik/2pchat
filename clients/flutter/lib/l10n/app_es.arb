@@ -301,6 +301,7 @@
   "dictationLanguage": "Idioma del dictado",
   "dictationError": "No se pudo reconocer la voz.",
   "dictationPackReady": "El paquete de idioma está listo. Ya puede dictar.",
+  "dictationPackKept": "Lo que dijo se conserva y se convertirá en texto tras la descarga.",
   "dictationPackError": "No se pudo descargar el paquete de idioma.",
   "video": "Vídeo",
   "mediaPlay": "Reproducir",

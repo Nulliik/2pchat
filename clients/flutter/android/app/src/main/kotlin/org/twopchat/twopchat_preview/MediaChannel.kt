@@ -129,11 +129,18 @@ internal class MediaChannel(
                     }
                 }
             }
+            "recordHold" -> {
+                recorder?.hold()
+                keepScreen()
+                result.success(null)
+            }
             "dictateStop" -> {
                 val current = checkNotNull(recorder)
                 recorder = null
                 keepScreen()
                 current.finishDictation { end ->
+                    // What was said is still there for when the model is.
+                    if (end.exceptionOrNull() is MissingPack && recorder == null) recorder = current
                     end.fold({ result.success(it) }, { speechFailure(result, it) })
                 }
             }
@@ -370,7 +377,12 @@ internal class MediaChannel(
         private var finished: Result<String>? = null
         private var waiting: ((Result<String>) -> Unit)? = null
 
-        val dictating get() = dictation != null
+        val dictating get() = running && dictation != null
+
+        /** Turns the microphone off and keeps what was said, for a later [dictate]. */
+        fun hold() {
+            running = false
+        }
 
         /** Goes on listening for words only. Called again, it hears everything in another language. */
         fun dictate(next: Dictation) {
@@ -386,7 +398,7 @@ internal class MediaChannel(
             finished = end
             waiting?.let {
                 waiting = null
-                speech.clear()
+                if (end.exceptionOrNull() !is MissingPack) speech.clear()
                 it(end)
             }
         }

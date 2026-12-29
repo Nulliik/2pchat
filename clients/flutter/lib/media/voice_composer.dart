@@ -32,6 +32,9 @@ enum VoicePhase {
 
   /// The microphone is off; the last words are being recognized.
   settling,
+
+  /// The microphone is off; what was said waits for the model of its language.
+  waiting,
 }
 
 /// Recording a voice message for one conversation.
@@ -146,12 +149,36 @@ class VoiceComposer extends ChangeNotifier {
     if (_phase != VoicePhase.dictating) return;
     try {
       await recorder.dictate(language);
-    } catch (_) {
+    } catch (error) {
       // A dictation that ended meanwhile tells of its failure itself.
       if (_phase != VoicePhase.dictating) return;
-      await cancel();
+      if (error is SpeechPackMissing) {
+        _phase = VoicePhase.waiting;
+        await recorder.hold();
+      } else {
+        await cancel();
+      }
       rethrow;
     }
+  }
+
+  /// Turns what was kept into text in [language]. False if nothing was heard.
+  Future<bool> recognizeKept(String language) async {
+    if (_phase != VoicePhase.waiting) return true;
+    _set(VoicePhase.settling);
+    try {
+      await recorder.dictate(language);
+    } catch (error) {
+      if (_phase != VoicePhase.settling) return true;
+      if (error is SpeechPackMissing) {
+        _set(VoicePhase.waiting);
+      } else {
+        await cancel();
+      }
+      rethrow;
+    }
+    if (_phase != VoicePhase.settling) return true;
+    return _settle();
   }
 
   void _write(String text) {
@@ -191,10 +218,22 @@ class VoiceComposer extends ChangeNotifier {
       return true;
     }
     _phase = VoicePhase.settling;
+    return _settle();
+  }
+
+  Future<bool> _settle() async {
     try {
       final text = await recorder.finishDictation();
       if (_phase == VoicePhase.settling) _write(text);
       return text.isNotEmpty;
+    } on SpeechPackMissing {
+      // Not if it was cancelled meanwhile: then nothing is kept.
+      if (_phase == VoicePhase.settling) {
+        _set(VoicePhase.waiting);
+      } else {
+        await recorder.cancel();
+      }
+      rethrow;
     } finally {
       if (_phase == VoicePhase.settling) {
         _field = null;
@@ -351,7 +390,8 @@ class _VoiceButtonState extends State<VoiceButton> {
         final send =
             phase == VoicePhase.locked ||
             phase == VoicePhase.ready ||
-            phase == VoicePhase.dictating;
+            phase == VoicePhase.dictating ||
+            phase == VoicePhase.waiting;
         final busy =
             phase == VoicePhase.sealing || phase == VoicePhase.settling;
         final held = phase == VoicePhase.held;

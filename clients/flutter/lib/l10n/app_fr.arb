@@ -301,6 +301,7 @@
   "dictationLanguage": "Langue de la dictée",
   "dictationError": "La parole n’a pas pu être reconnue.",
   "dictationPackReady": "Le module linguistique est prêt. Vous pouvez dicter.",
+  "dictationPackKept": "Vos paroles sont conservées et deviendront du texte après le téléchargement.",
   "dictationPackError": "Le module linguistique n’a pas pu être téléchargé.",
   "video": "Vidéo",
   "mediaPlay": "Lire",

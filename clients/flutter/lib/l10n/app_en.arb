@@ -351,6 +351,7 @@
   "dictationLanguage": "Dictation language",
   "dictationError": "Speech could not be recognized.",
   "dictationPackReady": "The language pack is ready. You can dictate now.",
+  "dictationPackKept": "What you said is kept and becomes text after the download.",
   "dictationPackError": "The language pack could not be downloaded.",
   "video": "Video",
   "mediaPlay": "Play",

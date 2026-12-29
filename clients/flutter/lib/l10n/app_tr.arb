@@ -321,6 +321,7 @@
   "dictationLanguage": "Dikte dili",
   "dictationError": "Konuşma tanınamadı.",
   "dictationPackReady": "Dil paketi hazır. Artık dikte edebilirsiniz.",
+  "dictationPackKept": "Söyledikleriniz saklanır ve indirme bitince metne dönüşür.",
   "dictationPackError": "Dil paketi indirilemedi.",
   "video": "Video",
   "mediaPlay": "Oynat",

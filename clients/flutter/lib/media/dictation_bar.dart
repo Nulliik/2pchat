@@ -69,7 +69,8 @@ Future<bool> confirmSpeechPack(
           content: SingleChildScrollView(
             child: Text(
               '${strings.dictationLanguage}: ${pack['title']}\n\n'
-              '${pack['languages']} · $size MB\n\n${strings.voicePackPrivacy}',
+              '${pack['languages']} · $size MB\n\n'
+              '${strings.dictationPackKept}\n\n${strings.voicePackPrivacy}',
             ),
           ),
           actions: [
@@ -96,6 +97,8 @@ class DictationBar extends StatelessWidget {
     required this.language,
     required this.onLanguage,
     required this.onDone,
+    required this.onDownload,
+    this.downloading = false,
   });
 
   final VoiceComposer composer;
@@ -103,17 +106,24 @@ class DictationBar extends StatelessWidget {
   final VoidCallback onLanguage;
   final VoidCallback onDone;
 
+  /// Offers the missing model again.
+  final VoidCallback onDownload;
+  final bool downloading;
+
   @override
   Widget build(BuildContext context) {
     final strings = AppLocalizations.of(context);
     final theme = Theme.of(context);
     final settling = composer.phase == VoicePhase.settling;
+    final waiting = composer.phase == VoicePhase.waiting;
     return Padding(
       key: const ValueKey('dictation-bar'),
       padding: const EdgeInsets.only(left: 12, bottom: 4),
       child: Row(
         children: [
-          if (settling)
+          if (waiting && !downloading)
+            const Icon(Icons.mic_off_outlined, size: 14)
+          else if (settling || waiting)
             const SizedBox.square(
               dimension: 14,
               child: CircularProgressIndicator(strokeWidth: 2),
@@ -160,12 +170,20 @@ class DictationBar extends StatelessWidget {
               color: theme.colorScheme.error,
             ),
           ),
-          IconButton(
-            key: const ValueKey('dictation-done'),
-            tooltip: strings.dictationDone,
-            onPressed: settling ? null : onDone,
-            icon: const Icon(Icons.check_rounded),
-          ),
+          if (waiting)
+            IconButton(
+              key: const ValueKey('dictation-get'),
+              tooltip: strings.groupDownload,
+              onPressed: downloading ? null : onDownload,
+              icon: const Icon(Icons.download_rounded),
+            )
+          else
+            IconButton(
+              key: const ValueKey('dictation-done'),
+              tooltip: strings.dictationDone,
+              onPressed: settling ? null : onDone,
+              icon: const Icon(Icons.check_rounded),
+            ),
         ],
       ),
     );

@@ -74,6 +74,10 @@ class _ContactComposerState extends State<ContactComposer> {
 
   Map<String, String> _languages = const {};
   String _language = 'en';
+
+  /// The model that a dictation waits for.
+  Map<Object?, Object?>? _pack;
+  bool _downloading = false;
   final _fieldScroll = ScrollController();
 
   @override
@@ -131,6 +135,11 @@ class _ContactComposerState extends State<ContactComposer> {
     final voice = widget.voice;
     setState(() => _language = code);
     unawaited(voice.hub.setDictationLanguage(code).catchError((Object _) {}));
+    if (voice.phase == VoicePhase.waiting) {
+      return _recognizeKept(
+        nothing: AppLocalizations.of(context).voiceNoSpeech,
+      );
+    }
     try {
       await voice.listenIn(code);
     } catch (error) {
@@ -142,7 +151,7 @@ class _ContactComposerState extends State<ContactComposer> {
     if (!mounted) return;
     switch (error) {
       case SpeechPackMissing(:final pack):
-        unawaited(_downloadPack(pack));
+        unawaited(_offerPack(pack));
       case MicrophoneDenied():
         widget.onVoiceError(error);
       default:
@@ -150,18 +159,45 @@ class _ContactComposerState extends State<ContactComposer> {
     }
   }
 
-  Future<void> _downloadPack(Map<Object?, Object?> pack) async {
+  /// What was said is kept meanwhile and becomes text afterwards.
+  Future<void> _offerPack(Map<Object?, Object?> pack) async {
     final strings = AppLocalizations.of(context);
-    if (!await confirmSpeechPack(context, pack) || !mounted) return;
-    _notice(strings.voiceDownloading);
+    _pack = pack;
+    if (_downloading ||
+        !await confirmSpeechPack(context, pack) ||
+        !mounted ||
+        _downloading) {
+      return;
+    }
+    setState(() => _downloading = true);
     try {
       await widget.voice.hub.voice.downloadPack(
         pack['name'] as String,
         pack['path'] as String,
       );
-      _notice(strings.dictationPackReady);
     } catch (_) {
       _notice(strings.dictationPackError);
+      return;
+    } finally {
+      if (mounted) {
+        setState(() => _downloading = false);
+      } else {
+        _downloading = false;
+      }
+    }
+    if (!mounted) return;
+    // It may have been dropped, or another language chosen.
+    final wanted =
+        widget.voice.phase == VoicePhase.waiting && pack['code'] == _language;
+    if (!wanted) return _notice(strings.dictationPackReady);
+    await _recognizeKept(nothing: strings.dictationPackReady);
+  }
+
+  Future<void> _recognizeKept({required String nothing}) async {
+    try {
+      if (!await widget.voice.recognizeKept(_language)) _notice(nothing);
+    } catch (error) {
+      _dictationError(error);
     }
   }
 
@@ -177,8 +213,16 @@ class _ContactComposerState extends State<ContactComposer> {
     }
   }
 
+  void _offerAgain() {
+    if (_pack case final pack?) unawaited(_offerPack(pack));
+  }
+
   /// Sends the recording, or what was dictated.
   Future<bool> _sendVoice() async {
+    if (widget.voice.phase == VoicePhase.waiting) {
+      _offerAgain();
+      return true;
+    }
     if (widget.voice.phase != VoicePhase.dictating) return widget.voice.send();
     if (await _finishDictation() &&
         mounted &&
@@ -311,7 +355,9 @@ class _ContactComposerState extends State<ContactComposer> {
             listenable: Listenable.merge([widget.voice, widget.draft]),
             builder: (context, _) {
               final idle = widget.voice.phase == VoicePhase.idle;
+              final waiting = widget.voice.phase == VoicePhase.waiting;
               final dictating =
+                  waiting ||
                   widget.voice.phase == VoicePhase.dictating ||
                   widget.voice.phase == VoicePhase.settling;
               if (dictating) _showNewestWords();
@@ -372,7 +418,11 @@ class _ContactComposerState extends State<ContactComposer> {
                           textCapitalization: TextCapitalization.sentences,
                           decoration: composerDecoration(
                             context,
-                            dictating
+                            waiting
+                                ? (_downloading
+                                      ? strings.voiceDownloading
+                                      : strings.voicePack)
+                                : dictating
                                 ? strings.dictationHint
                                 : strings.messageHint,
                           ),
@@ -419,6 +469,8 @@ class _ContactComposerState extends State<ContactComposer> {
                       language: _languages[_language] ?? _language,
                       onLanguage: _chooseLanguage,
                       onDone: _finishDictation,
+                      onDownload: _offerAgain,
+                      downloading: _downloading,
                     ),
                   KeyedSubtree(key: const ValueKey('contact-row'), child: row),
                 ],

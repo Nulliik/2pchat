@@ -301,6 +301,7 @@
   "dictationLanguage": "Diktiersprache",
   "dictationError": "Die Sprache konnte nicht erkannt werden.",
   "dictationPackReady": "Das Sprachpaket ist bereit. Sie können jetzt diktieren.",
+  "dictationPackKept": "Das Gesagte bleibt erhalten und wird nach dem Laden zu Text.",
   "dictationPackError": "Das Sprachpaket konnte nicht heruntergeladen werden.",
   "video": "Video",
   "mediaPlay": "Abspielen",
