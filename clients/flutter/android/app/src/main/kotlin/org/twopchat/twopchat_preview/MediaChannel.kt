@@ -73,6 +73,13 @@ internal class MediaChannel(
                 keepScreen()
                 result.success(null)
             }
+            "speechPacks" -> background(result) {
+                packs.list(call.argument<String>("locale")!!)
+            }
+            "speechRemove" -> background(result) {
+                packs.remove(call.argument<String>("name")!!)
+                null
+            }
             "speechLanguages" -> background(result) { packs.languages() }
             "transcribe" -> {
                 val language = call.argument<String>("language")

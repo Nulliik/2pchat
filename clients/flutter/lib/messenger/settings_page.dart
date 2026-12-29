@@ -36,6 +36,7 @@ class SettingsPage extends StatefulWidget {
     this.onTor,
     this.onTrackers,
     this.onTraffic,
+    this.onSpeechPacks,
     this.onStorage,
     this.onBackup,
     this.onMove,
@@ -78,6 +79,7 @@ class SettingsPage extends StatefulWidget {
   final VoidCallback? onTor;
   final VoidCallback? onTrackers;
   final VoidCallback? onTraffic;
+  final VoidCallback? onSpeechPacks;
   final VoidCallback? onStorage;
   final VoidCallback? onBackup;
   final VoidCallback? onMove;
@@ -794,6 +796,19 @@ class _SettingsPageState extends State<SettingsPage> {
                             onTap: open,
                           ),
                       ],
+                    ),
+                  ),
+                ],
+                if (widget.section == null && widget.onSpeechPacks != null) ...[
+                  const SizedBox(height: 16),
+                  Card(
+                    child: _SettingsRow(
+                      key: const ValueKey('settings-speech'),
+                      icon: Icons.record_voice_over_rounded,
+                      iconColor: const Color(0xff00897b),
+                      title: strings.speechTitle,
+                      subtitle: strings.speechHint,
+                      onTap: widget.onSpeechPacks,
                     ),
                   ),
                 ],

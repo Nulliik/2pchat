@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:twopchat_preview/l10n/app_localizations.dart';
+import 'package:twopchat_preview/media/speech_packs_page.dart';
 import 'package:twopchat_preview/media/voice_message.dart';
 import 'package:twopchat_preview/messenger/messenger_hub.dart';
 import 'package:twopchat_preview/profile/preview_profile.dart';
@@ -39,10 +40,52 @@ void main() {
       'voice_1.m4a',
       'b' * 32,
     );
+    // Opt in only on a fresh test device with a synthetic German fixture.
+    if (const bool.fromEnvironment('ASR_MANAGE')) {
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('ru'),
+          localizationsDelegates: const [
+            AppLocalizations.delegate,
+            ...GlobalMaterialLocalizations.delegates,
+          ],
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: SpeechPacksPage(playback: hub.voice),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'немецкий');
+      await tester.pumpAndSettle();
+      final row = find.byKey(const ValueKey('pack-fr-de'));
+      expect(row, findsOneWidget);
+      await tester.tap(row);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('speech-download')));
+      final installed = find.byIcon(Icons.delete_outline_rounded);
+      for (var i = 0; i < 900 && installed.evaluate().isEmpty; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(installed, findsOneWidget);
+      final result = await hub.voice.transcribe(
+        hub.fingerprint,
+        meta,
+        outgoing: true,
+      );
+      expect(result.toLowerCase(), contains(expected.toLowerCase()));
+      await tester.tap(row);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('speech-remove')));
+      await tester.pumpAndSettle();
+      expect(installed, findsNothing);
+      expect(find.byIcon(Icons.download_rounded), findsOneWidget);
+    }
     Future<void> mount(String? name) async {
       await tester.pumpWidget(
         MaterialApp(
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          localizationsDelegates: const [
+            AppLocalizations.delegate,
+            ...GlobalMaterialLocalizations.delegates,
+          ],
           supportedLocales: AppLocalizations.supportedLocales,
           home: Scaffold(
             body: Center(

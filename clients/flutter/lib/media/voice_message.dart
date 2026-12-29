@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../l10n/app_localizations.dart';
 import 'media_controller.dart';
 import 'media_files.dart';
+import 'speech_pack.dart';
 import 'voice.dart';
 
 /// Plays a sound inside a conversation, with its real loudness.
@@ -89,34 +90,6 @@ class _VoiceMessageState extends State<VoiceMessage> {
     await _toggleTranscript();
   }
 
-  Future<bool> _confirmPack(Map pack) async {
-    final strings = AppLocalizations.of(context);
-    final size = ((pack['bytes'] as int) / 1000000).toStringAsFixed(1);
-    return await showDialog<bool>(
-          context: context,
-          builder: (context) => AlertDialog(
-            title: Text(strings.voicePack),
-            content: SingleChildScrollView(
-              child: Text(
-                "${strings.voiceLanguage} — ${pack['title']}\n\n${pack['languages']} · $size MB\n\n${strings.voicePackPrivacy}",
-              ),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(context, false),
-                child: Text(strings.cancel),
-              ),
-              FilledButton(
-                key: const ValueKey('speech-download'),
-                onPressed: () => Navigator.pop(context, true),
-                child: Text(strings.groupDownload),
-              ),
-            ],
-          ),
-        ) ??
-        false;
-  }
-
   Future<String> _recognize(String? code) => widget.playback.transcribe(
     widget.peer,
     widget.meta,
@@ -141,8 +114,13 @@ class _VoiceMessageState extends State<VoiceMessage> {
       } on PlatformException catch (error) {
         if (error.code != 'asrPack') rethrow;
         if (!mounted || !_expanded) return;
-        final pack = error.details as Map;
-        if (!await _confirmPack(pack)) {
+        final details = error.details as Map;
+        final pack = SpeechPack.fromMap(details);
+        if (!await pack.confirm(
+          context,
+          remove: false,
+          detected: details['title'] as String,
+        )) {
           if (mounted) {
             setState(() {
               _expanded = false;
@@ -153,13 +131,10 @@ class _VoiceMessageState extends State<VoiceMessage> {
         }
         if (!mounted) return;
         setState(() => _downloading = true);
-        await widget.playback.downloadPack(
-          pack['name'] as String,
-          pack['path'] as String,
-        );
+        await widget.playback.downloadPack(pack.name, pack.path);
         if (!mounted || !_expanded) return;
         setState(() => _downloading = false);
-        text = await _recognize(pack['code'] as String);
+        text = await _recognize(details['code'] as String);
       }
       if (mounted) setState(() => _transcript = text);
     } catch (_) {

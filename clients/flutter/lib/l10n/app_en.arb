@@ -328,6 +328,15 @@
       }
     }
   },
+  "speechTitle": "Voice message transcription",
+  "speechHint": "Language packs for on-device recognition",
+  "speechSearch": "Search languages",
+  "speechBuiltIn": "Built into the app",
+  "speechInstalled": "Downloaded",
+  "speechAvailable": "Available to download",
+  "speechRemove": "Delete language pack?",
+  "speechRemoveHint": "All languages in this pack will be removed from this device. You can download the pack again.",
+  "speechDownloadError": "Could not download the pack. Check your connection and free space.",
   "voiceLanguage": "Transcription language",
   "voiceAuto": "Detect automatically",
   "voicePack": "Download language pack?",

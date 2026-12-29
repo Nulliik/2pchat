@@ -151,6 +151,15 @@ class VoicePlayback extends ChangeNotifier {
   final bool Function()? hideAddress;
   final _downloads = <String, Future<void>>{};
 
+  // A download can outlive the chat bubble or settings page that started it.
+  Map<String, Future<void>> get pendingDownloads =>
+      Map.unmodifiable(_downloads);
+
+  Future<void> removePack(String name) async {
+    if (_downloads.containsKey(name)) throw const MediaFailure();
+    await mediaChannel.invokeMethod<void>('speechRemove', {'name': name});
+  }
+
   Future<void> downloadPack(String name, String path) =>
       _downloads.putIfAbsent(name, () async {
         try {
