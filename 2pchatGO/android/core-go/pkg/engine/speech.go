@@ -59,7 +59,7 @@ type speechDownload struct {
 }
 
 // DownloadSpeechPack uses the same route policy as app updates. Only a pinned
-// model identifier is sent to GitHub. Audio stays in the Android decoder.
+// model identifier is sent to GitHub. Audio stays on the device.
 // What arrived before a lost connection is kept, and the next call goes on from there.
 func (e *Engine) DownloadSpeechPack(name, dir string, tor bool) error {
 	var catalog map[string]speechPack

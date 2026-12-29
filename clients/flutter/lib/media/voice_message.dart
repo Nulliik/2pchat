@@ -1,4 +1,3 @@
-import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/services.dart'
@@ -367,8 +366,7 @@ class _VoiceMessageState extends State<VoiceMessage> {
           ? colors.onPrimaryContainer
           : colors.primary;
       final canTranscribe =
-          (Platform.isAndroid || debugTranscribeAnywhere) &&
-          widget.name == null;
+          (recognizesSpeech || debugTranscribeAnywhere) && widget.name == null;
       final transcript = canTranscribe ? _transcript : null;
       return SizedBox(
         width: 280,
@@ -455,44 +453,47 @@ class _VoiceMessageState extends State<VoiceMessage> {
                   ),
                 ),
                 if (transcript != null)
-                  IconButton(
-                    key: const ValueKey('voice-transcribe'),
-                    tooltip: transcript.problem != null
-                        ? _problemText(strings, transcript.problem!)
-                        : transcript.expanded
-                        ? strings.voiceCollapse
-                        : strings.voiceTranscribe,
-                    style: IconButton.styleFrom(
-                      foregroundColor: accent,
-                      backgroundColor: accent.withValues(alpha: .10),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(13),
+                  GestureDetector(
+                    onSecondaryTap: _chooseLanguage,
+                    child: IconButton(
+                      key: const ValueKey('voice-transcribe'),
+                      tooltip: transcript.problem != null
+                          ? _problemText(strings, transcript.problem!)
+                          : transcript.expanded
+                          ? strings.voiceCollapse
+                          : strings.voiceTranscribe,
+                      style: IconButton.styleFrom(
+                        foregroundColor: accent,
+                        backgroundColor: accent.withValues(alpha: .10),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(13),
+                        ),
                       ),
-                    ),
-                    onLongPress: _chooseLanguage,
-                    onPressed: _toggleTranscript,
-                    icon: transcript.working && !transcript.expanded
-                        ? const SizedBox.square(
-                            dimension: 18,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : transcript.problem != null
-                        ? const Icon(Icons.refresh_rounded)
-                        : transcript.expanded
-                        ? const Icon(Icons.keyboard_arrow_up_rounded)
-                        : const Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(Icons.arrow_forward_rounded, size: 17),
-                              Text(
-                                'A',
-                                style: TextStyle(
-                                  fontWeight: FontWeight.w700,
-                                  fontSize: 16,
+                      onLongPress: _chooseLanguage,
+                      onPressed: _toggleTranscript,
+                      icon: transcript.working && !transcript.expanded
+                          ? const SizedBox.square(
+                              dimension: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : transcript.problem != null
+                          ? const Icon(Icons.refresh_rounded)
+                          : transcript.expanded
+                          ? const Icon(Icons.keyboard_arrow_up_rounded)
+                          : const Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(Icons.arrow_forward_rounded, size: 17),
+                                Text(
+                                  'A',
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 16,
+                                  ),
                                 ),
-                              ),
-                            ],
-                          ),
+                              ],
+                            ),
+                    ),
                   ),
               ],
             ),

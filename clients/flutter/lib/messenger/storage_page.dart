@@ -7,6 +7,7 @@ import 'package:path/path.dart' as path;
 import '../chat/haptics.dart';
 import '../l10n/app_localizations.dart';
 import '../media/media_controller.dart';
+import '../media/voice.dart' show recognizesSpeech;
 import 'chat_files.dart';
 import 'file_message.dart';
 import 'messenger_hub.dart';
@@ -68,7 +69,7 @@ class _StoragePageState extends State<StoragePage> {
   void initState() {
     super.initState();
     _measure();
-    if (Platform.isAndroid) _loadPacks();
+    if (recognizesSpeech) _loadPacks();
   }
 
   Future<void> _selectLimit() async {
