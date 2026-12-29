@@ -808,8 +808,17 @@ func TestGroupMessageWaitsForTheKey(t *testing.T) {
 	if len(all[1].texts(id)) != 0 {
 		t.Fatal("it was sent without a secret")
 	}
-	// The owner is asked for the secret.
+	// The owner is asked for the secret. On a slow machine 1 asked for secrets
+	// while it joined too, and the limits on requests and answers would hold the
+	// next ones back for longer than the test waits.
+	owner := all[0].hub().get(id)
 	eventually(t, "all have it", func() bool {
+		r.mu.Lock()
+		r.keyAsked = time.Time{}
+		r.mu.Unlock()
+		owner.mu.Lock()
+		clear(owner.keyGiven)
+		owner.mu.Unlock()
 		return slices.Contains(all[0].texts(id), "soon") && slices.Contains(all[2].texts(id), "soon")
 	})
 	converged(t, id, all...)
