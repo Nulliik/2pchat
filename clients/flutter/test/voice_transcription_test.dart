@@ -2,14 +2,17 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:twopchat_preview/engine/engine_service.dart';
+import 'package:twopchat_preview/l10n/app_localizations.dart';
 import 'package:twopchat_preview/media/media_controller.dart';
 import 'package:twopchat_preview/media/voice.dart';
+import 'package:twopchat_preview/media/voice_message.dart';
 
 class _Engine extends Fake implements EngineService {
   int opened = 0;
   final packRequests = <(String, String, bool)>[];
-  final download = Completer<void>();
+  var download = Completer<void>();
 
   @override
   Future<void> downloadSpeechPack(
@@ -19,6 +22,18 @@ class _Engine extends Fake implements EngineService {
   }) {
     packRequests.add((name, path, tor));
     return download.future;
+  }
+
+  int progress = 0;
+  final canceled = <String>[];
+
+  @override
+  Future<int> speechPackProgress(String name) async => progress;
+
+  @override
+  Future<void> cancelSpeechPack(String name) async {
+    canceled.add(name);
+    download.completeError(const EngineFailure('speech_canceled'));
   }
 
   final closed = <int>[];
@@ -115,4 +130,146 @@ void main() {
       expect(engine.closed, [1, 2]);
     },
   );
+
+  group('bubble', () {
+    final button = find.byKey(const ValueKey('voice-transcribe'));
+    final text = find.byKey(const ValueKey('voice-transcript'));
+    final languages = <String?>[];
+    var installed = false;
+    String? copied;
+
+    setUp(() {
+      debugTranscribeAnywhere = true;
+      languages.clear();
+      installed = false;
+      copied = null;
+      messenger.setMockMethodCallHandler(mediaChannel, (call) async {
+        switch (call.method) {
+          case 'speechLanguages':
+            return {'de': 'German', 'ru': 'Russian', 'be': 'Belarusian'};
+          case 'speechReady':
+            return ['ru'];
+          case 'transcribe':
+            final language = call.arguments['language'] as String?;
+            languages.add(language);
+            if (language == 'ru' || installed) return 'Text ${language ?? ''}';
+            throw PlatformException(
+              code: 'asrPack',
+              details: {
+                'code': 'be',
+                'title': 'Belarusian',
+                'name': 'be',
+                'path': '/speech',
+                'bytes': 36000000,
+                'languages': 'Belarusian',
+                'unsure': true,
+              },
+            );
+        }
+        return null;
+      });
+      messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'Clipboard.setData') {
+          copied = call.arguments['text'] as String;
+        }
+        return null;
+      });
+    });
+    tearDown(() {
+      debugTranscribeAnywhere = false;
+      messenger.setMockMethodCallHandler(SystemChannels.platform, null);
+    });
+
+    Future<void> mount(WidgetTester tester, {bool shown = true}) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          locale: const Locale('en'),
+          home: Scaffold(
+            body: shown
+                ? VoiceMessage(
+                    playback: playback,
+                    peer: 'friend',
+                    meta: 'voice',
+                    outgoing: false,
+                  )
+                : null,
+          ),
+        ),
+      );
+      await tester.pump();
+    }
+
+    Future<void> ask(WidgetTester tester) async {
+      engine.download = Completer<void>(); // in the zone of the test
+      await mount(tester);
+      await tester.tap(button);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.textContaining('low confidence'), findsOneWidget);
+    }
+
+    testWidgets('another language can be chosen, the text can be copied and '
+        'stays when the bubble is built again', (tester) async {
+      await ask(tester);
+      await tester.tap(find.byKey(const ValueKey('speech-other')));
+      // The bubble spins behind the dialogs.
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      // What needs no download comes first.
+      expect(
+        tester.getTopLeft(find.text('Russian')).dy,
+        lessThan(tester.getTopLeft(find.text('Belarusian')).dy),
+      );
+      await tester.tap(find.byKey(const ValueKey('speech-ru')));
+      await tester.pumpAndSettle();
+      expect(tester.widget<Text>(text).data, 'Text ru');
+      await tester.tap(find.byKey(const ValueKey('voice-copy')));
+      expect(copied, 'Text ru');
+      await mount(tester, shown: false);
+      expect(text, findsNothing);
+      await mount(tester);
+      expect(tester.widget<Text>(text).data, 'Text ru');
+      expect(languages, [null, 'ru']);
+      expect(engine.packRequests, isEmpty);
+    });
+
+    testWidgets('a download shows progress, survives a new bubble, tells that '
+        'the network failed and goes on', (tester) async {
+      await ask(tester);
+      await tester.tap(find.byKey(const ValueKey('speech-download')));
+      engine.progress = 9000000;
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.textContaining('9.0 / 36.0 MB'), findsOneWidget);
+      await mount(tester, shown: false);
+      await mount(tester);
+      expect(find.textContaining('9.0 / 36.0 MB'), findsOneWidget);
+      engine.download.completeError(const EngineFailure('speech_download'));
+      await tester.pumpAndSettle();
+      final failed = find.textContaining('The pack was not downloaded');
+      expect(failed, findsOneWidget);
+      engine.download = Completer<void>()..complete();
+      installed = true;
+      await tester.tap(failed);
+      await tester.pumpAndSettle();
+      // Neither detected nor asked again.
+      expect(tester.widget<Text>(text).data, 'Text be');
+      expect(languages, [null, 'be']);
+      expect(engine.packRequests, hasLength(2));
+    });
+
+    testWidgets('a canceled download is not a failure', (tester) async {
+      await ask(tester);
+      await tester.tap(find.byKey(const ValueKey('speech-download')));
+      await tester.pump(const Duration(seconds: 1));
+      await tester.tap(find.byKey(const ValueKey('speech-cancel')));
+      await tester.pumpAndSettle();
+      expect(engine.canceled, ['be']);
+      expect(find.textContaining('not downloaded'), findsNothing);
+      expect(text, findsNothing);
+      expect(button, findsOneWidget);
+    });
+  });
 }

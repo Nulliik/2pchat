@@ -51,7 +51,7 @@ android {
     sourceSets.getByName("main").assets.srcDir(asrOutput.get().dir("assets"))
     sourceSets.getByName("main").jniLibs.srcDir(asrOutput.get().dir("jniLibs"))
     // Let Android map the weights directly while keeping Flutter's kernel_blob.bin compressed.
-    androidResources.noCompress += listOf("tzf", "onnx", "tinylid.bin")
+    androidResources.noCompress += listOf("onnx", "tinylid.bin")
     sourceSets.getByName("main").jniLibs.srcDir(previewLibraries.get().asFile)
     sourceSets.getByName("main").jniLibs.srcDir(bridgeLibraries.get().asFile)
     packaging.jniLibs.keepDebugSymbols.add("**/liblyrebird.so")
@@ -138,7 +138,7 @@ val buildPreviewCore by tasks.registering {
 val buildVoiceAsr by tasks.registering {
     val script = rootProject.file("../tool/build_tinyasr.py")
     inputs.file(goCore.resolve("pkg/engine/speech_models.json"))
-    inputs.files(script, rootProject.file("../tool/build_tinyasr.sha256"), file("src/main/cpp/transcribe.c"))
+    inputs.files(script, rootProject.file("../tool/tinyasr.sha256"), file("src/main/cpp/transcribe.c"))
     inputs.file(previewNdk.map { it.file("source.properties") })
     outputs.dir(asrOutput)
     doLast {

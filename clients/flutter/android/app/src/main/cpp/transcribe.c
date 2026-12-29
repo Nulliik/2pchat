@@ -31,7 +31,8 @@ static AAsset *asset(AAssetManager *manager, const char *path) {
 
 // The first block doubles as the sample for language identification.
 JNIEXPORT jstring JNICALL JNI(detect)(JNIEnv *env, jobject self, jobject assets,
-                                    jfloatArray samples, jint count, jstring candidates) {
+                                    jfloatArray samples, jint count, jstring candidates,
+                                    jfloatArray confidence) {
     AAssetManager *manager = AAssetManager_fromJava(env, assets);
     if (!manager || count < 1 || count > (*env)->GetArrayLength(env, samples)) return NULL;
     AAsset *vad = asset(manager, "asr/silero_vad.onnx");
@@ -41,12 +42,13 @@ JNIEXPORT jstring JNICALL JNI(detect)(JNIEnv *env, jobject self, jobject assets,
     if (lid) AAsset_close(lid);
     char lang[32] = {0};
     int detected = -1;
+    float p = 0;
     if (detector && tinylid_set_vad(detector, AAsset_getBuffer(vad), AAsset_getLength(vad)) == 0) {
         jfloat *pcm = (*env)->GetFloatArrayElements(env, samples, NULL);
         if (pcm) {
             const char *codes = (*env)->GetStringUTFChars(env, candidates, NULL);
             if (codes) {
-                detected = tinylid_detect(detector, pcm, count, codes, lang, sizeof lang, NULL);
+                detected = tinylid_detect(detector, pcm, count, codes, lang, sizeof lang, &p);
                 (*env)->ReleaseStringUTFChars(env, candidates, codes);
             }
             (*env)->ReleaseFloatArrayElements(env, samples, pcm, JNI_ABORT);
@@ -54,6 +56,7 @@ JNIEXPORT jstring JNICALL JNI(detect)(JNIEnv *env, jobject self, jobject assets,
     }
     if (detector) tinylid_free(detector);
     AAsset_close(vad);
+    (*env)->SetFloatArrayRegion(env, confidence, 0, 1, &p);
     return detected < 0 ? NULL : (*env)->NewStringUTF(env, lang);
 }
 
@@ -64,17 +67,13 @@ JNIEXPORT jlong JNICALL JNI(begin)(JNIEnv *env, jobject self, jobject assets,
     AAsset *vad = asset(manager, "asr/silero_vad.onnx");
     if (!vad) return 0;
     Recording *r = calloc(1, sizeof(*r));
-    AAsset *asr = !buffer ? asset(manager, "asr/en-ru-uk.tzf") : NULL;
     char error[512];
-    const void *data = buffer ? (*env)->GetDirectBufferAddress(env, buffer)
-                              : asr ? AAsset_getBuffer(asr) : NULL;
-    jlong size = buffer ? (*env)->GetDirectBufferCapacity(env, buffer)
-                        : asr ? AAsset_getLength(asr) : 0;
+    const void *data = (*env)->GetDirectBufferAddress(env, buffer);
+    jlong size = (*env)->GetDirectBufferCapacity(env, buffer);
     if (r && data && size > 0) {
         r->model = tinyasr_load(data, size,
                                 AAsset_getBuffer(vad), AAsset_getLength(vad), error, sizeof error);
     }
-    if (asr) AAsset_close(asr);
     AAsset_close(vad);
     if (r && r->model) {
         tinyasr_set_threads(r->model, 2);

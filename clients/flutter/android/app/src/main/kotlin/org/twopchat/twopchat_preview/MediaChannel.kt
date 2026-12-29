@@ -74,6 +74,12 @@ internal class MediaChannel(
                 result.success(null)
             }
             "speechLanguages" -> background(result) { packs.languages() }
+            "speechReady" -> background(result) { packs.ready() }
+            "speechPacks" -> background(result) { packs.list() }
+            "speechDelete" -> background(result) {
+                packs.delete(call.argument<String>("name")!!)
+                null
+            }
             "transcribe" -> {
                 val language = call.argument<String>("language")
                 val media = SealedMedia(call.argument<Number>("handle")!!.toLong())

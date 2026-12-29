@@ -136,7 +136,8 @@ func errorCode(err error) string {
 	for _, known := range []error{engine.ErrClosed, engine.ErrRoute, engine.ErrPeer, engine.ErrOffline,
 		engine.ErrSend, engine.ErrSearch, engine.ErrFile, engine.ErrCode, engine.ErrNotFound, preview.ErrText, preview.ErrProfile, preview.ErrTracker, engine.ErrLink,
 		preview.ErrTrackerWait, preview.ErrAttachment, preview.ErrDHT, preview.ErrDHTWait, preview.ErrBusy,
-		backup.ErrPassword, backup.ErrBackup, update.ErrSignature, update.ErrUpdate} {
+		backup.ErrPassword, backup.ErrBackup, update.ErrSignature, update.ErrUpdate,
+		engine.ErrSpeechDownload, engine.ErrSpeechCanceled} {
 		if errors.Is(err, known) {
 			return known.Error()
 		}
@@ -489,6 +490,10 @@ func engineDispatch(req engineRequest) engineResponse {
 		return engineResponse{Update: found}
 	case "speechDownload":
 		err = e.DownloadSpeechPack(req.Name, req.Path, req.Tor)
+	case "speechProgress":
+		return engineResponse{Size: e.SpeechPackProgress(req.Name)}
+	case "speechCancel":
+		e.CancelSpeechPack(req.Name)
 	case "updateDownload":
 		path, err := e.DownloadUpdate(req.Path, req.Tor)
 		if err != nil {
