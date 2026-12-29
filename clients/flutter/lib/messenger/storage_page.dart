@@ -1,10 +1,12 @@
 import 'dart:io';
 
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as path;
 
 import '../chat/haptics.dart';
 import '../l10n/app_localizations.dart';
+import '../media/media_controller.dart';
 import 'chat_files.dart';
 import 'file_message.dart';
 import 'messenger_hub.dart';
@@ -59,12 +61,14 @@ class StoragePage extends StatefulWidget {
 class _StoragePageState extends State<StoragePage> {
   ProfileUsage? _usage;
   Map<ChatFileKind, ChatFileCount>? _files;
+  List<Map<Object?, Object?>> _packs = const [];
   bool _busy = false;
 
   @override
   void initState() {
     super.initState();
     _measure();
+    if (Platform.isAndroid) _loadPacks();
   }
 
   Future<void> _selectLimit() async {
@@ -107,6 +111,55 @@ class _StoragePageState extends State<StoragePage> {
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  Future<void> _loadPacks() async {
+    try {
+      final packs = await mediaChannel
+          .invokeListMethod<Map<Object?, Object?>>('speechPacks');
+      if (mounted) setState(() => _packs = packs ?? const []);
+    } on PlatformException {
+      // The rest of the page works without them.
+    }
+  }
+
+  Future<void> _removePack(Map<Object?, Object?> pack) async {
+    final strings = AppLocalizations.of(context);
+    final sure = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(strings.storageRemoveTitle(pack['languages'] as String)),
+        content: Text(strings.voicePackRemoveText),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: Text(strings.cancel),
+          ),
+          FilledButton(
+            key: const ValueKey('speech-remove-confirm'),
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(strings.storageRemove),
+          ),
+        ],
+      ),
+    );
+    if (sure != true || !mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await mediaChannel.invokeMethod<void>('speechDelete', {
+        'name': pack['name'],
+      });
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(strings.storageFreed(fileSizeText(pack['bytes'] as int))),
+        ),
+      );
+    } on PlatformException {
+      messenger.showSnackBar(
+        SnackBar(content: Text(strings.storageRemoveError)),
+      );
+    }
+    await _loadPacks();
   }
 
   Future<void> _measure() async {
@@ -309,6 +362,29 @@ class _StoragePageState extends State<StoragePage> {
                     ],
                   ),
                 ),
+                if (_packs.isNotEmpty) ...[
+                  const SizedBox(height: 24),
+                  Text(strings.voicePacks, style: theme.textTheme.titleMedium),
+                  const SizedBox(height: 12),
+                  Card(
+                    child: Column(
+                      children: [
+                        for (final pack in _packs)
+                          ListTile(
+                            key: ValueKey('speech-pack-${pack['name']}'),
+                            leading: const Icon(Icons.translate_rounded),
+                            title: Text(pack['languages'] as String),
+                            subtitle: Text(fileSizeText(pack['bytes'] as int)),
+                            trailing: IconButton(
+                              tooltip: strings.storageRemove,
+                              onPressed: () => _removePack(pack),
+                              icon: const Icon(Icons.delete_outline_rounded),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
               ],
             ),
           ),

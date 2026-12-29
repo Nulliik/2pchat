@@ -145,14 +145,48 @@ class VoiceRecorder extends ChangeNotifier {
   }
 }
 
+enum TranscriptProblem { speech, download, route }
+
+/// What is known and shown of the text of one voice message.
+class VoiceTranscript {
+  String? text;
+  bool expanded = false;
+  bool working = false;
+  TranscriptProblem? problem;
+
+  /// The chosen language; null detects it.
+  String? language;
+
+  /// The pack that is being downloaded, and its size.
+  ({String name, int bytes})? pack;
+
+  /// The pack whose download the user confirmed and that did not arrive.
+  Map<Object?, Object?>? pending;
+}
+
 /// Plays voice messages of the application, one at a time.
 class VoicePlayback extends ChangeNotifier {
   VoicePlayback(this._engine, {this.hideAddress});
   final bool Function()? hideAddress;
   final _downloads = <String, Future<void>>{};
+  final _done = <String, int>{};
 
+  /// Downloads a language pack. A failure is an [EngineFailure]: 'route',
+  /// 'speech_canceled' or 'speech_download'.
   Future<void> downloadPack(String name, String path) =>
       _downloads.putIfAbsent(name, () async {
+        final timer = Timer.periodic(const Duration(milliseconds: 400), (
+          _,
+        ) async {
+          try {
+            final done = await _engine.speechPackProgress(name);
+            if (!_downloads.containsKey(name)) return;
+            _done[name] = done;
+            transcriptChanged();
+          } on EngineFailure {
+            // It closes.
+          }
+        });
         try {
           await _engine.downloadSpeechPack(
             name,
@@ -160,9 +194,49 @@ class VoicePlayback extends ChangeNotifier {
             tor: hideAddress?.call() ?? true,
           );
         } finally {
+          timer.cancel();
           _downloads.remove(name);
+          _done.remove(name);
         }
       });
+
+  /// How many bytes of a pack are here while it arrives.
+  int packDone(String name) => _done[name] ?? 0;
+
+  Future<void> cancelPack(String name) => _engine.cancelSpeechPack(name);
+
+  static const _maxTranscripts = 200;
+  final _transcripts = <(String, String, bool), VoiceTranscript>{};
+  bool _disposed = false;
+
+  /// The text of a message. It outlives the bubble, but not the application.
+  VoiceTranscript transcript(
+    String peer,
+    String meta, {
+    required bool outgoing,
+  }) {
+    final key = (peer, meta, outgoing);
+    final kept = _transcripts.remove(key) ?? VoiceTranscript();
+    _transcripts[key] = kept;
+    if (_transcripts.length > _maxTranscripts) {
+      for (final MapEntry(:key, :value) in _transcripts.entries) {
+        if (value.working || identical(value, kept)) continue;
+        _transcripts.remove(key);
+        break;
+      }
+    }
+    return kept;
+  }
+
+  void transcriptChanged() {
+    if (!_disposed) notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
 
   final EngineService _engine;
   final _levels = <String, Future<VoiceLevels?>>{};
@@ -259,8 +333,8 @@ class VoicePlayback extends ChangeNotifier {
     if (handle != null) await _engine.closeMedia(handle);
   }
 
-  // Share an in-flight job if scrolling recreates its bubble. Once complete,
-  // only the mounted bubble holds the text. No history or search index entry.
+  // Share an in-flight job if scrolling recreates its bubble. The text stays in
+  // memory only, see [transcript]. No history or search index entry.
   final _jobs = <(String, String, bool, String?), Future<String>>{};
 
   Future<String> transcribe(
