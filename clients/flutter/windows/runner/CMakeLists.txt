@@ -14,6 +14,7 @@ add_executable(${BINARY_NAME} WIN32
   "media_player.cpp"
   "message_notifications.cpp"
   "sealed_stream.cpp"
+  "speech.cpp"
   "utils.cpp"
   "video_frames.cpp"
   "video_transcoder.cpp"
@@ -41,7 +42,7 @@ target_compile_definitions(${BINARY_NAME} PRIVATE "NOMINMAX")
 # Add dependency libraries and include directories. Add any application-specific
 # dependencies here.
 target_link_libraries(${BINARY_NAME} PRIVATE flutter flutter_wrapper_app)
-target_link_libraries(${BINARY_NAME} PRIVATE "advapi32.lib" "dwmapi.lib" "shell32.lib" "mfplat.lib"
+target_link_libraries(${BINARY_NAME} PRIVATE "advapi32.lib" "bcrypt.lib" "dwmapi.lib" "shell32.lib" "mfplat.lib"
   "mfreadwrite.lib" "mfuuid.lib" "propsys.lib"
   "mfuuid.lib" "wmcodecdspuuid.lib" "windowscodecs.lib" "strmiids.lib")
 target_include_directories(${BINARY_NAME} PRIVATE "${CMAKE_SOURCE_DIR}")

@@ -1,15 +1,19 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:twopchat_preview/l10n/app_localizations.dart';
+import 'package:twopchat_preview/media/media_controller.dart';
+import 'package:twopchat_preview/media/voice.dart';
 import 'package:twopchat_preview/media/voice_message.dart';
 import 'package:twopchat_preview/messenger/messenger_hub.dart';
 import 'package:twopchat_preview/profile/preview_profile.dart';
 
 import 'sample_media.dart';
+import 'sample_speech.dart';
 
 class _Profile extends PreviewProfile {
   const _Profile(this.folder);
@@ -127,5 +131,50 @@ void main() {
         isEmpty,
       );
     }
-  }, skip: !Platform.isAndroid);
+  }, skip: !recognizesSpeech);
+
+  testWidgets('speech becomes text, and a language without a model asks', (
+    tester,
+  ) async {
+    final folder = await Directory.systemTemp.createTemp('voice-speech-');
+    final hub = await MessengerHub.open(_Profile(folder));
+    addTearDown(() async {
+      await hub.close();
+      await folder.delete(recursive: true);
+    });
+    final meta = await hub.engine.prepareData(
+      base64Decode(sampleSpeech),
+      'voice_1.m4a',
+      'd' * 32,
+    );
+    Future<String> transcribe([String? language]) => hub.voice.transcribe(
+      hub.fingerprint,
+      meta,
+      outgoing: true,
+      language: language,
+    );
+    expect(await transcribe(), contains('for your country'));
+    expect(await transcribe('en'), contains('for your country'));
+
+    final languages = await mediaChannel.invokeMapMethod<String, String>(
+      'speechLanguages',
+    );
+    final ready = await mediaChannel.invokeListMethod<String>('speechReady');
+    expect(languages!.keys, containsAll(['ru', 'en', 'uk', 'de']));
+    expect(ready, containsAll(['ru', 'en', 'uk']));
+    if (ready!.contains('de')) return; // Downloaded on this device.
+    await expectLater(
+      transcribe('de'),
+      throwsA(
+        isA<PlatformException>()
+            .having((error) => error.code, 'code', 'asrPack')
+            .having((error) => (error.details as Map)['name'], 'name', 'fr-de')
+            .having(
+              (error) => (error.details as Map)['path'],
+              'path',
+              isNotEmpty,
+            ),
+      ),
+    );
+  }, skip: !recognizesSpeech);
 }

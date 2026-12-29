@@ -15,6 +15,8 @@ name: release
       - clients/flutter/pubspec.yaml
       - clients/flutter/tool/*release*
       - clients/flutter/tool/*.ps1
+      - clients/flutter/tool/build_tinyasr.py
+      - clients/flutter/windows/*.cmake
       - clients/flutter/android/app/src/main/**/AppUpdate.kt
       - clients/flutter/lib/update/**
       - 2pchatGO/android/core-go/cmd/2pchat-release/**
