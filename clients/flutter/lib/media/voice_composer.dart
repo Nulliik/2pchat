@@ -1,6 +1,8 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
+import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -24,6 +26,12 @@ enum VoicePhase {
 
   /// Recorded; may be heard before it is sent.
   ready,
+
+  /// Speech becomes text in the message field.
+  dictating,
+
+  /// The microphone is off; the last words are being recognized.
+  settling,
 }
 
 /// Recording a voice message for one conversation.
@@ -31,14 +39,27 @@ class VoiceComposer extends ChangeNotifier {
   VoiceComposer(this.hub, this.peer) {
     recorder
       ..addListener(_onRecorder)
-      ..onEnded = () => unawaited(stop());
+      ..onEnded = _onEnded;
   }
+
+  static const maxText = 4000;
 
   final MessengerHub hub;
   final String peer;
   final recorder = VoiceRecorder();
   VoicePhase _phase = VoicePhase.idle;
   VoiceDraft? _draft;
+  Future<void> _starting = Future.value();
+
+  // Where dictated words go, what stood there before, and what was written.
+  TextEditingController? _field;
+  String _before = '';
+  String _written = '';
+  void Function(String text)? _onText;
+  void Function(Object error)? _onDictationError;
+
+  /// Dictated text, by the engine that is built into the Android application.
+  bool get canDictate => defaultTargetPlatform == TargetPlatform.android;
 
   VoicePhase get phase => _phase;
   VoiceDraft? get draft => _draft;
@@ -51,17 +72,38 @@ class VoiceComposer extends ChangeNotifier {
   void _onRecorder() {
     // Stopped from outside, for example by the application lock.
     if (!recorder.recording &&
-        (_phase == VoicePhase.held || _phase == VoicePhase.locked)) {
+        (_phase == VoicePhase.held ||
+            _phase == VoicePhase.locked ||
+            _phase == VoicePhase.dictating)) {
       _phase = VoicePhase.idle;
+      _field = null;
     }
+    if (_phase == VoicePhase.dictating) _write(recorder.text);
     notifyListeners();
+  }
+
+  void _onEnded() {
+    if (_phase == VoicePhase.dictating) {
+      unawaited(_finishByItself());
+    } else {
+      unawaited(stop());
+    }
+  }
+
+  Future<void> _finishByItself() async {
+    final onError = _onDictationError;
+    try {
+      await finishDictation();
+    } catch (error) {
+      onError?.call(error);
+    }
   }
 
   Future<void> start({required bool held}) async {
     if (_phase != VoicePhase.idle) return;
     _set(held ? VoicePhase.held : VoicePhase.locked);
     try {
-      await recorder.start();
+      await (_starting = recorder.start());
       unawaited(HapticFeedback.selectionClick());
       // The finger was lifted while the system asked for permission.
       if (_phase == VoicePhase.idle) await recorder.cancel();
@@ -75,7 +117,100 @@ class VoiceComposer extends ChangeNotifier {
     if (_phase == VoicePhase.held) _set(VoicePhase.locked);
   }
 
+  /// Writes what is said into [field], from the beginning of the recording if
+  /// there is one already. [onText] learns of each change made to the field.
+  Future<void> dictate(
+    TextEditingController field, {
+    required String language,
+    required void Function(String text) onText,
+    required void Function(Object error) onError,
+  }) async {
+    if (_phase == VoicePhase.idle) await start(held: false);
+    if (_phase != VoicePhase.held && _phase != VoicePhase.locked) return;
+    _field = field;
+    _before = _written = field.text;
+    _onText = onText;
+    _onDictationError = onError;
+    unawaited(HapticFeedback.mediumImpact());
+    _set(VoicePhase.dictating);
+    try {
+      await _starting;
+    } catch (_) {
+      return; // Told by [start].
+    }
+    await listenIn(language);
+  }
+
+  /// Hears the whole dictation in [language].
+  Future<void> listenIn(String language) async {
+    if (_phase != VoicePhase.dictating) return;
+    try {
+      await recorder.dictate(language);
+    } catch (_) {
+      // A dictation that ended meanwhile tells of its failure itself.
+      if (_phase != VoicePhase.dictating) return;
+      await cancel();
+      rethrow;
+    }
+  }
+
+  void _write(String text) {
+    final field = _field;
+    if (field == null) return;
+    if (field.text != _written) {
+      // It was sent, or something else was put there.
+      _field = null;
+      unawaited(cancel());
+      return;
+    }
+    final before = _before.trimRight();
+    final all = text.isEmpty
+        ? _before.characters
+        : (before.isEmpty ? text : '$before $text').characters;
+    final fits = all.take(maxText).toString();
+    if (fits != _written) {
+      _written = fits;
+      field.value = TextEditingValue(
+        text: fits,
+        selection: TextSelection.collapsed(offset: fits.length),
+      );
+      _onText?.call(fits);
+    }
+    if (all.length > maxText && _phase == VoicePhase.dictating) {
+      // Not while the recorder tells its listeners.
+      Timer.run(() => unawaited(_finishByItself()));
+    }
+  }
+
+  /// Ends a dictation; its text stays in the field. False if nothing was heard.
+  Future<bool> finishDictation() async {
+    if (_phase != VoicePhase.dictating) return true;
+    if (!recorder.recording) {
+      _field = null;
+      _set(VoicePhase.idle);
+      return true;
+    }
+    _phase = VoicePhase.settling;
+    try {
+      final text = await recorder.finishDictation();
+      if (_phase == VoicePhase.settling) _write(text);
+      return text.isNotEmpty;
+    } finally {
+      if (_phase == VoicePhase.settling) {
+        _field = null;
+        _set(VoicePhase.idle);
+      }
+    }
+  }
+
+  /// Drops what is recorded; a dictated text gives way to what was there.
   Future<void> cancel() async {
+    if (_field case final field? when field.text == _written) {
+      _field = null;
+      field.text = _before;
+      _onText?.call(_before);
+    }
+    _field = null;
     final draft = _draft;
     _draft = null;
     _set(VoicePhase.idle);
@@ -96,7 +231,10 @@ class VoiceComposer extends ChangeNotifier {
     }
     _phase = VoicePhase.sealing;
     try {
-      final draft = await recorder.stop(hub.engine, MessengerHub.newMessageId());
+      final draft = await recorder.stop(
+        hub.engine,
+        MessengerHub.newMessageId(),
+      );
       if (draft == null) {
         _set(VoicePhase.idle);
         return false;
@@ -125,6 +263,7 @@ class VoiceComposer extends ChangeNotifier {
 
   /// Leaves the conversation: nothing half recorded stays.
   Future<void> close() async {
+    _field = null; // Dictated words stay in the draft.
     await cancel().catchError((Object _) {});
     dispose();
   }
@@ -138,8 +277,9 @@ class VoiceComposer extends ChangeNotifier {
   }
 }
 
-/// Holds to record and sends on letting go; slides left to cancel and up to go
-/// on without holding. A tap records without holding at once.
+/// Holds to record and sends on letting go; slides left to cancel, up to go on
+/// without holding, and between the two to dictate. A tap records without
+/// holding at once.
 class VoiceButton extends StatefulWidget {
   const VoiceButton({
     super.key,
@@ -147,12 +287,16 @@ class VoiceButton extends StatefulWidget {
     required this.onSend,
     required this.onError,
     required this.onShort,
+    this.onDictate,
   });
 
   final VoiceComposer composer;
   final Future<bool> Function() onSend;
   final void Function(Object error) onError;
   final VoidCallback onShort;
+
+  /// Turns the recording into text; null where that is not possible.
+  final VoidCallback? onDictate;
 
   @override
   State<VoiceButton> createState() => _VoiceButtonState();
@@ -177,7 +321,10 @@ class _VoiceButtonState extends State<VoiceButton> {
   void _move(LongPressMoveUpdateDetails details) {
     if (_composer.phase != VoicePhase.held) return;
     setState(() => _slide = details.localOffsetFromOrigin);
-    if (_slide.dx < -100) {
+    if (widget.onDictate != null && _slide.dx < -45 && _slide.dy < -45) {
+      setState(() => _slide = Offset.zero);
+      widget.onDictate!();
+    } else if (_slide.dx < -100) {
       setState(() => _slide = Offset.zero);
       unawaited(HapticFeedback.mediumImpact());
       unawaited(_run(_composer.cancel));
@@ -201,15 +348,25 @@ class _VoiceButtonState extends State<VoiceButton> {
       listenable: _composer,
       builder: (context, _) {
         final phase = _composer.phase;
-        final send = phase == VoicePhase.locked || phase == VoicePhase.ready;
+        final send =
+            phase == VoicePhase.locked ||
+            phase == VoicePhase.ready ||
+            phase == VoicePhase.dictating;
+        final busy =
+            phase == VoicePhase.sealing || phase == VoicePhase.settling;
         final held = phase == VoicePhase.held;
         void tap() => send
             ? unawaited(_send())
             : unawaited(_run(() => _composer.start(held: false)));
-        return Semantics(
+        final button = Semantics(
           button: true,
           label: send ? strings.peerSend : strings.voiceRecord,
-          onTap: phase == VoicePhase.sealing ? null : tap,
+          onTap: busy ? null : tap,
+          customSemanticsActions: {
+            if (phase == VoicePhase.idle)
+              CustomSemanticsAction(label: strings.dictation):
+                  ?widget.onDictate,
+          },
           excludeSemantics: true,
           child: Tooltip(
             message: send ? strings.peerSend : strings.voiceRecord,
@@ -236,8 +393,7 @@ class _VoiceButtonState extends State<VoiceButton> {
                 TapGestureRecognizer:
                     GestureRecognizerFactoryWithHandlers<TapGestureRecognizer>(
                       TapGestureRecognizer.new,
-                      (recognizer) => recognizer.onTap =
-                          phase == VoicePhase.sealing ? null : tap,
+                      (recognizer) => recognizer.onTap = busy ? null : tap,
                     ),
               },
               child: Transform.translate(
@@ -255,7 +411,7 @@ class _VoiceButtonState extends State<VoiceButton> {
                       color: held ? colors.error : colors.primary,
                       shape: BoxShape.circle,
                     ),
-                    child: phase == VoicePhase.sealing
+                    child: busy
                         ? Padding(
                             padding: const EdgeInsets.all(14),
                             child: CircularProgressIndicator(
@@ -275,17 +431,72 @@ class _VoiceButtonState extends State<VoiceButton> {
             ),
           ),
         );
+        return Stack(
+          clipBehavior: Clip.none,
+          children: [
+            button,
+            if (held && widget.onDictate != null)
+              Positioned(
+                left: -64,
+                top: -72,
+                child: IgnorePointer(
+                  child: Container(
+                    key: const ValueKey('voice-dictate-target'),
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      color: colors.secondaryContainer,
+                      shape: BoxShape.circle,
+                      boxShadow: kElevationToShadow[2],
+                    ),
+                    alignment: Alignment.center,
+                    child: DictateIcon(color: colors.onSecondaryContainer),
+                  ),
+                ),
+              ),
+          ],
+        );
       },
     );
   }
 }
 
+/// Speech to text, as beside a received voice message.
+class DictateIcon extends StatelessWidget {
+  const DictateIcon({super.key, this.color});
+
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Icon(Icons.arrow_forward_rounded, size: 16, color: color),
+      Text(
+        'A',
+        textScaler: TextScaler.noScaling,
+        style: TextStyle(
+          color: color,
+          fontWeight: FontWeight.w700,
+          fontSize: 16,
+        ),
+      ),
+    ],
+  );
+}
+
 /// What stands in place of the text field while a voice message is made.
 class VoicePanel extends StatelessWidget {
-  const VoicePanel({super.key, required this.composer, required this.onError});
+  const VoicePanel({
+    super.key,
+    required this.composer,
+    required this.onError,
+    this.onDictate,
+  });
 
   final VoiceComposer composer;
   final void Function(Object error) onError;
+  final VoidCallback? onDictate;
 
   Future<void> _run(Future<void> Function() action) async {
     try {
@@ -324,13 +535,14 @@ class VoicePanel extends StatelessWidget {
             if (!held)
               IconButton(
                 key: const ValueKey('voice-discard'),
+                visualDensity: VisualDensity.compact,
                 tooltip: strings.voiceDiscard,
                 onPressed: () => _run(composer.cancel),
                 icon: Icon(Icons.delete_outline_rounded, color: colors.error),
               ),
             if (!ready) ...[
               const SizedBox(width: 8),
-              const _Pulse(),
+              const RecordingPulse(),
             ] else
               IconButton(
                 key: const ValueKey('voice-listen'),
@@ -348,7 +560,7 @@ class VoicePanel extends StatelessWidget {
               ),
             const SizedBox(width: 8),
             clock,
-            const SizedBox(width: 12),
+            const SizedBox(width: 8),
             Expanded(
               child: held
                   ? Text(
@@ -369,9 +581,18 @@ class VoicePanel extends StatelessWidget {
                           : null,
                     ),
             ),
+            if (composer.phase == VoicePhase.locked && onDictate != null)
+              IconButton(
+                key: const ValueKey('voice-dictate'),
+                tooltip: strings.dictation,
+                visualDensity: VisualDensity.compact,
+                onPressed: onDictate,
+                icon: DictateIcon(color: colors.onSurfaceVariant),
+              ),
             if (composer.phase == VoicePhase.locked)
               IconButton(
                 key: const ValueKey('voice-stop'),
+                visualDensity: VisualDensity.compact,
                 tooltip: strings.voiceListen,
                 onPressed: () => _run(composer.stop),
                 icon: const Icon(Icons.stop_rounded),
@@ -389,14 +610,16 @@ class VoicePanel extends StatelessWidget {
   ];
 }
 
-class _Pulse extends StatefulWidget {
-  const _Pulse();
+/// Shows that the microphone is on.
+class RecordingPulse extends StatefulWidget {
+  const RecordingPulse({super.key});
 
   @override
-  State<_Pulse> createState() => _PulseState();
+  State<RecordingPulse> createState() => _PulseState();
 }
 
-class _PulseState extends State<_Pulse> with SingleTickerProviderStateMixin {
+class _PulseState extends State<RecordingPulse>
+    with SingleTickerProviderStateMixin {
   late final _blink = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 700),

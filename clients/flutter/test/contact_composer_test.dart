@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:twopchat_preview/engine/engine_service.dart';
 import 'package:twopchat_preview/l10n/app_localizations.dart';
+import 'package:twopchat_preview/media/dictation_bar.dart';
 import 'package:twopchat_preview/media/media_controller.dart';
 import 'package:twopchat_preview/media/voice.dart';
 import 'package:twopchat_preview/media/voice_composer.dart';
@@ -275,6 +278,239 @@ void main() {
       await close();
     });
   });
+
+  group('dictation', () {
+    const button = ValueKey('voice-button');
+    late List<MethodCall> calls;
+    late String heard;
+    PlatformException? failure;
+    Completer<String>? ending;
+
+    setUp(() {
+      calls = [];
+      heard = '';
+      failure = null;
+      ending = null;
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(mediaChannel, (call) async {
+            calls.add(call);
+            switch (call.method) {
+              case 'microphone':
+                return true;
+              case 'speechLanguages':
+                return {'ru': 'русский', 'en': 'английский', 'de': 'немецкий'};
+              case 'recordState':
+                return {'millis': 1500, 'level': 10, 'text': heard};
+              case 'dictate':
+                if (failure case final error?) throw error;
+                return null;
+              case 'dictateStop':
+                return ending?.future ?? heard;
+              default:
+                return null;
+            }
+          });
+    });
+    tearDown(
+      () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(mediaChannel, null),
+    );
+
+    List<String> names() => [
+      for (final call in calls)
+        if (call.method != 'recordState') call.method,
+    ];
+
+    Future<void> settle(WidgetTester tester) async {
+      for (var i = 0; i < 6; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+    }
+
+    Future<void> begin(WidgetTester tester) async {
+      await pump(tester, text: '');
+      await tester.tap(find.byKey(button));
+      await settle(tester);
+      expect(voice.phase, VoicePhase.locked);
+      await tester.tap(find.byKey(const ValueKey('voice-dictate')));
+      await settle(tester);
+      expect(voice.phase, VoicePhase.dictating);
+    }
+
+    testWidgets('writes into the field and sends the finished text', (
+      tester,
+    ) async {
+      await begin(tester);
+      heard = 'Привет, как';
+      await settle(tester);
+      expect(draft.text, 'Привет, как');
+      expect(regularSends, 0);
+      ending = Completer();
+      await tester.tap(find.byKey(button));
+      await tester.pump();
+      expect(voice.phase, VoicePhase.settling);
+      expect(regularSends, 0);
+      ending!.complete('Привет, как дела?');
+      await settle(tester);
+      expect(draft.text, 'Привет, как дела?');
+      expect(regularSends, 1);
+      expect(voice.phase, VoicePhase.idle);
+      expect(names(), isNot(contains('recordStop')));
+      await close();
+    });
+
+    testWidgets('begins by sliding the held button aside and up', (
+      tester,
+    ) async {
+      await pump(tester, text: '');
+      final finger = await tester.startGesture(
+        tester.getCenter(find.byKey(button)),
+      );
+      await tester.pump(const Duration(milliseconds: 300));
+      final target = find.byKey(const ValueKey('voice-dictate-target'));
+      expect(target, findsOneWidget);
+      await finger.moveTo(tester.getCenter(target));
+      // Lifted before the languages are known: nothing may be sent.
+      await finger.up();
+      await settle(tester);
+      expect(voice.phase, VoicePhase.dictating);
+      expect(names(), containsAllInOrder(['recordStart', 'dictate']));
+      expect(names(), isNot(contains('recordCancel')));
+      heard = 'Да';
+      await settle(tester);
+      await tester.tap(find.byKey(const ValueKey('dictation-done')));
+      await settle(tester);
+      expect((draft.text, regularSends), ('Да', 0));
+      expect(find.byKey(send), findsOneWidget);
+      await close();
+    });
+
+    testWidgets('keeps the newest words of a long text in view', (
+      tester,
+    ) async {
+      await begin(tester);
+      heard = 'слово ' * 80;
+      await settle(tester);
+      final scroll = tester
+          .widget<TextField>(find.byKey(const ValueKey('contact-draft')))
+          .scrollController!
+          .position;
+      expect(scroll.maxScrollExtent, greaterThan(0));
+      expect(scroll.pixels, scroll.maxScrollExtent);
+      await close();
+    });
+
+    testWidgets('touching the text ends it, so that it can be edited', (
+      tester,
+    ) async {
+      await begin(tester);
+      heard = 'Встреча в пять';
+      await settle(tester);
+      await tester.tap(find.byKey(const ValueKey('contact-draft')));
+      await settle(tester);
+      expect(voice.phase, VoicePhase.idle);
+      await tester.enterText(
+        find.byKey(const ValueKey('contact-draft')),
+        'Встреча в шесть',
+      );
+      expect(draft.text, 'Встреча в шесть');
+      await close();
+    });
+
+    testWidgets('is dropped with its text', (tester) async {
+      await begin(tester);
+      heard = 'Не то';
+      await settle(tester);
+      await tester.tap(find.byKey(const ValueKey('dictation-cancel')));
+      await settle(tester);
+      expect((draft.text, voice.phase), ('', VoicePhase.idle));
+      expect(names(), contains('recordCancel'));
+      await close();
+    });
+
+    testWidgets('does not touch a field that something else has changed', (
+      tester,
+    ) async {
+      await begin(tester);
+      heard = 'Раз';
+      await settle(tester);
+      draft.text = 'Другое';
+      heard = 'Раз два';
+      await settle(tester);
+      expect((draft.text, voice.phase), ('Другое', VoicePhase.idle));
+      await close();
+    });
+
+    testWidgets('hears all of it again in a chosen language and remembers it', (
+      tester,
+    ) async {
+      await begin(tester);
+      expect(calls.lastWhere((it) => it.method == 'dictate').arguments, {
+        'language': 'en',
+      });
+      await tester.tap(find.byKey(const ValueKey('dictation-language')));
+      await settle(tester);
+      await tester.tap(find.byKey(const ValueKey('dictation-ru')));
+      await settle(tester);
+      expect(calls.lastWhere((it) => it.method == 'dictate').arguments, {
+        'language': 'ru',
+      });
+      expect(voice.hub.dictationLanguage, 'ru');
+      expect(voice.phase, VoicePhase.dictating);
+      expect(names().where((it) => it == 'recordStart'), hasLength(1));
+      await close();
+    });
+
+    testWidgets('offers a missing language and turns the microphone off', (
+      tester,
+    ) async {
+      failure = PlatformException(
+        code: 'asrPack',
+        details: {
+          'code': 'de',
+          'title': 'немецкий',
+          'name': 'fr-de',
+          'path': '/speech',
+          'bytes': 31000000,
+          'languages': 'немецкий, французский',
+        },
+      );
+      await pump(tester, text: '');
+      await tester.tap(find.byKey(button));
+      await settle(tester);
+      await tester.tap(find.byKey(const ValueKey('voice-dictate')));
+      await settle(tester);
+      expect(voice.phase, VoicePhase.idle);
+      expect(names(), contains('recordCancel'));
+      expect(find.byKey(const ValueKey('dictation-download')), findsOneWidget);
+      await close();
+    });
+
+    testWidgets('says so when nothing was heard', (tester) async {
+      await begin(tester);
+      await tester.tap(find.byKey(button));
+      await settle(tester);
+      expect(regularSends, 0);
+      expect(find.text('No speech detected'), findsOneWidget);
+      await close();
+    });
+
+    testWidgets('is not offered on Windows', (tester) async {
+      await pump(tester, text: '');
+      await tester.tap(find.byKey(button));
+      await settle(tester);
+      expect(voice.phase, VoicePhase.locked);
+      expect(find.byKey(const ValueKey('voice-dictate')), findsNothing);
+      await close();
+    }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+  });
+
+  test('the first language of dictation follows the application', () {
+    const codes = ['ru', 'en', 'uz-Latn'];
+    expect(defaultSpeechLanguage(codes, const Locale('ru')), 'ru');
+    expect(defaultSpeechLanguage(codes, const Locale('uz')), 'uz-Latn');
+    expect(defaultSpeechLanguage(codes, const Locale('pl')), 'en');
+  });
 }
 
 class _UnusedHub implements MessengerHub {
@@ -283,6 +519,13 @@ class _UnusedHub implements MessengerHub {
 
   @override
   late final voice = VoicePlayback(engine);
+
+  @override
+  String? dictationLanguage;
+
+  @override
+  Future<void> setDictationLanguage(String code) async =>
+      dictationLanguage = code;
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
