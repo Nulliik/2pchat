@@ -328,6 +328,16 @@
       }
     }
   },
+  "voiceLanguage": "Transcription language",
+  "voiceAuto": "Detect automatically",
+  "voicePack": "Download language pack?",
+  "voicePackPrivacy": "GitHub will see the pack request and connection IP address. Audio stays on this device.",
+  "voiceDownloading": "Downloading pack…",
+  "voiceTranscribe": "Transcribe on device",
+  "voiceCollapse": "Hide transcript",
+  "voiceTranscribing": "Transcribing…",
+  "voiceNoSpeech": "No speech detected",
+  "voiceRetry": "Transcription failed. Tap to retry.",
   "voice": "Voice message",
   "voiceRecord": "Record a voice message",
   "voiceDiscard": "Discard",

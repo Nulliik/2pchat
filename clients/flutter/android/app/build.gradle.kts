@@ -8,6 +8,7 @@ plugins {
 }
 
 val goCore = rootProject.file("../../../2pchatGO/android/core-go")
+val asrOutput = layout.buildDirectory.dir("generated/voiceAsr")
 val previewLibraries = layout.buildDirectory.dir("generated/previewJniLibs")
 
 // The bridge transport executable, pinned by hash.
@@ -47,6 +48,10 @@ android {
         versionName = flutter.versionName
     }
 
+    sourceSets.getByName("main").assets.srcDir(asrOutput.get().dir("assets"))
+    sourceSets.getByName("main").jniLibs.srcDir(asrOutput.get().dir("jniLibs"))
+    // Let Android map the weights directly while keeping Flutter's kernel_blob.bin compressed.
+    androidResources.noCompress += listOf("tzf", "onnx", "tinylid.bin")
     sourceSets.getByName("main").jniLibs.srcDir(previewLibraries.get().asFile)
     sourceSets.getByName("main").jniLibs.srcDir(bridgeLibraries.get().asFile)
     packaging.jniLibs.keepDebugSymbols.add("**/liblyrebird.so")
@@ -130,7 +135,28 @@ val buildPreviewCore by tasks.registering {
     }
 }
 
-tasks.named("preBuild") { dependsOn(buildPreviewCore, unpackBridgeTransport) }
+val buildVoiceAsr by tasks.registering {
+    val script = rootProject.file("../tool/build_tinyasr.py")
+    inputs.file(goCore.resolve("pkg/engine/speech_models.json"))
+    inputs.files(script, rootProject.file("../tool/build_tinyasr.sha256"), file("src/main/cpp/transcribe.c"))
+    inputs.file(previewNdk.map { it.file("source.properties") })
+    outputs.dir(asrOutput)
+    doLast {
+        val os = System.getProperty("os.name").lowercase()
+        val windows = os.startsWith("windows")
+        val host = if (windows) "windows" else if (os.startsWith("mac")) "darwin" else "linux"
+        val bin = previewNdk.get().asFile.resolve("toolchains/llvm/prebuilt/$host-x86_64/bin")
+        val clang = bin.resolve(if (windows) "clang.exe" else "clang")
+        val process = ProcessBuilder(
+            if (windows) "python" else "python3", script.absolutePath, clang.absolutePath,
+            asrOutput.get().asFile.absolutePath,
+        ).redirectErrorStream(true).start()
+        process.inputStream.bufferedReader().useLines { lines -> lines.forEach { logger.lifecycle(it) } }
+        check(process.waitFor() == 0) { "TinyASR build failed. See clients/flutter/README.md" }
+    }
+}
+
+tasks.named("preBuild") { dependsOn(buildPreviewCore, unpackBridgeTransport, buildVoiceAsr) }
 
 dependencies {
     implementation(files("libs/yggdrasil.aar"))

@@ -37,6 +37,8 @@ internal class MediaChannel(
 ) : AutoCloseable {
     private val channel = MethodChannel(messenger, "2pchat/media")
     private val worker = Executors.newSingleThreadExecutor()
+    private val packs = SpeechPacks(activity)
+    private val recognition = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
     private val players = mutableMapOf<Int, Player>()
     private var last = 0
@@ -70,6 +72,26 @@ internal class MediaChannel(
                 players.remove(call.argument<Int>("id"))?.close()
                 keepScreen()
                 result.success(null)
+            }
+            "speechLanguages" -> background(result) { packs.languages() }
+            "transcribe" -> {
+                val language = call.argument<String>("language")
+                val media = SealedMedia(call.argument<Number>("handle")!!.toLong())
+                val assets = activity.assets
+                recognition.execute {
+                    val value = runCatching {
+                        TinyAsr(assets, packs, language).use { asr ->
+                            levels(media, asr)
+                            asr.finish()
+                        }
+                    }
+                    main.post {
+                        value.fold({ result.success(it) }, {
+                            if (it is MissingPack) result.error("asrPack", "Missing language pack", it.details)
+                            else result.error("asr", "Transcription failed", null)
+                        })
+                    }
+                }
             }
             "levels" -> {
                 val media = SealedMedia(call.argument<Number>("handle")!!.toLong())
@@ -140,6 +162,7 @@ internal class MediaChannel(
         recorder = null
         permission = null
         worker.shutdown()
+        recognition.shutdown()
     }
 
     private inner class Player(id: Int, call: MethodCall, opened: MethodChannel.Result) : AutoCloseable {
@@ -460,7 +483,7 @@ internal class MediaChannel(
         fun min255(value: Int) = if (value > 255) 255 else value
 
         /** The loudness of each 50 ms and the length, decoded from a recording. */
-        fun levels(media: SealedMedia): Map<String, Any> {
+        fun levels(media: SealedMedia, asr: TinyAsr? = null): Map<String, Any> {
             val extractor = MediaExtractor()
             var codec: MediaCodec? = null
             try {
@@ -474,6 +497,8 @@ internal class MediaChannel(
                 codec = decoder
                 decoder.configure(format, null, null, 0)
                 decoder.start()
+                var output = format
+                var complete = false
                 var window = decoderWindow(format)
                 val out = ByteArrayOutputStream()
                 val info = MediaCodec.BufferInfo()
@@ -483,6 +508,7 @@ internal class MediaChannel(
                 var idle = 0
                 var total = 0L
                 var perSecond = window * 20
+                var seconds = 0.0
                 while (out.size() < MAX_LEVELS && idle < 300) {
                     if (!fed) {
                         val input = decoder.dequeueInputBuffer(0)
@@ -499,7 +525,8 @@ internal class MediaChannel(
                     }
                     val index = decoder.dequeueOutputBuffer(info, 10_000)
                     if (index == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
-                        window = decoderWindow(decoder.outputFormat)
+                        output = decoder.outputFormat
+                        window = decoderWindow(output)
                         perSecond = window * 20
                         continue
                     }
@@ -512,7 +539,11 @@ internal class MediaChannel(
                     pcm.position(info.offset)
                     pcm.limit(info.offset + info.size)
                     val shorts = pcm.asShortBuffer()
-                    while (shorts.hasRemaining()) {
+                    if (asr != null) {
+                        seconds += shorts.remaining().toDouble() / perSecond
+                        require(seconds <= 605)
+                        if (shorts.hasRemaining()) asr.accept(output, shorts)
+                    } else while (shorts.hasRemaining()) {
                         peak = max(peak, abs(shorts.get().toInt()))
                         total++
                         if (++counted >= window) {
@@ -522,8 +553,12 @@ internal class MediaChannel(
                         }
                     }
                     decoder.releaseOutputBuffer(index, false)
-                    if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) break
+                    if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) {
+                        complete = true
+                        break
+                    }
                 }
+                check(asr == null || complete)
                 if (counted > 0) out.write(min255(peak shr 7))
                 return mapOf("levels" to out.toByteArray(), "millis" to total * 1000 / perSecond)
             } finally {

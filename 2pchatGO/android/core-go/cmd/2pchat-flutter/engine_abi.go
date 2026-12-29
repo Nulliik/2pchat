@@ -487,6 +487,8 @@ func engineDispatch(req engineRequest) engineResponse {
 			return engineResponse{Error: errorCode(err)}
 		}
 		return engineResponse{Update: found}
+	case "speechDownload":
+		err = e.DownloadSpeechPack(req.Name, req.Path, req.Tor)
 	case "updateDownload":
 		path, err := e.DownloadUpdate(req.Path, req.Tor)
 		if err != nil {

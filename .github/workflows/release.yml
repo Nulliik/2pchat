@@ -77,6 +77,9 @@ jobs:
           go-version-file: 2pchatGO/android/core-go/go.mod
           cache-dependency-path: 2pchatGO/android/core-go/go.sum
 
+      - name: Android Rust targets for TinyASR
+        run: rustup target add aarch64-linux-android thumbv7neon-linux-androideabi x86_64-linux-android
+
       - name: Flutter
         shell: bash
         run: |

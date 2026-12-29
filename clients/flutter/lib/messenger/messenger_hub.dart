@@ -1158,7 +1158,7 @@ class MessengerHub extends ChangeNotifier {
   late final wallpapers = ChatWallpapers(profile, engine);
   late final stickers = StickerPacks(profile, engine);
   late final gifs = SavedGifs(profile, engine);
-  late final voice = VoicePlayback(engine);
+  late final voice = VoicePlayback(engine, hideAddress: () => hidesAddress);
   late final posters = VideoPosters(engine);
   late final previews = FilePreviews(engine);
   late final network = NetworkSettings(profile);

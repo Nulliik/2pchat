@@ -4,6 +4,8 @@
 
 | Component | Where | License |
 | --- | --- | --- |
+| [TinyASR and TinyLID](https://github.com/dkaraush/tinyasr/tree/8bdecc4d2bdd3eb53f3c7961372f8b102ea86dd0) | Android, including en-ru-uk and language detection weights | GPL-3.0-or-later with [app store permission](https://github.com/dkaraush/tinyasr/blob/8bdecc4d2bdd3eb53f3c7961372f8b102ea86dd0/LICENSE-EXCEPTION.md). The APK contains both notices in `assets/asr`. |
+| [Silero VAD](https://github.com/snakers4/silero-vad) | Android speech detection | [MIT](clients/flutter/assets/licenses/Silero-VAD.txt) |
 | [Yggdrasil](https://github.com/yggdrasil-network/yggdrasil-go) | Windows: v0.5.15, `2pchat_mesh.exe`. Android: commit `b88fec63`, `libgojni.so` | LGPLv3 with an exception for combined works |
 | [wireguard-go](https://git.zx2c4.com/wireguard-go/) (tun, netstack) | Windows, Android | MIT |
 | [Tor](https://www.torproject.org/) | Windows: Tor Expert Bundle 16.0.3, with its notices in the folder `tor`. Android: [tor-android](https://github.com/guardianproject/tor-android) 0.4.9.11 | BSD 3-Clause |

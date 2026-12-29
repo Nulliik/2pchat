@@ -147,7 +147,22 @@ class VoiceRecorder extends ChangeNotifier {
 
 /// Plays voice messages of the application, one at a time.
 class VoicePlayback extends ChangeNotifier {
-  VoicePlayback(this._engine);
+  VoicePlayback(this._engine, {this.hideAddress});
+  final bool Function()? hideAddress;
+  final _downloads = <String, Future<void>>{};
+
+  Future<void> downloadPack(String name, String path) =>
+      _downloads.putIfAbsent(name, () async {
+        try {
+          await _engine.downloadSpeechPack(
+            name,
+            path,
+            tor: hideAddress?.call() ?? true,
+          );
+        } finally {
+          _downloads.remove(name);
+        }
+      });
 
   final EngineService _engine;
   final _levels = <String, Future<VoiceLevels?>>{};
@@ -172,7 +187,11 @@ class VoicePlayback extends ChangeNotifier {
   Duration? length(String meta) => isCurrent(meta) ? _player?.duration : null;
 
   /// Plays a message, or pauses the one that plays.
-  Future<void> toggle(String peer, String meta, {required bool outgoing}) async {
+  Future<void> toggle(
+    String peer,
+    String meta, {
+    required bool outgoing,
+  }) async {
     if (isCurrent(meta) && _player != null) {
       await _player!.toggle();
       return;
@@ -238,6 +257,36 @@ class VoicePlayback extends ChangeNotifier {
       ..dispose();
     notifyListeners();
     if (handle != null) await _engine.closeMedia(handle);
+  }
+
+  // Share an in-flight job if scrolling recreates its bubble. Once complete,
+  // only the mounted bubble holds the text. No history or search index entry.
+  final _jobs = <(String, String, bool, String?), Future<String>>{};
+
+  Future<String> transcribe(
+    String peer,
+    String meta, {
+    required bool outgoing,
+    String? language,
+  }) {
+    final key = (peer, meta, outgoing, language);
+    return _jobs.putIfAbsent(key, () async {
+      try {
+        final handle = await _engine.openMedia(peer, meta, outgoing: outgoing);
+        try {
+          final text = await mediaChannel.invokeMethod<String>('transcribe', {
+            'handle': handle,
+            'language': ?language,
+          });
+          if (text == null) throw const MediaFailure();
+          return text.trim();
+        } finally {
+          await _engine.closeMedia(handle);
+        }
+      } finally {
+        _jobs.remove(key);
+      }
+    });
   }
 
   /// Remembers what is known of a recording made here.

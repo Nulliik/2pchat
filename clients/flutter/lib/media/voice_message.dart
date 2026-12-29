@@ -1,5 +1,7 @@
+import 'dart:io';
 import 'dart:math' as math;
 
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:material_ui/material_ui.dart';
 
 import '../l10n/app_localizations.dart';
@@ -35,6 +37,142 @@ class VoiceMessage extends StatefulWidget {
 class _VoiceMessageState extends State<VoiceMessage> {
   VoiceLevels? _levels;
   bool _asked = false;
+  String? _transcript;
+  bool _expanded = false;
+  bool _working = false;
+  bool _failed = false;
+
+  bool _downloading = false;
+  String? _language;
+
+  Future<void> _chooseLanguage() async {
+    if (_working) return;
+    final strings = AppLocalizations.of(context);
+    final languages = await mediaChannel.invokeMapMethod<String, String>(
+      'speechLanguages',
+    );
+    if (!mounted || languages == null || _working) return;
+    final codes = languages.keys.toList()
+      ..sort((a, b) => languages[a]!.compareTo(languages[b]!));
+    codes.insert(0, '');
+    final code = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(strings.voiceLanguage),
+        content: SizedBox(
+          width: 320,
+          height: 400,
+          child: ListView.builder(
+            itemCount: codes.length,
+            itemBuilder: (context, i) {
+              final code = codes[i];
+              return ListTile(
+                key: ValueKey('speech-$code'),
+                title: Text(languages[code] ?? strings.voiceAuto),
+                selected: code == (_language ?? ''),
+                onTap: () => Navigator.pop(context, code),
+              );
+            },
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text(strings.cancel),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || code == null || _working) return;
+    _language = code.isEmpty ? null : code;
+    _transcript = null;
+    await _toggleTranscript();
+  }
+
+  Future<bool> _confirmPack(Map pack) async {
+    final strings = AppLocalizations.of(context);
+    final size = ((pack['bytes'] as int) / 1000000).toStringAsFixed(1);
+    return await showDialog<bool>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: Text(strings.voicePack),
+            content: SingleChildScrollView(
+              child: Text(
+                "${strings.voiceLanguage} — ${pack['title']}\n\n${pack['languages']} · $size MB\n\n${strings.voicePackPrivacy}",
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: Text(strings.cancel),
+              ),
+              FilledButton(
+                key: const ValueKey('speech-download'),
+                onPressed: () => Navigator.pop(context, true),
+                child: Text(strings.groupDownload),
+              ),
+            ],
+          ),
+        ) ??
+        false;
+  }
+
+  Future<String> _recognize(String? code) => widget.playback.transcribe(
+    widget.peer,
+    widget.meta,
+    outgoing: widget.outgoing,
+    language: code,
+  );
+
+  Future<void> _toggleTranscript() async {
+    if (_working || _transcript != null) {
+      setState(() => _expanded = !_expanded);
+      return;
+    }
+    setState(() {
+      _expanded = true;
+      _working = true;
+      _failed = false;
+    });
+    try {
+      String text;
+      try {
+        text = await _recognize(_language);
+      } on PlatformException catch (error) {
+        if (error.code != 'asrPack') rethrow;
+        if (!mounted || !_expanded) return;
+        final pack = error.details as Map;
+        if (!await _confirmPack(pack)) {
+          if (mounted) {
+            setState(() {
+              _expanded = false;
+              _language = null;
+            });
+          }
+          return;
+        }
+        if (!mounted) return;
+        setState(() => _downloading = true);
+        await widget.playback.downloadPack(
+          pack['name'] as String,
+          pack['path'] as String,
+        );
+        if (!mounted || !_expanded) return;
+        setState(() => _downloading = false);
+        text = await _recognize(pack['code'] as String);
+      }
+      if (mounted) setState(() => _transcript = text);
+    } catch (_) {
+      if (mounted) setState(() => _failed = true);
+    } finally {
+      if (mounted) {
+        setState(() {
+          _working = false;
+          _downloading = false;
+        });
+      }
+    }
+  }
 
   @override
   void initState() {
@@ -79,7 +217,10 @@ class _VoiceMessageState extends State<VoiceMessage> {
       final playing = playback.isPlaying(meta);
       final length = playback.length(meta) ?? _levels?.length;
       final shown = current ? playback.position(meta) ?? length : length;
-      final accent = widget.outgoing ? colors.onPrimaryContainer : colors.primary;
+      final accent = widget.outgoing
+          ? colors.onPrimaryContainer
+          : colors.primary;
+      final canTranscribe = Platform.isAndroid && widget.name == null;
       return SizedBox(
         width: 280,
         child: Column(
@@ -164,8 +305,91 @@ class _VoiceMessageState extends State<VoiceMessage> {
                     ],
                   ),
                 ),
+                if (canTranscribe)
+                  IconButton(
+                    key: const ValueKey('voice-transcribe'),
+                    tooltip: _failed
+                        ? strings.voiceRetry
+                        : _expanded
+                        ? strings.voiceCollapse
+                        : strings.voiceTranscribe,
+                    style: IconButton.styleFrom(
+                      foregroundColor: accent,
+                      backgroundColor: accent.withValues(alpha: .10),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(13),
+                      ),
+                    ),
+                    onLongPress: _chooseLanguage,
+                    onPressed: _toggleTranscript,
+                    icon: _working && !_expanded
+                        ? const SizedBox.square(
+                            dimension: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : _failed
+                        ? const Icon(Icons.refresh_rounded)
+                        : _expanded
+                        ? const Icon(Icons.keyboard_arrow_up_rounded)
+                        : const Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.arrow_forward_rounded, size: 17),
+                              Text(
+                                'A',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 16,
+                                ),
+                              ),
+                            ],
+                          ),
+                  ),
               ],
             ),
+            if (canTranscribe && _expanded)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Semantics(
+                  liveRegion: true,
+                  child: _working
+                      ? Row(
+                          children: [
+                            SizedBox.square(
+                              dimension: 15,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: accent,
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Flexible(
+                              child: Text(
+                                _downloading
+                                    ? strings.voiceDownloading
+                                    : strings.voiceTranscribing,
+                              ),
+                            ),
+                          ],
+                        )
+                      : _failed
+                      ? TextButton(
+                          onPressed: _toggleTranscript,
+                          child: Text(strings.voiceRetry),
+                        )
+                      : Text(
+                          _transcript?.isNotEmpty == true
+                              ? _transcript!
+                              : strings.voiceNoSpeech,
+                          key: const ValueKey('voice-transcript'),
+                          style: theme.textTheme.bodyLarge?.copyWith(
+                            color: widget.outgoing
+                                ? colors.onPrimaryContainer
+                                : colors.onSurface,
+                          ),
+                        ),
+                ),
+              ),
           ],
         ),
       );

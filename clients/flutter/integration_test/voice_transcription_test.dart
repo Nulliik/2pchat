@@ -1,0 +1,131 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:integration_test/integration_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:twopchat_preview/l10n/app_localizations.dart';
+import 'package:twopchat_preview/media/voice_message.dart';
+import 'package:twopchat_preview/messenger/messenger_hub.dart';
+import 'package:twopchat_preview/profile/preview_profile.dart';
+
+import 'sample_media.dart';
+
+class _Profile extends PreviewProfile {
+  const _Profile(this.folder);
+  final Directory folder;
+  @override
+  Future<Directory> directory() async => folder;
+}
+
+void main() {
+  IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  // Optionally supply a synthetic spoken AAC recording to exercise recognition.
+  const speech = String.fromEnvironment('ASR_SAMPLE');
+  const expected = String.fromEnvironment('ASR_WORD');
+  const count = int.fromEnvironment('ASR_COUNT', defaultValue: 1);
+  testWidgets('a sealed voice message expands and collapses without playing', (
+    tester,
+  ) async {
+    final folder = await Directory.systemTemp.createTemp('voice-transcript-');
+    final hub = await MessengerHub.open(_Profile(folder));
+    addTearDown(() async {
+      await tester.pumpWidget(const SizedBox());
+      await hub.close();
+      await folder.delete(recursive: true);
+    });
+    final meta = await hub.engine.prepareData(
+      base64Decode(speech.isEmpty ? sampleVoice : speech),
+      'voice_1.m4a',
+      'b' * 32,
+    );
+    Future<void> mount(String? name) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: Center(
+              child: VoiceMessage(
+                key: ValueKey(name),
+                playback: hub.voice,
+                peer: hub.fingerprint,
+                meta: meta,
+                outgoing: true,
+                name: name,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+    }
+
+    final button = find.byKey(const ValueKey('voice-transcribe'));
+    final transcript = find.byKey(const ValueKey('voice-transcript'));
+    await mount('music.m4a');
+    expect(button, findsNothing);
+    await mount(null);
+    expect(transcript, findsNothing);
+    await tester.tap(button);
+    if (const bool.fromEnvironment('ASR_DOWNLOAD')) {
+      final download = find.byKey(const ValueKey('speech-download'));
+      Future<void> waitForPrompt() async {
+        for (var i = 0; i < 150 && download.evaluate().isEmpty; i++) {
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+        expect(download, findsOneWidget);
+        await tester.pump(const Duration(milliseconds: 400));
+      }
+
+      await waitForPrompt();
+      await tester.tap(
+        find.text(AppLocalizations.of(tester.element(button)).cancel),
+      );
+      await tester.pumpAndSettle();
+      expect(transcript, findsNothing);
+      await tester.tap(button);
+      await waitForPrompt();
+      await tester.tap(download);
+    }
+    for (var i = 0; i < 600 && transcript.evaluate().isEmpty; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(transcript, findsOneWidget);
+    final text = tester.widget<Text>(transcript).data!;
+    if (speech.isEmpty) {
+      expect(text, AppLocalizations.of(tester.element(button)).voiceNoSpeech);
+    } else {
+      expect(expected, isNotEmpty);
+      expect(
+        expected.toLowerCase().allMatches(text.toLowerCase()).length,
+        greaterThanOrEqualTo(count),
+      );
+    }
+    expect(hub.voice.isPlaying(meta), isFalse);
+    await tester.tap(button);
+    await tester.pump();
+    expect(transcript, findsNothing);
+    await tester.tap(button);
+    await tester.pump();
+    expect(tester.widget<Text>(transcript).data, text);
+    await tester.longPress(button);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('speech-')), findsOneWidget);
+    await tester.tap(
+      find.text(AppLocalizations.of(tester.element(button)).cancel),
+    );
+    await tester.pumpAndSettle();
+    if (speech.isNotEmpty) {
+      final tone = await hub.engine.prepareData(
+        base64Decode(sampleVoice),
+        'voice_2.m4a',
+        'c' * 32,
+      );
+      expect(
+        await hub.voice.transcribe(hub.fingerprint, tone, outgoing: true),
+        isEmpty,
+      );
+    }
+  }, skip: !Platform.isAndroid);
+}
