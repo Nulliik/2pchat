@@ -12,7 +12,7 @@ internal class TinyAsr(
     private val packs: SpeechPacks,
     private val language: String?,
 ) : AutoCloseable {
-    private external fun detect(assets: AssetManager, samples: FloatArray, count: Int, candidates: String): String?
+    private external fun detect(assets: AssetManager, samples: FloatArray, count: Int, candidates: String, confidence: FloatArray): String?
     private external fun begin(assets: AssetManager, language: String, weights: java.nio.ByteBuffer?): Long
     private external fun push(handle: Long, samples: FloatArray, count: Int)
     private external fun next(handle: Long): ByteArray?
@@ -57,12 +57,13 @@ internal class TinyAsr(
     private fun flush() {
         if (used == 0) return
         if (handle == 0L) {
-            val code = language ?: checkNotNull(detect(assets, samples, used, packs.candidates))
+            val confidence = FloatArray(1) { 1f }
+            val code = language ?: checkNotNull(detect(assets, samples, used, packs.candidates, confidence))
             if (code.isEmpty()) {
                 used = 0
                 return
             }
-            handle = begin(assets, code, packs.weights(code))
+            handle = begin(assets, code, packs.weights(code, confidence[0] < SURE))
             check(handle != 0L)
         }
         push(handle, samples, used)
@@ -102,6 +103,9 @@ internal class TinyAsr(
     }
 
     companion object {
+        /** Below this the detected language is only a guess. */
+        private const val SURE = 0.6f
+
         init { System.loadLibrary("voice_asr") }
     }
 }

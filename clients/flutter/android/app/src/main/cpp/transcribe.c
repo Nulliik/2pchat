@@ -31,7 +31,8 @@ static AAsset *asset(AAssetManager *manager, const char *path) {
 
 // The first block doubles as the sample for language identification.
 JNIEXPORT jstring JNICALL JNI(detect)(JNIEnv *env, jobject self, jobject assets,
-                                    jfloatArray samples, jint count, jstring candidates) {
+                                    jfloatArray samples, jint count, jstring candidates,
+                                    jfloatArray confidence) {
     AAssetManager *manager = AAssetManager_fromJava(env, assets);
     if (!manager || count < 1 || count > (*env)->GetArrayLength(env, samples)) return NULL;
     AAsset *vad = asset(manager, "asr/silero_vad.onnx");
@@ -41,12 +42,13 @@ JNIEXPORT jstring JNICALL JNI(detect)(JNIEnv *env, jobject self, jobject assets,
     if (lid) AAsset_close(lid);
     char lang[32] = {0};
     int detected = -1;
+    float p = 0;
     if (detector && tinylid_set_vad(detector, AAsset_getBuffer(vad), AAsset_getLength(vad)) == 0) {
         jfloat *pcm = (*env)->GetFloatArrayElements(env, samples, NULL);
         if (pcm) {
             const char *codes = (*env)->GetStringUTFChars(env, candidates, NULL);
             if (codes) {
-                detected = tinylid_detect(detector, pcm, count, codes, lang, sizeof lang, NULL);
+                detected = tinylid_detect(detector, pcm, count, codes, lang, sizeof lang, &p);
                 (*env)->ReleaseStringUTFChars(env, candidates, codes);
             }
             (*env)->ReleaseFloatArrayElements(env, samples, pcm, JNI_ABORT);
@@ -54,6 +56,7 @@ JNIEXPORT jstring JNICALL JNI(detect)(JNIEnv *env, jobject self, jobject assets,
     }
     if (detector) tinylid_free(detector);
     AAsset_close(vad);
+    (*env)->SetFloatArrayRegion(env, confidence, 0, 1, &p);
     return detected < 0 ? NULL : (*env)->NewStringUTF(env, lang);
 }
 

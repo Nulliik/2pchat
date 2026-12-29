@@ -469,6 +469,13 @@ class EngineService extends ChangeNotifier {
     required bool tor,
   }) => _run('speechDownload', {'name': name, 'path': path, 'tor': tor});
 
+  Future<int> speechPackProgress(String name) async =>
+      ((await _call('speechProgress', {'name': name}))['size'] as num? ?? 0)
+          .toInt();
+
+  Future<void> cancelSpeechPack(String name) =>
+      _run('speechCancel', {'name': name});
+
   Future<void> cancelUpdate() => _run('updateCancel');
 
   Future<void> unpackUpdate(String package, String folder) =>
