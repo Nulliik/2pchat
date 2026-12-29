@@ -13,7 +13,7 @@ internal class TinyAsr(
     private val language: String?,
 ) : AutoCloseable {
     private external fun detect(assets: AssetManager, samples: FloatArray, count: Int, candidates: String, confidence: FloatArray): String?
-    private external fun begin(assets: AssetManager, language: String, weights: java.nio.ByteBuffer?): Long
+    private external fun begin(assets: AssetManager, language: String, weights: java.nio.ByteBuffer): Long
     private external fun push(handle: Long, samples: FloatArray, count: Int)
     private external fun next(handle: Long): ByteArray?
     private external fun end(handle: Long)

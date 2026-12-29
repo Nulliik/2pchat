@@ -1,4 +1,4 @@
-"""Build the Android recognizer from pinned source, without downloading unrelated languages."""
+"""Build the Android recognizer from pinned source. The speech models are not in the package."""
 import gzip
 import hashlib
 import os
@@ -9,7 +9,7 @@ import sys
 import tempfile
 import urllib.request
 
-REVISION = "8bdecc4d2bdd3eb53f3c7961372f8b102ea86dd0"
+REVISION = "ded454fb883c967cbb970a866170ada4b7f85fc9"
 BASE = f"https://raw.githubusercontent.com/dkaraush/tinyasr/{REVISION}/"
 TARGETS = {
     "arm64-v8a": ("aarch64-linux-android", "aarch64-linux-android24"),
@@ -21,7 +21,9 @@ CACHE = ROOT / "android/.gradle/tinyasr"
 
 
 def prepare(source, assets):
-    assets.mkdir(parents=True, exist_ok=True)
+    # What an earlier version put here must not get into the package.
+    shutil.rmtree(assets, ignore_errors=True)
+    assets.mkdir(parents=True)
     shutil.copyfile(ROOT.parents[1] / "2pchatGO/android/core-go/pkg/engine/speech_models.json", assets / "languages.json")
     for line in Path(__file__).with_name("tinyasr.sha256").read_text().splitlines():
         digest, name = line.split()

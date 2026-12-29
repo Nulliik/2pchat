@@ -23,7 +23,7 @@ internal class SpeechPacks(context: Context) {
         } to catalog
     }
 
-    private val codes get() = listOf("ru", "en", "uk") + models.first.keys
+    private val codes get() = models.first.keys
     // Ukrainian shares weights with Russian and English, but is manual only.
     val candidates get() = codes.filterNot { it == "uk" }.joinToString(",")
 
@@ -41,7 +41,7 @@ internal class SpeechPacks(context: Context) {
         file(id).let { it.isFile && it.length() == models.second.getJSONObject(id).getLong("raw") }
 
     /** The languages that need no download. */
-    fun ready() = codes.filter { code -> models.first[code]?.let(::installed) ?: true }
+    fun ready() = codes.filter { installed(models.first.getValue(it)) }
 
     /** The packs that were downloaded. */
     fun list(): List<Map<String, Any>> = models.second.keys().asSequence().filter(::installed).map { id ->
@@ -58,9 +58,8 @@ internal class SpeechPacks(context: Context) {
     private fun languagesOf(id: String) =
         models.first.filterValues { it == id }.keys.joinToString { title(it) }
 
-    fun weights(code: String, unsure: Boolean = false): ByteBuffer? {
-        require(code in codes)
-        val id = models.first[code] ?: return null
+    fun weights(code: String, unsure: Boolean = false): ByteBuffer {
+        val id = requireNotNull(models.first[code])
         val pack = models.second.getJSONObject(id)
         val hash = pack.getString("sha256")
         val file = file(id)

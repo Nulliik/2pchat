@@ -282,6 +282,7 @@
   "voiceAuto": "Detectar automáticamente",
   "voicePack": "¿Descargar paquete de idiomas?",
   "voicePackPrivacy": "GitHub verá la solicitud del paquete y la IP de conexión. El audio permanece en el dispositivo.",
+  "voicePackLicense": "Modelo: TinyASR, de terceros, licencia Apache 2.0.",
   "voicePackUnsure": "El idioma se detectó con poca certeza.",
   "voicePackOther": "Otro idioma",
   "voicePackFailed": "El paquete no se descargó. Compruebe la conexión y toque para continuar.",

@@ -121,6 +121,7 @@ class _VoiceMessageState extends State<VoiceMessage> {
       if (pack['unsure'] == true) strings.voicePackUnsure,
       "${pack['languages']} · ${_megabytes(pack['bytes'] as int)} MB",
       strings.voicePackPrivacy,
+      strings.voicePackLicense,
     ].join('\n\n');
     return showDialog<_PackAnswer>(
       context: context,

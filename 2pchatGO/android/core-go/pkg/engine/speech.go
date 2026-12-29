@@ -98,7 +98,7 @@ func (e *Engine) downloadSpeechPack(name string, pack speechPack, dir string, to
 		s.mu.Unlock()
 	}()
 	if base == "" {
-		base = "https://raw.githubusercontent.com/dkaraush/tinyasr/8bdecc4d2bdd3eb53f3c7961372f8b102ea86dd0/models/"
+		base = "https://raw.githubusercontent.com/dkaraush/tinyasr/ded454fb883c967cbb970a866170ada4b7f85fc9/models/"
 	}
 	if pause == 0 {
 		pause = 2 * time.Second
