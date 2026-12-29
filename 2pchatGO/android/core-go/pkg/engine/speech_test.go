@@ -172,7 +172,7 @@ func TestSpeechDownloadNetwork(t *testing.T) {
 		t.Skip("needs the internet")
 	}
 	e, dir := startNode(t, newSeed(t), t.TempDir()).Engine, t.TempDir()
-	if err := e.DownloadSpeechPack("en-ru-uk", dir, false); err != nil {
+	if err := e.DownloadSpeechPack("fr-de", dir, false); err != nil {
 		t.Fatal(err)
 	}
 }

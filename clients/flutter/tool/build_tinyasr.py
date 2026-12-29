@@ -1,4 +1,4 @@
-"""Build the Android recognizer from pinned source. The speech models are not in the package."""
+"""Build the Android recognizer from pinned source. Other speech models are downloaded by the user."""
 import gzip
 import hashlib
 import os

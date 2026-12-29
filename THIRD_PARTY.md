@@ -2,11 +2,11 @@
 
 2PChat itself is under the [WTFPL+](LICENSE.txt). The packages also contain the components below, under their own licenses.
 
-The speech models of TinyASR are a separate third-party module. The packages do not contain them: the Android client downloads a model from the TinyASR repository when the user confirms it.
+TinyASR and its speech models are third-party work under their own license. The APK contains the model for Russian, English and Ukrainian; the Android client downloads the others from the TinyASR repository when the user confirms it.
 
 | Component | Where | License |
 | --- | --- | --- |
-| [TinyASR and TinyLID](https://github.com/dkaraush/tinyasr/tree/ded454fb883c967cbb970a866170ada4b7f85fc9) | Android: the recognizer `libvoice_asr.so` and the language detection weights. The [speech models](https://github.com/dkaraush/tinyasr/tree/ded454fb883c967cbb970a866170ada4b7f85fc9/models) are downloaded by the user | [Apache 2.0](https://github.com/dkaraush/tinyasr/blob/ded454fb883c967cbb970a866170ada4b7f85fc9/LICENSE), the models too. The APK contains the license in `assets/asr` |
+| [TinyASR and TinyLID](https://github.com/dkaraush/tinyasr/tree/ded454fb883c967cbb970a866170ada4b7f85fc9) | Android: the recognizer `libvoice_asr.so`, the en-ru-uk and language detection weights. Other [speech models](https://github.com/dkaraush/tinyasr/tree/ded454fb883c967cbb970a866170ada4b7f85fc9/models) are downloaded by the user | [Apache 2.0](https://github.com/dkaraush/tinyasr/blob/ded454fb883c967cbb970a866170ada4b7f85fc9/LICENSE), the models too. The APK contains the license in `assets/asr` |
 | [Silero VAD](https://github.com/snakers4/silero-vad) | Android speech detection | [MIT](clients/flutter/assets/licenses/Silero-VAD.txt) |
 | [Yggdrasil](https://github.com/yggdrasil-network/yggdrasil-go) | Windows: v0.5.15, `2pchat_mesh.exe`. Android: commit `b88fec63`, `libgojni.so` | LGPLv3 with an exception for combined works |
 | [wireguard-go](https://git.zx2c4.com/wireguard-go/) (tun, netstack) | Windows, Android | MIT |
