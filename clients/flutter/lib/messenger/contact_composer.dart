@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:material_ui/material_ui.dart';
@@ -7,6 +9,8 @@ import '../chat/composer_style.dart';
 import '../chat/haptics.dart';
 import '../l10n/app_localizations.dart';
 import '../keyboard_privacy.dart';
+import '../media/dictation_bar.dart';
+import '../media/voice.dart';
 import '../media/voice_composer.dart';
 
 class ContactComposer extends StatefulWidget {
@@ -66,6 +70,165 @@ class _ContactComposerState extends State<ContactComposer> {
   void _chooseAttachment(VoidCallback? action) {
     setState(() => _attachmentsOpen = false);
     action?.call();
+  }
+
+  Map<String, String> _languages = const {};
+  String _language = 'en';
+
+  /// The model that a dictation waits for.
+  Map<Object?, Object?>? _pack;
+  bool _downloading = false;
+  final _fieldScroll = ScrollController();
+
+  @override
+  void dispose() {
+    _fieldScroll.dispose();
+    super.dispose();
+  }
+
+  /// A field without focus does not follow its text by itself.
+  void _showNewestWords() => WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (mounted && _fieldScroll.hasClients) {
+      _fieldScroll.jumpTo(_fieldScroll.position.maxScrollExtent);
+    }
+  });
+
+  void _notice(String text) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(text)));
+  }
+
+  Future<void> _dictate() async {
+    setState(() => _attachmentsOpen = false);
+    // Lifting the finger must not send it any more.
+    final voice = widget.voice..lock();
+    final locale = Localizations.localeOf(context);
+    try {
+      if (_languages.isEmpty) {
+        // The recording goes on, and nothing said meanwhile is lost.
+        final languages = await speechLanguages();
+        if (!mounted) return;
+        _languages = languages;
+      }
+      final chosen = voice.hub.dictationLanguage;
+      _language = _languages.containsKey(chosen)
+          ? chosen!
+          : defaultSpeechLanguage(_languages.keys, locale);
+      await voice.dictate(
+        widget.draft,
+        language: _language,
+        onText: (text) {
+          if (mounted) widget.onChanged(text);
+        },
+        onError: _dictationError,
+      );
+    } catch (error) {
+      _dictationError(error);
+    }
+  }
+
+  Future<void> _chooseLanguage() async {
+    final code = await chooseSpeechLanguage(context, _languages, _language);
+    if (!mounted || code == null || code == _language) return;
+    final voice = widget.voice;
+    setState(() => _language = code);
+    unawaited(voice.hub.setDictationLanguage(code).catchError((Object _) {}));
+    if (voice.phase == VoicePhase.waiting) {
+      return _recognizeKept(
+        nothing: AppLocalizations.of(context).voiceNoSpeech,
+      );
+    }
+    try {
+      await voice.listenIn(code);
+    } catch (error) {
+      _dictationError(error);
+    }
+  }
+
+  void _dictationError(Object error) {
+    if (!mounted) return;
+    switch (error) {
+      case SpeechPackMissing(:final pack):
+        unawaited(_offerPack(pack));
+      case MicrophoneDenied():
+        widget.onVoiceError(error);
+      default:
+        _notice(AppLocalizations.of(context).dictationError);
+    }
+  }
+
+  /// What was said is kept meanwhile and becomes text afterwards.
+  Future<void> _offerPack(Map<Object?, Object?> pack) async {
+    final strings = AppLocalizations.of(context);
+    if (_downloading) return;
+    _pack = pack;
+    if (!await confirmSpeechPack(context, pack) || !mounted || _downloading) {
+      return;
+    }
+    setState(() => _downloading = true);
+    try {
+      await widget.voice.hub.voice.downloadPack(
+        pack['name'] as String,
+        pack['path'] as String,
+      );
+    } catch (_) {
+      _notice(strings.dictationPackError);
+      return;
+    } finally {
+      if (mounted) {
+        setState(() => _downloading = false);
+      } else {
+        _downloading = false;
+      }
+    }
+    if (!mounted) return;
+    if (widget.voice.phase != VoicePhase.waiting) {
+      _notice(strings.dictationPackReady);
+      return;
+    }
+    // Offers another model if the language was changed meanwhile.
+    await _recognizeKept(nothing: strings.dictationPackReady);
+  }
+
+  Future<void> _recognizeKept({required String nothing}) async {
+    try {
+      if (!await widget.voice.recognizeKept(_language)) _notice(nothing);
+    } catch (error) {
+      _dictationError(error);
+    }
+  }
+
+  Future<bool> _finishDictation() async {
+    try {
+      if (!await widget.voice.finishDictation() && mounted) {
+        _notice(AppLocalizations.of(context).voiceNoSpeech);
+      }
+      return true;
+    } catch (error) {
+      _dictationError(error);
+      return false;
+    }
+  }
+
+  void _offerAgain() {
+    if (_pack case final pack?) unawaited(_offerPack(pack));
+  }
+
+  /// Sends the recording, or what was dictated.
+  Future<bool> _sendVoice() async {
+    if (widget.voice.phase == VoicePhase.waiting) {
+      _offerAgain();
+      return true;
+    }
+    if (widget.voice.phase != VoicePhase.dictating) return widget.voice.send();
+    if (await _finishDictation() &&
+        mounted &&
+        widget.draft.text.trim().isNotEmpty) {
+      widget.onSend();
+    }
+    return true;
   }
 
   Widget _attachmentPanel(BuildContext context, AppLocalizations strings) {
@@ -191,34 +354,44 @@ class _ContactComposerState extends State<ContactComposer> {
             listenable: Listenable.merge([widget.voice, widget.draft]),
             builder: (context, _) {
               final idle = widget.voice.phase == VoicePhase.idle;
+              final waiting = widget.voice.phase == VoicePhase.waiting;
+              final dictating =
+                  waiting ||
+                  widget.voice.phase == VoicePhase.dictating ||
+                  widget.voice.phase == VoicePhase.settling;
+              if (dictating) _showNewestWords();
+              final onDictate = widget.voice.canDictate ? _dictate : null;
               final hasText = widget.draft.text.trim().isNotEmpty;
-              return Row(
+              final row = Row(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
-                  if (!idle)
+                  if (!idle && !dictating)
                     Expanded(
                       child: VoicePanel(
                         composer: widget.voice,
                         onError: widget.onVoiceError,
+                        onDictate: onDictate,
                       ),
                     )
                   else ...[
-                    ComposerSlot(
-                      child: IconButton(
-                        key: const ValueKey('contact-attach'),
-                        tooltip: strings.attachFile,
-                        onPressed: widget.onAttach == null
-                            ? null
-                            : _toggleAttachments,
-                        icon: Icon(
-                          _attachmentsOpen
-                              ? Icons.close_rounded
-                              : Icons.attach_file_rounded,
+                    if (!dictating)
+                      ComposerSlot(
+                        child: IconButton(
+                          key: const ValueKey('contact-attach'),
+                          tooltip: strings.attachFile,
+                          onPressed: widget.onAttach == null
+                              ? null
+                              : _toggleAttachments,
+                          icon: Icon(
+                            _attachmentsOpen
+                                ? Icons.close_rounded
+                                : Icons.attach_file_rounded,
+                          ),
                         ),
                       ),
-                    ),
                     const SizedBox(width: 2),
                     Expanded(
+                      key: const ValueKey('contact-field'),
                       child: CallbackShortcuts(
                         bindings: {
                           const SingleActivator(
@@ -232,28 +405,39 @@ class _ContactComposerState extends State<ContactComposer> {
                           key: const ValueKey('contact-draft'),
                           controller: widget.draft,
                           focusNode: widget.focus,
+                          scrollController: _fieldScroll,
                           onChanged: widget.onChanged,
+                          // Touching the text ends dictation to edit it.
+                          readOnly: dictating,
+                          onTap: dictating ? _finishDictation : null,
                           minLines: 1,
                           maxLines: 4,
-                          maxLength: 4000,
+                          maxLength: VoiceComposer.maxText,
                           textAlignVertical: TextAlignVertical.center,
                           textCapitalization: TextCapitalization.sentences,
                           decoration: composerDecoration(
                             context,
-                            strings.messageHint,
+                            waiting
+                                ? (_downloading
+                                      ? strings.voiceDownloading
+                                      : strings.voicePack)
+                                : dictating
+                                ? strings.dictationHint
+                                : strings.messageHint,
                           ),
                         ),
                       ),
                     ),
                     const SizedBox(width: 4),
-                    ComposerSlot(
-                      child: IconButton(
-                        key: const ValueKey('contact-sticker'),
-                        tooltip: strings.stickers,
-                        onPressed: widget.onSticker,
-                        icon: const Icon(Icons.emoji_emotions_outlined),
+                    if (!dictating)
+                      ComposerSlot(
+                        child: IconButton(
+                          key: const ValueKey('contact-sticker'),
+                          tooltip: strings.stickers,
+                          onPressed: widget.onSticker,
+                          icon: const Icon(Icons.emoji_emotions_outlined),
+                        ),
                       ),
-                    ),
                   ],
                   // Outside the branch above: the button must stay while a
                   // voice message is recorded, since the finger holding it
@@ -267,11 +451,27 @@ class _ContactComposerState extends State<ContactComposer> {
                           )
                         : VoiceButton(
                             composer: widget.voice,
-                            onSend: widget.voice.send,
+                            onSend: _sendVoice,
                             onError: widget.onVoiceError,
                             onShort: widget.onVoiceShort,
+                            onDictate: onDictate,
                           ),
                   ),
+                ],
+              );
+              return Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (dictating)
+                    DictationBar(
+                      composer: widget.voice,
+                      language: _languages[_language] ?? _language,
+                      onLanguage: _chooseLanguage,
+                      onDone: _finishDictation,
+                      onDownload: _offerAgain,
+                      downloading: _downloading ? _pack : null,
+                    ),
+                  KeyedSubtree(key: const ValueKey('contact-row'), child: row),
                 ],
               );
             },

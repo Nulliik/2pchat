@@ -37,6 +37,23 @@ class MicrophoneDenied implements Exception {
   const MicrophoneDenied();
 }
 
+/// Speech could not be turned into text.
+class DictationFailed implements Exception {
+  const DictationFailed();
+}
+
+/// The model of a language has to be downloaded first.
+class SpeechPackMissing implements Exception {
+  const SpeechPackMissing(this.pack);
+
+  final Map<Object?, Object?> pack;
+}
+
+Exception _speechFailure(PlatformException error) =>
+    error.code == 'asrPack' && error.details is Map
+    ? SpeechPackMissing(error.details as Map)
+    : const DictationFailed();
+
 /// Records speech into memory.
 class VoiceRecorder extends ChangeNotifier {
   static const maxLength = Duration(minutes: 10);
@@ -45,9 +62,13 @@ class VoiceRecorder extends ChangeNotifier {
   Timer? _poll;
   bool _recording = false;
   bool _starting = false;
+  bool _held = false;
 
   bool get recording => _recording;
   Duration length = Duration.zero;
+
+  /// What was dictated so far; the last words may still change.
+  String text = '';
 
   /// The newest loudness values, 0 to 255, for the moving bars.
   final recent = <int>[];
@@ -71,6 +92,7 @@ class VoiceRecorder extends ChangeNotifier {
     }
     ActiveMedia.add(this, () => unawaited(cancel()));
     length = Duration.zero;
+    text = '';
     recent.clear();
     _recording = true;
     _poll = Timer.periodic(
@@ -88,6 +110,7 @@ class VoiceRecorder extends ChangeNotifier {
     length = Duration(milliseconds: (state['millis'] as num).toInt());
     recent.add(state['level'] as int);
     if (recent.length > 120) recent.removeAt(0);
+    text = state['text'] as String? ?? '';
     notifyListeners();
     if (state['failed'] == true || length >= maxLength) onEnded?.call();
   }
@@ -101,9 +124,43 @@ class VoiceRecorder extends ChangeNotifier {
   }
 
   Future<void> cancel() async {
-    if (!_recording) return;
+    if (!_recording && !_held) return;
+    _held = false;
     _end();
     await mediaChannel.invokeMethod<void>('recordCancel');
+  }
+
+  /// Turns the recording into words from its beginning on, on the device.
+  /// Again with another [language], it hears all of it anew.
+  Future<void> dictate(String language) async {
+    try {
+      await mediaChannel.invokeMethod<void>('dictate', {'language': language});
+    } on PlatformException catch (error) {
+      throw _speechFailure(error);
+    }
+  }
+
+  /// Turns the microphone off and keeps what was said, in memory, until it is
+  /// dictated or cancelled.
+  Future<void> hold() async {
+    if (_held) return;
+    _held = true;
+    _end();
+    await mediaChannel.invokeMethod<void>('recordHold');
+  }
+
+  /// Ends a dictation; returns all of its words. What was said is kept if the
+  /// model of the language is missing.
+  Future<String> finishDictation() async {
+    _held = false;
+    _end();
+    try {
+      return await mediaChannel.invokeMethod<String>('dictateStop') ?? '';
+    } on PlatformException catch (error) {
+      final failure = _speechFailure(error);
+      _held = failure is SpeechPackMissing;
+      throw failure;
+    }
   }
 
   /// Ends and seals the recording; null if it was too short.
