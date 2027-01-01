@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>2PChat: мессенджер без сервера</title>
-<meta name="description" content="P2P-мессенджер для Windows и Android. Сообщения, файлы и группы идут напрямую между устройствами: по прямому каналу, через Yggdrasil или Tor.">
+<meta name="description" content="P2P-мессенджер для Windows и Android без номера телефона и центрального сервера. Расшифровывайте голосовые на устройстве и диктуйте ответы на Android.">
 <meta name="theme-color" content="#0a6a50">
 <link rel="canonical" href="https://nulliik.github.io/2pchat/">
 <link rel="alternate" hreflang="ru" href="https://nulliik.github.io/2pchat/">
@@ -12,13 +12,16 @@
 <link rel="alternate" hreflang="x-default" href="https://nulliik.github.io/2pchat/">
 <meta property="og:type" content="website">
 <meta property="og:title" content="2PChat: мессенджер без сервера">
-<meta property="og:description" content="Сообщения, файлы и группы напрямую между устройствами. Windows и Android.">
+<meta property="og:description" content="P2P-мессенджер для Windows и Android без номера телефона и центрального сервера. Расшифровывайте голосовые на устройстве и диктуйте ответы на Android.">
 <meta property="og:url" content="https://nulliik.github.io/2pchat/">
 <meta property="og:image" content="https://nulliik.github.io/2pchat/img/cover-ru.png">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="img/icon.png">
 <link rel="preload" href="fonts/golos-text-cyrillic-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
+<script src="release.js" defer></script>
+<script src="demo.js" defer></script>
+<link rel="stylesheet" href="demo.css">
 </head>
 <body>
 <a class="skip" href="#main">К содержанию</a>
@@ -27,11 +30,10 @@
   <header>
     <a class="brand" href="./"><img src="img/logo.png" alt="" width="44" height="44">2PChat</a>
     <nav aria-label="Разделы">
-      <a href="#routes">Каналы</a>
       <a href="#features">Возможности</a>
-      <a href="#security">Безопасность</a>
-      <a href="#install">Установка</a>
-      <a href="https://github.com/Nulliik/2pchat">GitHub</a>
+      <a href="#routes">Каналы</a>
+      <a href="#faq">FAQ</a>
+      <a href="#install">Скачать</a>
     </nav>
     <div class="lang" role="group" aria-label="Язык">
       <span aria-current="true">RU</span><a href="en/" lang="en" hreflang="en" aria-label="English">EN</a>
@@ -39,73 +41,217 @@
   </header>
 
   <div class="intro">
-    <h1>Мессенджер без&nbsp;сервера посередине</h1>
-    <div>
-      <p>Сообщения, файлы и группы идут прямо с устройства на устройство в зашифрованном виде. Телефон и почта для регистрации не нужны.</p>
-      <p class="actions"><a class="button" href="#install">Установить</a><a class="button line" href="https://github.com/Nulliik/2pchat">Исходный код</a></p>
+    <div class="hero-copy">
+      <p class="eyebrow"><span>Preview</span> Windows · Android</p>
+      <h1>Общайтесь<br>напрямую.</h1>
+      <p class="hero-description">Сообщения, голосовые, группы и файлы без номера телефона, почты и центрального сервера.</p>
+      <p class="hero-benefits">P2P <span aria-hidden="true">·</span> <a href="https://github.com/Nulliik/2pchat">Открытый код</a> <span aria-hidden="true">·</span> <a href="#voice">Речь в текст</a></p>
+      <div class="actions">
+      <a class="button" data-package="windows-x64.zip" href="https://github.com/Nulliik/2pchat/releases/download/flutter-v0.1.2/2PChat-Preview-0.1.2-windows-x64.zip">↓ Windows <small>x64 · ZIP</small></a>
+      <a class="button line" data-package="android-arm64-v8a.apk" href="https://github.com/Nulliik/2pchat/releases/download/flutter-v0.1.2/2PChat-Preview-0.1.2-android-arm64-v8a.apk">↓ Android <small>ARM64 · APK</small></a>
     </div>
-  </div>
-
-  <div class="stage">
-    <figure class="phone"><img src="img/phone-ru.webp" width="780" height="1600" alt="Чат на телефоне Анны: сообщения, голосовое и стикер с капибарой"></figure>
-    <svg class="wire" viewBox="0 0 200 60" preserveAspectRatio="none" aria-hidden="true"><path d="M0 30H200"/><path class="flow" d="M0 30H200"/></svg>
-    <figure class="screen"><img src="img/desktop-ru.webp" width="2240" height="1520" alt="Тот же чат у Бориса на компьютере: список чатов слева, переписка справа"></figure>
+      <p class="release-meta"><a data-release href="https://github.com/Nulliik/2pchat/releases/tag/flutter-v0.1.2">v0.1.2</a><a href="#upgrade">Перед обновлением</a></p>
+      <details class="hero-options">
+        <summary>Другие APK и QR</summary>
+        <div class="hero-options-grid">
+          <ul>
+          <li><a data-package="android-armeabi-v7a.apk" href="https://github.com/Nulliik/2pchat/releases/download/flutter-v0.1.2/2PChat-Preview-0.1.2-android-armeabi-v7a.apk">armeabi-v7a</a> · старые 32-битные устройства ARM</li>
+          <li><a data-package="android-x86_64.apk" href="https://github.com/Nulliik/2pchat/releases/download/flutter-v0.1.2/2PChat-Preview-0.1.2-android-x86_64.apk">x86_64</a> · 64-битные эмуляторы и устройства Intel/AMD</li>
+        </ul>
+          <figure class="qr">
+      <img src="img/download-ru.svg" width="144" height="144" alt="">
+      <figcaption>Откройте скачивание на телефоне</figcaption>
+    </figure>
+        </div>
+      </details>
+    </div>
+    <div class="stage">
+      <figure class="phone"><img src="img/phone-ru.webp" width="780" height="1600" alt="Личная переписка в 2PChat на Android"></figure>
+      <svg class="wire" viewBox="0 0 200 60" preserveAspectRatio="none" aria-hidden="true"><path d="M0 30H200"/><path class="flow" d="M0 30H200"/></svg>
+      <figure class="screen"><img src="img/desktop-ru.webp" width="2240" height="1520" alt="Та же переписка на Windows"></figure>
+    </div>
   </div>
 </div>
 
 <main id="main">
+<section class="paper start" id="start">
+  <h2>От установки до первого сообщения</h2>
+  <ol class="steps">
+    <li><h3>Установите 2PChat</h3><p>На Windows распакуйте ZIP и запустите приложение. На Android откройте APK.</p></li>
+    <li><h3>Создайте профиль</h3><p>Выберите имя. Приложение создаст ключ профиля на устройстве.</p></li>
+    <li><h3>Пригласите собеседника</h3><p>Поделитесь ссылкой или QR из «Найти друга». Можно также найти друг друга по адресу <code>имя#код</code> или в локальной сети.</p></li>
+  </ol>
+</section>
+<section id="features" class="mint">
+  <h2>Всё, что ты ожидаешь от мессенджера</h2>
+  <div class="feature-layout">
+    <div class="feature-copy">
+      <p class="lead">Переписывайся, отправляй голосовые, голосуй в группах и настраивай чаты под себя. Попробуй на примере переписки друзей.</p>
+      <p class="feature-links"><a href="#screens">Скриншоты приложения ↓</a><a href="#voice">Голос в текст ↓</a></p>
+      <div class="feature-stickers" aria-hidden="true"><img class="" src="img/smug_cat.webp" width="72" height="72" loading="lazy" alt=""><img class="" src="img/orange_capybara.webp" width="72" height="72" loading="lazy" alt=""><img class="" src="img/scheming_raccoon.webp" width="72" height="72" loading="lazy" alt=""></div>
+    </div>
+    <div id="voice" class="chat-demo" data-theme="light" data-accent="teal">
+      <div class="demo-heading">
+        <img class="avatar" src="img/orange_capybara.webp" width="72" height="72" loading="lazy" alt=""><div><h3>Походы выходного дня</h3><small>Интерактивный пример</small></div>
+      </div>
+      <div class="scene-picker" role="group" aria-label="Возможности демочата"><button type="button" data-scene-button="messages" aria-pressed="true" aria-controls="scene-messages">Сообщения</button>
+          <button type="button" data-scene-button="voice" aria-pressed="false" aria-controls="scene-voice">Голосовые</button>
+          <button type="button" data-scene-button="poll" aria-pressed="false" aria-controls="scene-poll">Опрос</button>
+          <button type="button" data-scene-button="gif" aria-pressed="false" aria-controls="scene-gif">GIF</button>
+          <button type="button" data-scene-button="stickers" aria-pressed="false" aria-controls="scene-stickers">Стикеры</button>
+          <button type="button" data-scene-button="group" aria-pressed="false" aria-controls="scene-group">Группы</button>
+          <button type="button" data-scene-button="style" aria-pressed="false" aria-controls="scene-style">Оформление</button></div>
+      <div class="chat-body">
+      <div class="chat-scene" data-scene="messages" id="scene-messages">
+
+        <div class="chat-row"><img class="avatar" src="img/smug_cat.webp" width="72" height="72" loading="lazy" alt=""><div class="bubble"><b>Анна</b><p>Встречаемся у тропы в девять?</p></div></div>
+        <div class="chat-row outgoing"><div class="bubble">
+          <blockquote>Встречаемся у тропы в девять?</blockquote>
+          <p data-message>Возьму термос и карту.</p><small data-edited hidden>изменено</small>
+        </div></div>
+        <div class="demo-actions">
+          <button type="button" data-reply aria-expanded="false">Ответить</button>
+          <button type="button" data-reaction aria-pressed="false" aria-label="Реакция: нравится">👍 <span>2</span></button>
+          <button type="button" data-edit aria-expanded="false">Редактировать</button>
+        </div>
+        <form class="chat-form" data-message-form hidden>
+          <label for="message-draft" data-form-label data-reply-label="Ответ Анне" data-edit-label="Изменить сообщение">Ответ Анне</label>
+          <div><input id="message-draft" maxlength="160" required><button type="submit">Готово</button></div>
+        </form>
+        <div class="chat-row outgoing" data-reply-row hidden><div class="bubble"><blockquote>Встречаемся у тропы в девять?</blockquote><p data-reply-text></p></div></div>
+      </div>
+      <div class="chat-scene" data-scene="voice" id="scene-voice" hidden>
+        <div class="chat-row">
+          <img class="avatar" src="img/cool_duck.webp" width="72" height="72" loading="lazy" alt="">
+          <div class="bubble voice-bubble">
+            <b>Борис</b>
+            <div class="voice-controls">
+              <button type="button" data-play data-idle="▶ Пуск" data-playing="■ Стоп">▶ Пуск</button>
+              <div class="voice-wave">
+                <svg viewBox="0 0 120 22" preserveAspectRatio="none" aria-hidden="true"><path d="M2 9v4m7-7v10m7-13v16m7-10v4m7-9v14m7-18v22m7-16v10m7-7v4m7-11v18m7-14v10m7-7v4m7-9v14m7-18v22m7-16v10m7-8v6m7-11v16m7-11v6m7-5v4"/></svg>
+                <div><progress aria-label="Прогресс голосового сообщения" value="0" max="6"></progress><small>0:06</small></div>
+              </div>
+              <button class="voice-icon" type="button" data-transcribe aria-expanded="false" aria-controls="voice-transcript" aria-label="Расшифровать голосовое" title="Расшифровать голосовое" data-open-label="Расшифровать голосовое" data-close-label="Свернуть расшифровку">
+                <span data-transcribe-icon aria-hidden="true">→A</span>
+                <svg viewBox="0 0 24 24" data-collapse-icon hidden aria-hidden="true"><path d="m6 15 6-6 6 6"/></svg>
+              </button>
+            </div>
+            <div id="voice-transcript" class="voice-transcript" hidden>
+              <p data-transcript data-sample="У развилки идите налево. Там короткий подъём и вид на озеро."></p>
+              <button class="voice-icon" type="button" data-copy hidden aria-label="Скопировать текст" title="Скопировать текст">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 5V4H4v12h1"/></svg>
+              </button>
+            </div>
+            <p class="sr-only" data-transcript-status role="status"></p>
+            <p class="voice-copy-status" data-copy-status role="status"
+              data-copied="Текст скопирован"
+              data-select="Текст выделен. Скопируй его вручную."></p>
+          </div>
+        </div>
+        <div class="voice-reply">
+          <label class="sr-only" for="voice-reply">Ответ в чате</label>
+          <input id="voice-reply" type="text" maxlength="160" placeholder="Ответить Борису" data-dictation="Я на месте. Жду вас у указателя.">
+          <button class="voice-icon" type="button" data-dictate aria-label="Попробовать диктовку" title="Попробовать диктовку"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2m-7 9v3m-4 0h8"/></svg></button>
+        </div>
+        <p class="sr-only" data-dictation-status role="status"></p>
+      </div>
+      <div class="chat-scene" data-scene="poll" id="scene-poll" hidden>
+
+        <div class="chat-row"><img class="avatar" src="img/smug_cat.webp" width="72" height="72" loading="lazy" alt=""><div class="bubble poll">
+          <b>Анна</b><h3>Куда пойдём в субботу?</h3>
+          <div role="group" aria-label="Голосование за маршрут">
+            <button class="poll-option" type="button" data-votes="2" aria-pressed="false"><span>К озеру</span><small>67%</small></button>
+          <button class="poll-option" type="button" data-votes="1" aria-pressed="false"><span>На гору</span><small>33%</small></button>
+          </div>
+          <small data-poll-total aria-live="polite">3 · всего голосов</small>
+        </div></div>
+        <div class="chat-row outgoing"><img class="chat-sticker" src="img/orange_capybara.webp" width="72" height="72" loading="lazy" alt="Стикер капибары"></div>
+      </div>
+      <div class="chat-scene" data-scene="gif" id="scene-gif" hidden>
+
+        <div class="chat-row"><img class="avatar" src="img/cool_duck.webp" width="72" height="72" loading="lazy" alt=""><div class="bubble"><b>Борис</b><p>Наш поход в одном GIF.</p></div></div>
+        <figure class="trail-gif"><img width="280" height="136" loading="lazy" src="img/trail-still.webp" data-animated="img/trail.gif" alt="Капибара подпрыгивает на тропе среди гор"></figure>
+        <button type="button" data-gif data-idle="▶ Запустить GIF" data-playing="■ Остановить GIF">▶ Запустить GIF</button>
+        <p class="chat-note">Сохраните любимые GIF, чтобы отправлять их снова.</p>
+      </div>
+      <div class="chat-scene" data-scene="stickers" id="scene-stickers" hidden>
+
+        <div class="chat-row"><img class="avatar" src="img/smug_cat.webp" width="72" height="72" loading="lazy" alt=""><div class="bubble"><b>Анна</b><p>Выбери стикер для нашего похода!</p></div></div>
+        <div class="sticker-picker" role="group" aria-label="Стикеры для отправки">
+          <button type="button" data-sticker aria-label="Отправить · Капибара"><img class="" src="img/orange_capybara.webp" width="72" height="72" loading="lazy" alt="Капибара"></button>
+          <button type="button" data-sticker aria-label="Отправить · Аксолотль"><img class="" src="img/happy_axolotl.webp" width="72" height="72" loading="lazy" alt="Аксолотль"></button>
+          <button type="button" data-sticker aria-label="Отправить · Красная панда"><img class="" src="img/surprised_red_panda.webp" width="72" height="72" loading="lazy" alt="Красная панда"></button>
+          <button type="button" data-sticker aria-label="Отправить · Ленивец"><img class="" src="img/peace_sloth.webp" width="72" height="72" loading="lazy" alt="Ленивец"></button>
+        </div>
+        <div class="chat-row outgoing" data-sticker-row hidden aria-live="polite"><img width="72" height="72" class="chat-sticker" alt=""></div>
+      </div>
+      <div class="chat-scene" data-scene="group" id="scene-group" hidden>
+
+        <ul class="chat-members">
+          <li><img class="avatar" src="img/smug_cat.webp" width="72" height="72" loading="lazy" alt=""> Анна <small>Владелец</small></li>
+          <li><img class="avatar" src="img/cool_duck.webp" width="72" height="72" loading="lazy" alt=""> Борис <small>Администратор</small></li>
+          <li><img class="avatar" src="img/scheming_raccoon.webp" width="72" height="72" loading="lazy" alt=""> Лена <small>Участник</small></li>
+        </ul>
+        <div class="chat-row"><img class="avatar" src="img/smug_cat.webp" width="72" height="72" loading="lazy" alt=""><div class="bubble"><b>Анна</b><p><strong>@Лена</strong>, возьмёшь карту? Я принесу аптечку.</p></div></div>
+        <div class="chat-row outgoing"><div class="bubble">Да, увидимся у тропы!</div></div>
+      </div>
+      <div class="chat-scene" data-scene="style" id="scene-style" hidden>
+
+        <div class="chat-row"><img class="avatar" src="img/smug_cat.webp" width="72" height="72" loading="lazy" alt=""><div class="bubble"><b>Анна</b><p>Поставим обои с горами?</p></div></div>
+        <div class="chat-row outgoing"><div class="bubble">Да, и выберем цвет для чата.</div></div>
+        <div class="style-controls">
+          <div role="group" aria-label="Тема"><button type="button" data-theme-choice="light" aria-pressed="true">Светлая</button>
+          <button type="button" data-theme-choice="dark" aria-pressed="false">Тёмная</button>
+          <button type="button" data-theme-choice="black" aria-pressed="false">Чёрная</button></div>
+          <div role="group" aria-label="Цветовой акцент"><button type="button" data-accent-choice="teal" aria-pressed="true"><span class="swatch" aria-hidden="true"></span>Бирюза</button>
+          <button type="button" data-accent-choice="rose" aria-pressed="false"><span class="swatch" aria-hidden="true"></span>Роза</button>
+          <button type="button" data-accent-choice="coral" aria-pressed="false"><span class="swatch" aria-hidden="true"></span>Коралл</button>
+          <button type="button" data-accent-choice="indigo" aria-pressed="false"><span class="swatch" aria-hidden="true"></span>Индиго</button></div>
+          <button type="button" data-wallpaper aria-pressed="false">Обои с горами</button>
+        </div>
+        <p class="chat-note">В приложении можно добавить свои обои и наборы стикеров, а также сохранять GIF.</p>
+      </div>
+      </div>
+    </div>
+  </div>
+  <noscript><p class="lead">Интерактивный пример требует JavaScript. Скриншоты доступны ниже.</p></noscript>
+</section>
+<section id="screens" class="paper">
+  <h2>Реальные экраны 2PChat</h2>
+  <fieldset class="showcase">
+    <legend>Выберите экран приложения</legend>
+    <input name="preview" type="radio" id="show-windows" checked><label for="show-windows">Windows</label>
+    <input name="preview" type="radio" id="show-android"><label for="show-android">Android</label>
+    <input name="preview" type="radio" id="show-group"><label for="show-group">Группа · Android</label>
+    <div class="preview-images">
+      <figure class="screen windows"><img loading="lazy" src="img/desktop-ru.webp" width="2240" height="1520" alt="Интерфейс Windows со списком чатов и личной перепиской"></figure>
+      <figure class="phone android"><img loading="lazy" src="img/phone-ru.webp" width="780" height="1600" alt="Личный чат на Android со стикером и голосовым сообщением"></figure>
+      <figure class="phone group"><img loading="lazy" src="img/group-ru.webp" width="780" height="1600" alt="Групповой чат на Android с опросом о маршруте"></figure>
+    </div>
+  </fieldset>
+  <p class="storage-note">Резервная копия и перенос по QR описаны в <a href="#faq">FAQ</a>.</p>
+</section>
 <section id="routes" class="paper">
   <h2>Три пути до собеседника</h2>
-  <p class="lead">Приложение само берёт лучший из разрешённых: прямой, затем Yggdrasil, затем Tor. Канал можно закрепить для всех чатов или для одного контакта, и тогда другой его не подменит.</p>
+  <p class="lead">Приложение выбирает доступный канал из разрешённых: сначала прямой, затем Yggdrasil, затем Tor. Если закрепить канал в настройках, автоматического переключения не будет.</p>
   <div class="routes">
     <article>
       <h3>Прямой</h3>
       <svg viewBox="0 0 640 90" role="img" aria-label="Прямая линия между двумя устройствами"><path d="M46 45H594"/><path class="flow" d="M46 45H594"/><use href="#ph" x="6" y="9"/><use href="#pc" x="574" y="17"/></svg>
-      <p>Локальная сеть или интернет с открытым портом. Собеседник видит ваш IP-адрес.</p>
+      <p>Для устройств в одной локальной сети или для связи через интернет, когда порт одного устройства доступен извне. Собеседник видит ваш IP.</p>
     </article>
     <article>
       <h3>Yggdrasil</h3>
       <svg viewBox="0 0 640 90" role="img" aria-label="Линия через узлы сети Yggdrasil"><path class="web" d="M170 22L300 70L430 20L500 66M170 22L300 20L430 20M190 72L300 70"/><path d="M46 45H120L170 22L300 70L430 20L480 45H594"/><path class="flow" d="M46 45H120L170 22L300 70L430 20L480 45H594"/><g class="node"><circle cx="170" cy="22" r="9"/><circle cx="300" cy="70" r="9"/><circle cx="430" cy="20" r="9"/><circle class="idle" cx="300" cy="20" r="6"/><circle class="idle" cx="190" cy="72" r="6"/><circle class="idle" cx="500" cy="66" r="6"/></g><use href="#ph" x="6" y="9"/><use href="#pc" x="574" y="17"/></svg>
-      <p>Ячеистая сеть, которая работает за любым роутером. Ваш IP видят только узлы, к которым вы подключены.</p>
+      <p>Устройства соединяются через сеть узлов Yggdrasil. Пробрасывать порт обычно не нужно, но нужен доступ к узлам. Подключённые к вам узлы видят ваш IP.</p>
     </article>
     <article>
       <h3>Tor</h3>
       <svg viewBox="0 0 640 90" role="img" aria-label="Линия через цепочку узлов Tor"><path d="M46 45H594"/><path class="flow" d="M46 45H594"/><g class="onion"><circle cx="190" cy="45" r="24"/><circle cx="190" cy="45" r="15"/><circle cx="190" cy="45" r="6"/><circle cx="320" cy="45" r="24"/><circle cx="320" cy="45" r="15"/><circle cx="320" cy="45" r="6"/><circle cx="450" cy="45" r="24"/><circle cx="450" cy="45" r="15"/><circle cx="450" cy="45" r="6"/></g><use href="#ph" x="6" y="9"/><use href="#pc" x="574" y="17"/></svg>
-      <p>Скрывает ваш IP от собеседника, но соединяется дольше. Если Tor заблокирован, помогут мосты.</p>
+      <p>Tor скрывает ваш IP от собеседника и обычно подключается дольше. Ваш IP видит входной узел или мост. Если Tor заблокирован, можно попробовать мосты.</p>
     </article>
   </div>
 </section>
-
-<section id="features" class="mint">
-  <div class="split">
-    <figure class="phone"><img loading="lazy" src="img/group-ru.webp" width="780" height="1600" alt="Группа «Походы выходного дня» с опросом о маршруте"></figure>
-    <div>
-      <h2>Всё, чего ждёшь от мессенджера</h2>
-      <dl>
-        <dt>Личные чаты</dt>
-        <dd>Ответы, правка, реакции, голосовые, видео, альбомы, одноразовые сообщения и файлы до 100&nbsp;МиБ.</dd>
-        <dt>Группы</dt>
-        <dd>Роли, опросы, вложения, упоминания и преемник владельца, если тот надолго пропал.</dd>
-        <dt>Поиск собеседника</dt>
-        <dd>По адресу вида <code>anna#a1b2c3d4-e5f6-a7b8-c9d0</code>, по ссылке, QR-коду или в локальной сети.</dd>
-        <dt>Свой вид</dt>
-        <dd>Светлая, тёмная и чёрная темы, четыре цвета, обои и свои наборы стикеров.</dd>
-        <dt>Доставка</dt>
-        <dd>Собеседник не в сети? Сообщение подождёт на вашем устройстве и уйдёт, когда вы оба будете на связи.</dd>
-      </dl>
-    </div>
-  </div>
-  <div class="stickers" aria-hidden="true">
-    <img loading="lazy" src="img/smug_cat.webp" width="300" height="300" alt="">
-    <img loading="lazy" src="img/orange_capybara.webp" width="300" height="300" alt="">
-    <img loading="lazy" src="img/cool_duck.webp" width="300" height="300" alt="">
-    <img loading="lazy" src="img/surprised_red_panda.webp" width="300" height="300" alt="">
-    <img loading="lazy" src="img/peace_sloth.webp" width="300" height="300" alt="">
-    <img loading="lazy" src="img/scheming_raccoon.webp" width="300" height="300" alt="">
-    <img loading="lazy" src="img/happy_axolotl.webp" width="300" height="300" alt="">
-  </div>
-</section>
-
 <section id="security" class="deep">
   <h2>Что защищено, а что нет</h2>
   <p class="notice">2PChat остаётся предварительной версией. Независимого аудита не было, поэтому не полагайтесь на него там, где ошибка опасна.</p>
@@ -115,7 +261,7 @@
       <ul>
         <li>Личная переписка: Double Ratchet с прямой секретностью.</li>
         <li>Группы: общий ключ, который меняется вместе с составом.</li>
-        <li>Тексты, названия чатов, контакты и время сообщений на диске: ключом Keystore на Android и DPAPI на Windows.</li>
+        <li>SQLCipher шифрует базы истории, контактов и локальных чатов вместе с метаданными. Ключи защищены через Android Keystore или Windows DPAPI.</li>
         <li>Вход в приложение: код блокировки и отдельный код, который стирает профиль.</li>
       </ul>
     </div>
@@ -125,31 +271,58 @@
         <li>Что вы пользуетесь сетью, когда и сколько данных передаёте.</li>
         <li>Ваш IP-адрес от трекеров при поиске по адресу или коду.</li>
         <li>Отпечатки участников внутри группы.</li>
-        <li>Прежние сообщения группы, если ключ текущего состава утёк: внутри него прямой секретности нет.</li>
-        <li>Служебные данные базы на диске: ID собеседников, порядок и состояния сообщений, пути к файлам.</li>
+        <li>Сообщения, зашифрованные одним групповым ключом, могут стать доступны при утечке этого ключа.</li>
+        <li>Размеры файлов и время их изменения остаются видны. Шифрование баз не распространяется на отдельные файлы вложений.</li>
       </ul>
     </div>
   </div>
   <p><a href="https://github.com/Nulliik/2pchat/blob/main/SECURITY.md">Политика безопасности</a> · <a href="https://github.com/Nulliik/2pchat/blob/main/docs/PROTOCOL.md">Описание протокола</a></p>
 </section>
-
-<section id="install" class="paper">
-  <h2>Установка</h2>
-  <div class="pair">
+<section class="paper" id="faq">
+  <h2>Частые вопросы</h2>
+  <div class="faq-list">
+    <details><summary>Что будет, если собеседник не в сети?</summary><p>Личное сообщение ждёт на устройстве отправителя. Для доставки оба устройства должны быть на связи одновременно.</p></details>
+    <details><summary>Нужно ли открывать порты?</summary><p>Для Tor и Yggdrasil обычно достаточно исходящего соединения. Для прямого соединения через интернет порт хотя бы одного устройства должен быть доступен извне. В локальной сети проброс на роутере не нужен, но брандмауэр и изоляция устройств в Wi‑Fi могут мешать.</p></details>
+    <details><summary>Как сменить устройство? Что, если старое потеряно?</summary><p>Используйте перенос по QR или восстановите файл <code>.2pbackup</code> в пустом профиле. Копия защищена паролем. Для переноса по QR подключите устройства к одной локальной сети, сверьте число на обоих экранах и подтвердите перенос на старом устройстве. Если старое устройство недоступно и резервной копии нет, восстановить профиль и переписку не получится.</p></details>
+    <details><summary>Можно пользоваться одним профилем на двух устройствах?</summary><p>Одновременно — нет. Перенос отключает профиль на старом устройстве перед запуском на новом. При восстановлении из файла прекратите пользоваться старой копией профиля.</p></details>
+    <details><summary>Где хранятся переписка и файлы?</summary><p>На устройстве: в закрытом каталоге приложения на Android и в <code>%LOCALAPPDATA%&#92;2PChat&#92;Preview</code> на Windows. Отдельно сохранённые или экспортированные файлы лежат там, куда вы их сохранили.</p></details>
+    <details><summary>Сработает ли локальная сеть без интернета?</summary><p>Да, по прямому каналу. Подключите оба устройства к одной локальной сети, в которой они могут видеть друг друга, и используйте локальный поиск.</p></details>
+    <details><summary>Какой APK выбрать и как установить?</summary><p>Для большинства современных телефонов подходит ARM64. Остальные варианты есть в разделе загрузки. На Android 7 и новее откройте скачанный APK и при запросе разрешите установку из того источника, которым открыли файл.</p></details>
+    <details><summary>Как превратить речь в текст?</summary><p>На Windows и Android нажмите →A рядом с голосовым, чтобы прочитать или скопировать текст. На Android можно надиктовать ответ. Нажмите на микрофон, затем на →A. Перед отправкой текст можно отредактировать.</p></details>
+    <details><summary>Распознавание речи работает без интернета?</summary><p>Да, речь обрабатывается на устройстве. Русский, английский и украинский уже встроены. Для других поддерживаемых языков нужно один раз скачать языковой пакет.</p></details>
+  </div>
+</section>
+<section id="install" class="download">
+  <div class="download-grid">
     <div>
-      <h3>Готовая сборка</h3>
-      <p>Для Windows x64 и Android 7 или новее. Сборки этого клиента выходят с тегом <code>flutter-v…</code>. Если такого выпуска ещё нет, соберите приложение сами.</p>
-      <p><a class="button" href="https://github.com/Nulliik/2pchat/releases">Открыть Releases</a></p>
-      <p class="small">Файлы <code>app-debug.apk</code> с тегами <code>v0.0.*</code> относятся к прежнему клиенту. Он больше не развивается.</p>
+      <h2>Скачать 2PChat Preview</h2>
+      <p class="lead">Для Windows x64 и Android 7 или новее.</p>
+      <details id="upgrade"><summary>Переходите с 0.1.0 или 0.1.1? Сначала сохраните резервную копию</summary><p>Откройте «Настройки → Резервная копия», сохраните профиль и закройте другие окна 2PChat. Оставьте место для временной копии самой большой базы и её журналов. При первом открытии каждой базы приложение зашифрует её. Старые версии не смогут открыть эти базы.</p></details>
+      <div class="actions">
+      <a class="button" data-package="windows-x64.zip" href="https://github.com/Nulliik/2pchat/releases/download/flutter-v0.1.2/2PChat-Preview-0.1.2-windows-x64.zip">↓ Windows <small>x64 · ZIP</small></a>
+      <a class="button line" data-package="android-arm64-v8a.apk" href="https://github.com/Nulliik/2pchat/releases/download/flutter-v0.1.2/2PChat-Preview-0.1.2-android-arm64-v8a.apk">↓ Android <small>ARM64 · APK</small></a>
     </div>
-    <div>
-      <h3>Из исходников</h3>
-      <pre tabindex="0"><code>git clone https://github.com/Nulliik/2pchat
+      <p class="release-meta"><a data-release href="https://github.com/Nulliik/2pchat/releases/tag/flutter-v0.1.2">v0.1.2</a><a data-checksums href="https://github.com/Nulliik/2pchat/releases/download/flutter-v0.1.2/SHA256SUMS.txt">Контрольные суммы</a></p>
+      <details class="other" id="android">
+        <summary>Другие APK для Android</summary>
+        <ul>
+          <li><a data-package="android-armeabi-v7a.apk" href="https://github.com/Nulliik/2pchat/releases/download/flutter-v0.1.2/2PChat-Preview-0.1.2-android-armeabi-v7a.apk">armeabi-v7a</a> · старые 32-битные устройства ARM</li>
+          <li><a data-package="android-x86_64.apk" href="https://github.com/Nulliik/2pchat/releases/download/flutter-v0.1.2/2PChat-Preview-0.1.2-android-x86_64.apk">x86_64</a> · 64-битные эмуляторы и устройства Intel/AMD</li>
+        </ul>
+      </details>
+      <details class="source">
+        <summary>Собрать из исходников</summary>
+        <pre tabindex="0"><code>git clone https://github.com/Nulliik/2pchat
 cd 2pchat/clients/flutter
 flutter pub get
 flutter run -d windows</code></pre>
-      <p>Нужны Flutter, Go и компилятор C++. Для Android ещё SDK и NDK. <a href="https://github.com/Nulliik/2pchat/blob/main/clients/flutter/README.md">Подробная инструкция</a></p>
+        <p><a href="https://github.com/Nulliik/2pchat/blob/main/clients/flutter/README.md">Требования и инструкции для Windows и Android</a></p>
+      </details>
     </div>
+    <figure class="qr">
+      <img src="img/download-ru.svg" loading="lazy" width="144" height="144" alt="">
+      <figcaption>Откройте скачивание на телефоне</figcaption>
+    </figure>
   </div>
 </section>
 </main>

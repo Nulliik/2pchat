@@ -31,6 +31,7 @@ Messages, files and groups travel directly between devices over encrypted sessio
 ## Features
 
 - **Private chats:** text, replies, edits, reactions, files up to 100 MiB, albums, voice messages, video, stickers, view-once messages, wallpapers.
+- **Speech to text:** transcribe voice messages on Windows and Android. Dictate replies on Android. Recognition runs on your device. Russian, English and Ukrainian are built in.
 - **Groups:** roles, polls, attachments, mentions, forwarding. Members who do not know each other connect only over Tor, and only if both chose to.
 - **Finding people:** by a `name#code` address, by an invitation (link or QR code), on the local network, through BitTorrent trackers, Mainline DHT or your own rendezvous server.
 - **On your device:** an app lock and an erase code.
@@ -48,7 +49,9 @@ The app uses the best route you allow. You can restrict the route for everyone o
 
 ## Installation
 
-Windows x64 and Android 7 or later are supported. Builds are published in [Releases](https://github.com/Nulliik/2pchat/releases) under `flutter-v<version>` tags. If there is no such release yet, build the app yourself:
+Windows x64 and Android 7 or later are supported. Builds are published in [Releases](https://github.com/Nulliik/2pchat/releases) under `flutter-v<version>` tags. Before upgrading from 0.1.0 or 0.1.1, back up your profile. Older versions cannot open the encrypted databases.
+
+To build from source:
 
 ```sh
 git clone https://github.com/Nulliik/2pchat
