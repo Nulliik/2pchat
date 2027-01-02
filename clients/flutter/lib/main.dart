@@ -28,7 +28,7 @@ import 'profile/preview_profile.dart';
 import 'theme/twopchat_theme.dart';
 import 'update/update_service.dart';
 
-void main(List<String> args) {
+Future<void> main(List<String> args) async {
   final option = args.where((arg) => arg.startsWith('--profile=')).firstOrNull;
   final profile = PreviewProfile(
     name: Platform.isWindows ? option?.substring('--profile='.length) : null,
@@ -42,7 +42,12 @@ void main(List<String> args) {
   VisibilityDetectorController.instance.updateInterval = const Duration(
     milliseconds: 100,
   );
-  unawaited(removeOldCopies());
+  // Finish sweeping the private Android cache before a new picker can write to it.
+  if (Platform.isAndroid) {
+    await removeOldCopies();
+  } else {
+    unawaited(removeOldCopies());
+  }
   runApp(
     TwopchatApp(
       profile: profile,
@@ -362,6 +367,7 @@ class _OpenWorkspaceState extends State<_OpenWorkspace> {
           widget.introduce &&
           await OnboardingPage.needed(profile).catchError((Object _) => true);
       final needsProfile = hub.ownProfile.name.trim().isEmpty;
+      if (mounted) widget.lock?.onLock = hub.voice.clearTranscripts;
       return (
         store: store,
         hub: hub,
@@ -380,6 +386,7 @@ class _OpenWorkspaceState extends State<_OpenWorkspace> {
         moved: false,
       );
     } catch (error) {
+      if (mounted) widget.lock?.onLock = null;
       notifier?.close();
       try {
         await hub?.close();
@@ -474,7 +481,8 @@ class _OpenWorkspaceState extends State<_OpenWorkspace> {
     setState(() => _opening = reopen());
   }
 
-  static Future<void> _close(_Opened opened) async {
+  Future<void> _close(_Opened opened) async {
+    if (mounted) widget.lock?.onLock = null;
     opened.notifier?.close();
     await opened.hub?.close();
     await opened.store.close();
@@ -482,6 +490,8 @@ class _OpenWorkspaceState extends State<_OpenWorkspace> {
 
   @override
   void dispose() {
+    widget.lock?.onLock = null;
+    widget.lock?.onErase = null;
     unawaited(_opening.then(_close).catchError((Object _) {}));
     _restoring.dispose();
     super.dispose();

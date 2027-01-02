@@ -52,6 +52,12 @@ jobs:
       - name: Unit tests
         run: go test ./... -timeout 10m
 
+      - name: Video metadata and decoded frame comparison
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q ffmpeg
+          VIDEO_FFMPEG=1 go test -count=1 ./pkg/engine -run '^TestVideoRoundTrip$'
+
       - name: Race detector
         run: go test -race ./... -timeout 20m
 

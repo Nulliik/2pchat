@@ -348,8 +348,14 @@ func sendable(source io.Reader, size int64) (io.Reader, int64, error) {
 	if needsPhotoDecoder(head) {
 		return nil, 0, errImage
 	}
-	if isMP4(head) {
+	if isMP4(head) || isQuickTime(head, size) {
 		return newMP4Cleaner(in), size, nil
+	}
+	if len(head) >= 12 && string(head[:4]) == "RIFF" && string(head[8:12]) == "AVI " {
+		return &videoCleaner{in: in, next: nextAVI, remaining: []int64{size}}, size, nil
+	}
+	if len(head) >= 4 && string(head[:4]) == "\x1a\x45\xdf\xa3" {
+		return &videoCleaner{in: in, next: nextEBML, remaining: []int64{size}}, size, nil
 	}
 	if !isPicture(head) {
 		return in, size, nil

@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:twopchat_preview/l10n/app_localizations.dart';
+import 'package:twopchat_preview/lock/app_lock.dart';
 import 'package:twopchat_preview/media/speech_packs_page.dart';
 import 'package:twopchat_preview/media/media_controller.dart';
 import 'package:twopchat_preview/media/voice.dart';
@@ -163,6 +164,19 @@ void main() {
       find.text(AppLocalizations.of(tester.element(button)).cancel),
     );
     await tester.pumpAndSettle();
+    final lock = AppLock(_Profile(folder))..onLock = hub.voice.clearTranscripts;
+    addTearDown(lock.dispose);
+    await lock.load();
+    await lock.setCode('1234');
+    final cached = hub.voice.transcript(hub.fingerprint, meta, outgoing: true);
+    expect(cached.text, isNotNull);
+    lock.lock();
+    await tester.pump();
+    expect(cached.text, isNull);
+    expect(transcript, findsNothing);
+    expect(await lock.unlock('1234'), UnlockResult.opened);
+    await tester.pump();
+    expect(transcript, findsNothing);
     if (speech.isNotEmpty) {
       final tone = await hub.engine.prepareData(
         base64Decode(sampleVoice),

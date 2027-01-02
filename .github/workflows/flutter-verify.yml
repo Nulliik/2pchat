@@ -96,6 +96,32 @@ jobs:
         working-directory: clients/flutter/android
         run: ./gradlew :app:testDebugUnitTest --console=plain
 
+      - name: Android privacy integration tests
+        timeout-minutes: 30
+        run: |
+          set -euo pipefail
+          sdk="$ANDROID_HOME/cmdline-tools/latest/bin"
+          image="system-images;android-35;google_apis;x86_64"
+          "$sdk/sdkmanager" "emulator" "platform-tools" "$image"
+          echo no | "$sdk/avdmanager" create avd -n privacy -k "$image" -d pixel_6
+          sudo chgrp "$(id -gn)" /dev/kvm
+          sudo chmod g+rw /dev/kvm
+          "$ANDROID_HOME/emulator/emulator" -avd privacy -port 5554 -no-window -no-audio -no-snapshot -gpu swiftshader_indirect >"$RUNNER_TEMP/emulator.log" 2>&1 &
+          emulator_pid=$!
+          trap 'kill "$emulator_pid" 2>/dev/null || true' EXIT
+          export ANDROID_SERIAL=emulator-5554
+          for i in {1..120}; do
+            if [[ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == 1 ]]; then break; fi
+            if ! kill -0 "$emulator_pid" || [[ "$i" == 120 ]]; then
+              tail -80 "$RUNNER_TEMP/emulator.log"
+              exit 1
+            fi
+            sleep 2
+          done
+          for suite in attachment_cache voice_transcription sqlcipher; do
+            flutter test --no-pub -d "$ANDROID_SERIAL" "integration_test/${suite}_test.dart" --reporter expanded
+          done
+
   # Otherwise an error in the runner shows up only when a release is built.
   windows:
     needs: changes

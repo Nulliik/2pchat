@@ -2594,6 +2594,7 @@ class MessengerHub extends ChangeNotifier {
   Future<void> close() async {
     if (_closed) return;
     _closed = true;
+    voice.clearTranscripts();
     ShownPictures.clear();
     updates.close();
     _resend?.cancel();

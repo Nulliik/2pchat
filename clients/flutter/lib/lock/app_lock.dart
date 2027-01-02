@@ -38,6 +38,8 @@ class AppLock extends ChangeNotifier with WidgetsBindingObserver {
   final Future<Uint8List> Function(String code, Uint8List salt) hash;
   final DateTime Function() now;
 
+  VoidCallback? onLock;
+
   /// Erases the profile, for the code given under threat.
   Future<void> Function()? onErase;
 
@@ -119,6 +121,7 @@ class AppLock extends ChangeNotifier with WidgetsBindingObserver {
     }
     _loaded = true;
     _locked = enabled;
+    if (_locked) onLock?.call();
     await _watch();
     notifyListeners();
   }
@@ -284,6 +287,7 @@ class AppLock extends ChangeNotifier with WidgetsBindingObserver {
   void lock() {
     if (!enabled || _locked) return;
     _locked = true;
+    onLock?.call();
     ActiveMedia.stopAll();
     ShownPictures.clear();
     FocusManager.instance.primaryFocus?.unfocus();

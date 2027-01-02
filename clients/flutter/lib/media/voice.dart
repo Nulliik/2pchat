@@ -210,6 +210,9 @@ enum TranscriptProblem { speech, download, route }
 
 /// What is known and shown of the text of one voice message.
 class VoiceTranscript {
+  bool _cleared = false;
+  bool get cleared => _cleared;
+
   String? text;
   bool expanded = false;
   bool working = false;
@@ -279,7 +282,28 @@ class VoicePlayback extends ChangeNotifier {
   final _transcripts = <(String, String, bool), VoiceTranscript>{};
   bool _disposed = false;
 
-  /// The text of a message. It outlives the bubble, but not the application.
+  // Invalidate outstanding recognitions as well as visible and offscreen text.
+  // A native decoder may still finish after a lock and rapid unlock.
+  int _generation = 0;
+  void clearTranscripts() {
+    _generation++;
+    _jobs.clear();
+    for (final item in _transcripts.values) {
+      item
+        .._cleared = true
+        ..text = null
+        ..language = null
+        ..pending = null
+        ..problem = null
+        ..pack = null
+        ..expanded = false
+        ..working = false;
+    }
+    _transcripts.clear();
+    transcriptChanged();
+  }
+
+  /// The text of a message. It outlives the bubble until the app locks.
   VoiceTranscript transcript(
     String peer,
     String meta, {
@@ -305,6 +329,7 @@ class VoicePlayback extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    clearTranscripts();
     super.dispose();
   }
 
@@ -413,22 +438,26 @@ class VoicePlayback extends ChangeNotifier {
     required bool outgoing,
     String? language,
   }) {
+    final generation = _generation;
     final key = (peer, meta, outgoing, language);
     return _jobs.putIfAbsent(key, () async {
       try {
         final handle = await _engine.openMedia(peer, meta, outgoing: outgoing);
         try {
+          if (generation != _generation) throw const MediaFailure();
           final text = await mediaChannel.invokeMethod<String>('transcribe', {
             'handle': handle,
             'language': ?language,
           });
-          if (text == null) throw const MediaFailure();
+          if (text == null || generation != _generation) {
+            throw const MediaFailure();
+          }
           return text.trim();
         } finally {
           await _engine.closeMedia(handle);
         }
       } finally {
-        _jobs.remove(key);
+        if (generation == _generation) _jobs.remove(key);
       }
     });
   }

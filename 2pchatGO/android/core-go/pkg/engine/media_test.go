@@ -151,7 +151,7 @@ func testVideo() []byte {
 		mp4Box("moov", mp4Box("mvhd", header),
 			mp4Box("trak", mp4Box("tkhd", header), mp4Box("udta", secret),
 				mp4Box("mdia", mp4Box("mdhd", append([]byte{1, 0, 0, 0}, bytes.Repeat([]byte{0xaa}, 16)...), make([]byte, 20)),
-					mp4Box("minf", mp4Box("stbl", []byte("table"))))),
+					mp4Box("minf", mp4Box("stbl", mp4Box("stts", []byte("table")))))),
 			mp4Box("udta", mp4Box("\xa9xyz", secret)), mp4Box("meta", secret)),
 		mp4Box("mdat", []byte("frames that look like SECRE"), []byte("T stay")),
 		mp4Box("meta", secret),

@@ -184,7 +184,7 @@ Future<List<ChosenFile>> chooseFiles({String mimeType = '*/*'}) async {
 Future<void> saveTextFile(String name, String contents) async {
   final cache = await getTemporaryDirectory();
   final folder = await cache.createTemp('2pchat-export-');
-  final clear = File(path.join(folder.path, name));
+  final clear = File(path.join(folder.path, 'file'));
   try {
     await clear.writeAsString(contents, flush: true);
     if (Platform.isAndroid) {
@@ -248,27 +248,56 @@ Future<bool> saveStoredFile(
   }
 }
 
-/// Removes clear copies that a crash left behind. Recent ones may belong to
-/// another running profile.
+/// Android has a private cache and runs this before any file picker opens.
+/// Desktop profiles share a temp directory, so recent exports can still be active.
 Future<void> removeOldCopies() async {
   try {
-    final cache = await getTemporaryDirectory();
-    final limit = DateTime.now().subtract(const Duration(hours: 1));
-    final copies = [
-      await for (final entry in cache.list())
-        if (path.basename(entry.path).startsWith('2pchat-export-')) entry,
-    ];
-    final outgoing = Directory(path.join(cache.path, 'outgoing'));
-    if (Platform.isAndroid && await outgoing.exists()) {
-      copies.addAll(await outgoing.list().toList());
-    }
-    for (final copy in copies) {
-      if ((await copy.stat()).modified.isBefore(limit)) {
-        await copy.delete(recursive: true);
-      }
-    }
+    await cleanAttachmentCache(
+      await getTemporaryDirectory(),
+      privateCache: Platform.isAndroid,
+    );
   } catch (_) {
-    // Tried again at the next start.
+    // A missing cache must not prevent startup.
+  }
+}
+
+final _outgoingName = RegExp(r'^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$');
+final _exportName = RegExp(r'^2pchat-export-[A-Za-z0-9_-]+$');
+final _unfinishedExport = RegExp(r'^\.2pchat-[0-9]+$');
+
+@visibleForTesting
+Future<void> cleanAttachmentCache(
+  Directory cache, {
+  required bool privateCache,
+}) async {
+  final limit = DateTime.now().subtract(const Duration(hours: 1));
+  await for (final entry in cache.list(followLinks: false)) {
+    if (entry is! Directory) continue;
+    final name = path.basename(entry.path);
+    final outgoing = privateCache && name == 'outgoing';
+    if (!outgoing && !_exportName.hasMatch(name)) continue;
+    try {
+      if (!privateCache && !(await entry.stat()).modified.isBefore(limit)) {
+        continue;
+      }
+      await for (final file in entry.list(followLinks: false)) {
+        if (file is! File) continue;
+        final base = path.basename(file.path);
+        final owned = outgoing
+            ? _outgoingName.hasMatch(base)
+            : base == 'file' ||
+                  base == '2pchat-network-log.txt' ||
+                  _unfinishedExport.hasMatch(base);
+        if (owned &&
+            (privateCache || (await file.stat()).modified.isBefore(limit))) {
+          await _remove(file);
+        }
+      }
+      // Never recursively delete an unfamiliar file or follow a symlink.
+      if (!outgoing) await entry.delete();
+    } on FileSystemException {
+      // Continue with other copies even if one folder is still in use.
+    }
   }
 }
 

@@ -57,7 +57,9 @@ class _VoiceMessageState extends State<VoiceMessage> {
     final transcript = _transcript;
     if (transcript.working) return;
     final code = await _pickLanguage(transcript.language);
-    if (!mounted || code == null || transcript.working) return;
+    if (!mounted || code == null || transcript.cleared || transcript.working) {
+      return;
+    }
     transcript
       ..language = code.isEmpty ? null : code
       ..pending = null
@@ -190,14 +192,16 @@ class _VoiceMessageState extends State<VoiceMessage> {
         await download(pack);
         code = pack['code'] as String;
       }
-      while (transcript.text == null) {
+      while (!transcript.cleared && transcript.text == null) {
         try {
-          transcript.text = await playback.transcribe(
+          final result = await playback.transcribe(
             peer,
             meta,
             outgoing: outgoing,
             language: code,
           );
+          if (transcript.cleared) return;
+          transcript.text = result;
         } on PlatformException catch (error) {
           if (error.code != 'asrPack') rethrow;
           if (!mounted || !transcript.expanded) {
@@ -205,7 +209,9 @@ class _VoiceMessageState extends State<VoiceMessage> {
             return;
           }
           final pack = error.details as Map<Object?, Object?>;
-          switch (await _confirmPack(pack)) {
+          final answer = await _confirmPack(pack);
+          if (transcript.cleared) return;
+          switch (answer) {
             case null:
               return leave();
             case _PackAnswer.download:
@@ -213,7 +219,7 @@ class _VoiceMessageState extends State<VoiceMessage> {
               code = pack['code'] as String;
             case _PackAnswer.other:
               final chosen = mounted ? await _pickLanguage(code) : null;
-              if (chosen == null) return leave();
+              if (transcript.cleared || chosen == null) return leave();
               code = chosen.isEmpty ? null : chosen;
               transcript.language = code;
           }

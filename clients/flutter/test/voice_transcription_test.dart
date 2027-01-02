@@ -79,6 +79,31 @@ void main() {
     },
   );
 
+  test('late recognition cannot repopulate the cache or replace a new job after lock', () async {
+    final old = Completer<String>();
+    final fresh = Completer<String>();
+    final started = Completer<void>();
+    messenger.setMockMethodCallHandler(mediaChannel, (call) async {
+      if (!started.isCompleted) {
+        started.complete();
+        return old.future;
+      }
+      return fresh.future;
+    });
+    Future<String> run() =>
+        playback.transcribe('friend', 'voice', outgoing: false);
+    final pending = expectLater(run(), throwsA(isA<MediaFailure>()));
+    await started.future;
+    playback.clearTranscripts();
+    final next = run();
+    old.complete('private');
+    await pending;
+    expect(identical(run(), next), isTrue);
+    fresh.complete('new');
+    expect(await next, 'new');
+    expect(engine.closed, unorderedEquals([1, 2]));
+  });
+
   test('manual Ukrainian and automatic detection use separate jobs', () async {
     final codes = <String?>[];
     messenger.setMockMethodCallHandler(mediaChannel, (call) async {
@@ -233,6 +258,12 @@ void main() {
       expect(tester.widget<Text>(text).data, 'Text ru');
       expect(languages, [null, 'ru']);
       expect(engine.packRequests, isEmpty);
+      final cached = playback.transcript('friend', 'voice', outgoing: false);
+      playback.clearTranscripts();
+      await tester.pumpAndSettle();
+      expect(cached.text, isNull);
+      expect(text, findsNothing);
+      expect(find.byKey(const ValueKey('voice-copy')), findsNothing);
     });
 
     testWidgets('a download shows progress, survives a new bubble, tells that '
